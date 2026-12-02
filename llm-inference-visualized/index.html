@@ -852,19 +852,23 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 <section id="x-token">
   <div class="sh"><span class="n">X0</span><h2>Tokenization: how text becomes token IDs</h2></div>
   <ul class="cap">
-    <li><b>Bytes first.</b> Text is turned into UTF-8 bytes: 1 per English letter, 2–4 for other scripts and emoji.</li>
+    <li><b>Bytes first.</b> A byte is 8 bits, so it has only 256 possible values, yet UTF-8 writes any character in the world as 1–4 of them: 1 for English letters, 2 for é or Arabic, 3 for Hindi, Telugu or Chinese, 4 for emoji. The first byte says how many follow.</li>
     <li><b>Split at spaces and punctuation.</b> The space stays attached to the word after it, so " the" and "the" are different tokens with different IDs.</li>
-    <li><b>Merge.</b> Before training, the tokenizer learned which byte pairs occur most often and merged them, again and again, into word pieces and whole words. This is <b>BPE</b> (byte-pair encoding). Common words end up as one token; rare words, typos and less-seen languages break into more, smaller pieces.</li>
-    <li><b>Never unknown.</b> All 256 single bytes are in the vocabulary, so a character never seen before is spelled out as raw bytes. Byte-level BPE (GPT models) works on bytes from the start; SentencePiece (Llama 2) adds <b>byte fallback</b> tokens for the same purpose. Either way it costs more tokens but never fails.</li>
-    <li><b>Counts.</b> In English, tokens are fewer than characters (about 4 characters per token) but more than words (about 1.3 tokens per word). The hard ceiling is the byte count, so rare characters can take more tokens than characters.</li>
+    <li><b>Merge.</b> The vocabulary is learned <i>before</i> the model trains, by counting, not by gradients: start from the 256 bytes, merge the most frequent adjacent pair into a new token, repeat until a chosen size (32k–200k entries). This is <b>BPE</b> (byte-pair encoding). The result is frozen; what the model learns is one embedding row per entry. Common words and characters (" the", é, न) end up as one token; rare words, typos and less-seen scripts break into more, smaller pieces.</li>
+    <li><b>Never unknown.</b> The 256 bytes stay in the vocabulary, so a rare character is spelled as its bytes: 🦜 is 4 tokens. Byte-level BPE (GPT, Llama 3) starts from bytes; SentencePiece (Llama 2, Gemma) starts from characters and keeps byte tokens as a <b>fallback</b>. Older tokenizers without bytes (BERT) turned unseen characters into [UNK] and lost them.</li>
+    <li><b>Counts: words ≤ tokens ≤ bytes.</b> A token does not cross a word boundary, so every word is at least one token (about 1.3 per word in English). Tokens are usually fewer than characters (about 4 characters per token in English), but a rare character with no merge takes one token per byte, so tokens can outnumber characters.</li>
   </ul>
-  <p class="cap">Why it matters for serving: every limit and cost on this page counts <b>tokens</b>, not words. The same sentence can cost several times more tokens (often 3–10×, sometimes more) in a language the tokenizer saw little of, and prefix caching (section 07.2) only reuses blocks whose token IDs match exactly. The model then turns each ID into a vector by looking up one row of the embedding table (section 00.3); in training, only those looked-up rows get a gradient (section A1).</p>
+  <p class="cap">Why it matters for serving: every limit and cost on this page counts <b>tokens</b>, not words. The same sentence can cost several times more tokens (often 3–10×, sometimes more) in a language the tokenizer saw little of, and prefix caching (section 07.2) only reuses blocks whose token IDs match exactly. When streaming, a character split into byte tokens is held back until its last byte arrives (otherwise you briefly see �). Adding tokens later, say for Telugu, adds embedding rows that start untrained. The model turns each ID into a vector by looking up one row of the embedding table (section 00.3); in training, only those looked-up rows get a gradient (section A1).</p>
   <div class="fig">
     <div class="controls"><div class="seg" id="tk2-seg"></div></div>
     <div class="controls" style="margin-top:8px"><label class="ctl" style="flex:1">or type your own <input type="text" id="tk2-in" maxlength="60" style="flex:1;min-width:180px;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)"></label></div>
     <div class="svgbox"><svg id="tk2-svg" viewBox="0 0 760 260" role="img" aria-label="Text split into tokens and token IDs"></svg></div>
     <div class="note" id="tk2-note" style="margin-top:10px"></div>
     <div class="stats" id="tk2-stats"></div>
+    <h3 class="sub-h" style="font-size:16px">Under the hood</h3>
+    <div class="controls"><div class="seg" id="tk3-seg"></div><label class="ctl" id="tk3-sw">merge step <span class="mono" id="tk3-sv"></span><input type="range" id="tk3-s" min="0" max="8" value="0"></label></div>
+    <div class="svgbox"><svg id="tk3-svg" viewBox="0 0 640 250" role="img" aria-label="UTF-8 byte layout and BPE vocabulary building"></svg></div>
+    <div class="note" id="tk3-note" style="margin-top:10px"></div>
   </div>
 </section>
 
@@ -1994,11 +1998,46 @@ function stager(o){ /* o: {svg,note,chips,prev,next,play,stages,after} */
     T(svg,X0,ly+32,'␣ = space · toy: longest match, not real BPE merge order; IDs illustrative',{style:'font-size:11px;fill:var(--muted)'});
     svg.setAttribute('viewBox',`0 0 ${VW} ${ly+42}`);
     const chars=typeof Intl!=='undefined'&&Intl.Segmenter?[...new Intl.Segmenter().segment(cur)].length:[...cur].length,bytes=enc.encode(cur).length,words=cur.trim()?cur.trim().split(/\s+/).length:0,n=tk.length;
-    stats($('#tk2-stats'),[{v:chars,l:'characters'},{v:bytes,l:'UTF-8 bytes'},{v:words,l:'words'},{v:n,l:'tokens',c:n>chars?'bad':'good'},{v:words?(n/words).toFixed(1):'–',l:'tokens per word'}]);
+    stats($('#tk2-stats'),[{v:words,l:'words'},{v:n,l:'tokens',c:n>chars?'bad':'good'},{v:bytes,l:'UTF-8 bytes'},{v:chars,l:'characters'},{v:words?(n/words).toFixed(1):'–',l:'tokens per word'}]);
     $('#tk2-note').innerHTML=NOTE[lab]||'Your own text: green pieces are whole words in the toy vocabulary, yellow are pieces, red are raw bytes. Try a typo, a word with no spaces, or a character from another script.';}
   seg($('#tk2-seg'),EX.map(e=>({l:e.l,v:e.l})),'Normal',v=>{lab=v;cur=EX.find(e=>e.l===v).v;inp.value='';render();});
   inp.addEventListener('input',()=>{const bs=document.querySelectorAll('#tk2-seg button');if(inp.value){cur=inp.value;lab='';bs.forEach(b=>b.setAttribute('aria-pressed','false'));}else{cur=EX[0].v;lab='Normal';bs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===0)));}render();});
   render();
+})();
+(function(){
+  const svg=$('#tk3-svg'),sl=$('#tk3-s'),enc=new TextEncoder();let mode='utf8';
+  const CORPUS=[['low',5],['lower',2],['newest',6],['widest',3]];
+  const MERGES=(()=>{let words=CORPUS.map(([w,c])=>[[...w],c]);const out=[];
+    for(let k=0;k<8;k++){const cnt=new Map();words.forEach(([t,c])=>{for(let i=0;i<t.length-1;i++){const p=t[i]+'\u0001'+t[i+1];cnt.set(p,(cnt.get(p)||0)+c);}});
+      let best=null,bc=0;cnt.forEach((v,p)=>{if(v>bc){bc=v;best=p;}});if(!best||bc<2)break;const [a,b]=best.split('\u0001');out.push({a,b,n:bc,words:null});
+      words=words.map(([t,c])=>{const nt=[];for(let i=0;i<t.length;i++){if(i<t.length-1&&t[i]===a&&t[i+1]===b){nt.push(a+b);i++;}else nt.push(t[i]);}return [nt,c];});out[out.length-1].words=words;}
+    return out;})();
+  sl.max=MERGES.length;
+  function tspanText(t,parts){parts.forEach(([txt,st])=>{const sp=S('tspan',{style:st},t);sp.textContent=txt;});}
+  function render(){clear(svg);$('#tk3-sw').style.display=mode==='bpe'?'':'none';
+    if(mode==='utf8'){T(svg,10,18,'ONE CHARACTER → 1–4 BYTES (each byte = 8 bits = one of 256 values)',{class:'lbl'});
+      ['a','é','न','🦜'].forEach((ch,i)=>{const y=34+i*54,bs=[...enc.encode(ch)],cp='U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0');
+        T(svg,24,y+28,ch,{'text-anchor':'middle',style:'font-size:24px;font-weight:700'});T(svg,46,y+28,cp,{style:'font-size:11px;fill:var(--muted)'});
+        const pre=bs.length===1?1:bs.length+1;
+        bs.forEach((b,j)=>{const x=120+j*112,bits=b.toString(2).padStart(8,'0'),pl=j===0?pre:2;
+          R(svg,x,y+4,104,30,'fill:var(--surface-2);stroke:var(--line)',{rx:6});
+          const t=T(svg,x+52,y+24,'',{'text-anchor':'middle',style:'font-size:13px;font-weight:700'});tspanText(t,[[bits.slice(0,pl),'fill:var(--accent)'],[bits.slice(pl),'fill:var(--ink)']]);
+          T(svg,x+52,y+48,b.toString(16).toUpperCase(),{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});});
+        T(svg,120+bs.length*112,y+24,`${bs.length} byte${bs.length>1?'s':''}`,{style:'font-size:12px;font-weight:700'});});
+      svg.setAttribute('viewBox','0 0 640 250');
+      $('#tk3-note').innerHTML='The purple leading bits of the first byte give the length: <b>0</b> = 1 byte, <b>110</b> = 2, <b>1110</b> = 3, <b>11110</b> = 4. Every following byte starts with <b>10</b>. That is how 256 byte values can spell any of Unicode\'s ~1.1 million possible characters, and why a decoder knows F0 opens a 4-byte character.';}
+    else{const k=+sl.value;$('#tk3-sv').textContent=k;const words=k?MERGES[k-1].words:CORPUS.map(([w,c])=>[[...w],c]);
+      T(svg,10,18,'TRAINING TEXT (word × count)',{class:'lbl'});T(svg,410,18,'VOCABULARY GROWS',{class:'lbl'});
+      words.forEach(([t,c],i)=>{const y=32+i*48;T(svg,10,y+22,`×${c}`,{style:'font-size:12px;font-weight:700;fill:var(--muted)'});let x=44;
+        t.forEach(p=>{const w=Math.max(28,p.length*10+14),isNew=k&&p===MERGES[k-1].a+MERGES[k-1].b;R(svg,x,y,w,30,isNew?'fill:var(--accent)':p.length>1?'fill:var(--g3)':'fill:var(--g1)',{rx:6});
+          T(svg,x+w/2,y+20,p,{'text-anchor':'middle',style:`font-size:14px;font-weight:700;fill:${isNew?'#fff':'var(--on-fill)'}`});x+=w+4;});});
+      T(svg,410,40,'base: 256 single bytes',{style:'font-size:12px;fill:var(--muted)'});
+      MERGES.slice(0,k).forEach((m,j)=>{const y=60+j*22,last=j===k-1;T(svg,410,y,`${256+j}: ${m.a} + ${m.b} → ${m.a+m.b}   (${m.n}×)`,{style:`font-size:12px;font-weight:${last?800:500};fill:${last?'var(--accent)':'var(--ink)'}`});});
+      svg.setAttribute('viewBox',`0 0 640 ${Math.max(232,72+MERGES.length*22)}`);
+      $('#tk3-note').innerHTML=k===0?'Start: every word is spelled out in single characters (in a real tokenizer, bytes). Drag the merge step to run BPE: count every adjacent pair across the training text, merge the most frequent one into a new token, repeat.':
+        `Step ${k}: "${MERGES[k-1].a}" + "${MERGES[k-1].b}" was the most frequent pair (${MERGES[k-1].n} times), so it became token ${256+k-1}. A real tokenizer repeats this until the vocabulary reaches its chosen size (32k–200k), then freezes it. Only counting, no gradients; the model later learns one embedding row per entry.`;}}
+  seg($('#tk3-seg'),[{l:'UTF-8: why 256 is enough',v:'utf8'},{l:'How BPE builds the vocabulary',v:'bpe'}],'utf8',v=>{mode=v;render();});
+  sl.addEventListener('input',render);render();
 })();
 
 /* ---------- A1 backward pass ---------- */
