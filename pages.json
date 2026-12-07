@@ -1,5 +1,18 @@
 [
   {
+    "path": "number-formats-visualized/",
+    "title": "Number Formats, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-07",
+    "tags": [
+      "number formats",
+      "quantization",
+      "fp8",
+      "floating point"
+    ],
+    "desc": "From binary and hex to FP32, BF16, FP16, FP8 and FP4: how numbers are encoded, range vs precision, overflow, rounding, casting, INT8/INT4 quantization, MXFP4/NVFP4, loss scaling, TFLOPS, and a converter for any number."
+  },
+  {
     "path": "load-testing-visualized/",
     "title": "Load Testing, Visualized",
     "kind": "interactive",
