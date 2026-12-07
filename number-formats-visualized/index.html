@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Number Formats, Visualized</title>
+<meta name="description" content="Interactive guide to number formats from binary and hex to FP32, BF16, FP16, FP8, FP4 and INT8/INT4 quantization, with a converter for any number.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  
+/* layout: sticky left rail + one wide column of live figures; text is captions only */
+  --bg:#f6f5f9; --surface:#ffffff; --surface-2:#efedf5; --ink:#1c1a2b; --muted:#66637d; --line:#e2dfeb;
+  --accent:#6a4fd0; --accent-soft:#ece6ff; --on-accent:#ffffff; --on-fill:#1c1a2b;
+  --g0:#ffaa9c; --g1:#ffd073; --g2:#f5a3d6; --g3:#86dbbf;
+  --ok:#1f7d52; --bad:#c9302c; --idle:#d9d6e3;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+    --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+    --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+    --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+  --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+  --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+  --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+a{color:var(--accent)}
+
+h1{font:800 clamp(34px,5vw,58px)/1.02 var(--f-display);margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.dek{color:var(--muted);max-width:70ch;margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font:500 13px var(--f-mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wrap{max-width:1640px;margin:0 auto;padding:0 24px 60px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px}
+nav.rail{position:sticky;top:16px;align-self:start;font-size:13.5px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+nav.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.rail a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--muted)}
+nav.rail a b{font:600 12px var(--f-mono);color:var(--accent);min-width:20px}
+nav.rail a:hover,nav.rail a.on{background:var(--surface);color:var(--ink)}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}nav.rail{display:none}}
+@media (max-width:700px){.svgbox::before{content:'swipe sideways to see the whole figure →';display:block;position:sticky;left:0;font:600 11px var(--f-mono);color:var(--muted);margin:0 0 4px}}
+.wrap>*{min-width:0}
+section{padding:30px 0 10px;scroll-margin-top:10px}
+.sh{display:block}
+.sh .n{display:block;margin-bottom:4px}
+.sh .n{font:700 13px var(--f-mono);color:var(--accent)}
+h2{font:700 26px/1.15 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.cap{color:var(--muted);margin:6px 0 0;max-width:80ch}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.fig svg{width:100%;height:auto;display:block}
+.svgbox{overflow-x:auto}
+.svgbox svg{min-width:640px}
+.e2cfg{display:inline-flex;align-items:center;gap:6px}.e2cfg>.mono{font-size:11.5px;color:var(--muted)}.e2cfg .seg .btn{font-size:12px;padding:3px 8px}
+.backbtn{position:fixed;right:18px;bottom:18px;z-index:50;font:600 12px var(--f-mono,monospace);padding:6px 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}a.xref{color:var(--accent);text-decoration:underline dotted;text-underline-offset:3px}
+.spd{display:inline-flex;align-items:center;gap:2px;font:500 11px var(--f-mono,monospace);color:var(--muted)}.spd button{font:600 11px var(--f-mono,monospace);padding:2px 5px;border-radius:6px;border:1px solid var(--surface-2);background:transparent;color:var(--muted);cursor:pointer}.spd button[aria-pressed=true]{background:var(--accent);color:var(--on-fill);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:3px;border-radius:10px}
+.btn{font:500 13.5px var(--f-body);padding:6px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.btn.solid{background:var(--surface-2);border-color:var(--line)}
+.btn:hover{border-color:var(--line)}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.glossc{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font:400 12px/1.5 var(--f-body);color:var(--muted)}.glossc b{font:600 12px var(--f-mono);color:var(--ink);margin-right:6px}
+.gl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 22px;margin:16px 0 0}.gl-i{padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);scroll-margin-top:20px}.gl-i:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.gl-i dt{font-weight:700;margin-bottom:3px}.gl-i dd{margin:0;color:var(--muted);font-size:14px;line-height:1.5}a.gl{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stat{background:var(--surface-2);border-radius:10px;padding:7px 12px;min-width:120px}
+.stat b{display:block;font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.good b{color:var(--ok)} .stat.warn b{color:var(--bad)}
+.note{font:500 13.5px var(--f-body);color:var(--ink);background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-top:10px}
+label.ctl{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+select,input[type=range]{font:500 13px var(--f-body);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{padding:0;accent-color:var(--accent);width:170px}
+.mono{font-family:var(--f-mono)}
+.fgl{float:right;margin:0 0 4px 16px;padding:4px 10px;border-left:2px solid var(--accent);font:500 12px/1.5 var(--f-display);color:var(--muted)}.fgl b{color:var(--ink)}
+.formula{font:500 13.5px/1.6 var(--f-mono);background:var(--surface-2);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;margin-top:10px}
+.formula b{color:var(--accent)}
+svg text{font-family:var(--f-mono);fill:var(--ink);font-size:12px}
+svg .lbl{font-size:10.5px;fill:var(--muted);letter-spacing:.06em}
+svg .big{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font:500 11.5px var(--f-mono);padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{outline:2px solid var(--ink)}
+.chip.q{color:var(--muted);border-style:dashed}
+.spec{display:grid;gap:10px}
+.spec-row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center}
+.spec-k{font:600 12px var(--f-mono);color:var(--muted);letter-spacing:.05em}
+.pills{display:flex;flex-wrap:wrap;gap:6px;min-height:32px}
+.pill{font:600 14px var(--f-mono);padding:5px 10px;border-radius:8px;background:var(--surface-2);border:1.5px solid var(--line)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);border-color:var(--ok)}
+.pill.no{background:color-mix(in srgb,var(--bad) 15%,transparent);border-color:var(--bad);text-decoration:line-through}
+.pill.fix{border-style:dashed;border-color:var(--accent);background:var(--accent-soft)}
+.pill.draft{border-color:var(--g1)}
+.pill.ver{border-color:var(--g0)}
+@media (max-width:560px){.spec-row{grid-template-columns:1fr}}
+@keyframes pdIn{from{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.08)}to{opacity:1;transform:none}}
+.part{margin-top:30px;padding-top:18px;border-top:2px solid var(--ink)}
+.part span{font:700 12px var(--f-mono);color:var(--accent);letter-spacing:.14em}
+.part h3{font:800 32px/1.1 var(--f-display);margin:2px 0 0;letter-spacing:-.01em}
+nav.rail li.grp{font:700 10.5px var(--f-mono);color:var(--muted);letter-spacing:.12em;padding:12px 8px 3px}
+nav.rail a.sub{padding:3px 8px 3px 22px;font-size:12.5px}
+table.sum{width:100%;min-width:640px;border-collapse:collapse;font-size:13.5px}
+table.sum th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sum td.k{font-weight:700}
+table.sum td.ok{color:var(--ok);font-weight:600}
+table.sum td.no{color:var(--bad);font-weight:600}
+/* wide screens: text column (sticky) beside the figure column */
+@media (min-width:1280px){
+  section.split{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:44px;align-items:start}
+}
+@media (min-width:1280px) and (max-width:1439px){
+  section.split{grid-template-columns:290px minmax(0,1fr);gap:32px}
+}
+@media (min-width:1280px){
+  section.split .svgbox svg{min-width:0}
+  section.split table.sum{min-width:0}
+  section.split>.col-text{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  section.split>.col-fig{min-width:0}
+  section.split>.col-fig>.fig:first-child{margin-top:0}
+  section.split .col-text .note{margin-top:14px}
+  .dek{max-width:90ch}
+}
+.col-text .cap{max-width:none}
+/* text column is the reading column: larger type on wide screens, where the figure leaves room */
+@media (min-width:1280px){body{font-size:16px}.note{font-size:15px;line-height:1.55}nav.rail a{font-size:14px}.col-text .cap,.col-text li,.col-text .note{font-size:17px;line-height:1.6}.col-text h2{font-size:30px}.notation .cap,.notation dd,.part .cap{font-size:17px}.nota-h{font-size:20px}}
+@media (min-width:1900px){.col-text .cap,.col-text li,.col-text .note{font-size:18.5px}.notation .cap,.notation dd,.part .cap{font-size:18px}}
+ul.cap{padding-left:20px}
+header.top{padding:40px 0 8px}
+.wrap{padding-top:0}
+nav.rail{margin-top:44px;max-height:calc(100vh - 60px)}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.parts a{display:block;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,transform .15s}
+.parts a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.parts span{font:700 11px var(--f-mono);letter-spacing:.12em;color:var(--accent)}
+.parts b{display:block;font:700 18px var(--f-display);margin:2px 0 4px}
+.parts small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+@media (max-width:700px){.parts{grid-template-columns:1fr}}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 6px);border:1px solid var(--muted)}
+.legend .lk{color:var(--muted);font-family:var(--f-body)}
+.notation{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:center;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+.notation svg{width:100%;height:auto}
+.nota-h{font:700 17px var(--f-display);margin:0 0 4px}
+.notation dl{display:grid;grid-template-columns:28px 1fr;gap:6px 10px;margin:0}
+.notation dt{font:800 18px var(--f-mono);color:var(--accent)}
+.notation dd{margin:0;color:var(--ink)}
+@media (max-width:760px){.notation{grid-template-columns:1fr}}
+ul.rows{margin:6px 0;padding-left:20px}
+ul.rows li{margin:2px 0}
+footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+.sub-h{font-size:18px;margin:22px 0 4px;font-weight:800}
+.to{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:4px 0 8px;font:500 13px/1.45 var(--f-body);color:var(--ink);max-width:90ch}.to span{white-space:normal}.to .g{color:var(--ok)}.to .c{color:var(--bad)}.to .u,.to .x{color:var(--muted)}.v{font:800 10.5px var(--f-mono);letter-spacing:.04em;padding:2px 7px;border-radius:5px;color:#fff}.v-d{background:#1f7d52}.v-t{background:#5b3fc4}.v-c{background:#9a5a06}
+.qa{display:grid;gap:8px;margin-top:14px;max-width:110ch}
+.qa details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.qa details[open]{border-color:var(--accent)}
+.qa summary{cursor:pointer;font-weight:600;list-style:none}
+.qa summary::before{content:'+';display:inline-block;width:18px;font:700 15px var(--f-mono);color:var(--accent)}
+.qa details[open] summary::before{content:'−'}
+.qa p{margin:8px 0 2px 18px;color:var(--ink)}
+.cap .mono{overflow-wrap:anywhere}
+ol.steps{margin:14px 0 0;padding-left:26px;display:grid;gap:8px}
+ol.steps li{background:var(--surface-2);border-radius:10px;padding:8px 12px;line-height:1.5}
+ol.steps li::marker{font:800 13px var(--f-mono);color:var(--accent)}
+ol.steps .mono{font-family:var(--f-mono);overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--muted);stroke-width:1.6;opacity:.55"/></pattern>
+    <pattern id="hatchBad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--bad);stroke-width:2"/></pattern>
+    <pattern id="part0" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g0);stroke-width:4"/></pattern>
+    <pattern id="part1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g1);stroke-width:4"/></pattern>
+  </defs>
+</svg>
+
+
+
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <ol>
+    <li class="grp">FOUNDATIONS</li>
+    <li><a href="#bases"><b>01</b>Decimal, binary, hex</a></li>
+    <li><a href="#fractions"><b>02</b>Fractions in binary</a></li>
+    <li><a href="#sci"><b>03</b>Scientific notation</a></li>
+    <li><a href="#ints"><b>04</b>Integers: INT8, INT4</a></li>
+    <li class="grp">FLOATING POINT</li>
+    <li><a href="#tiny"><b>05</b>A float you can hold: FP4</a></li>
+    <li><a href="#anatomy"><b>06</b>Sign, exponent, mantissa</a></li>
+    <li><a href="#encode"><b>07</b>Encode any number</a></li>
+    <li><a href="#tradeoff"><b>08</b>Range vs precision</a></li>
+    <li><a class="sub" href="#density"><b>08.1</b>Where the numbers are</a></li>
+    <li><a href="#zoo"><b>09</b>The format zoo</a></li>
+    <li><a href="#edges"><b>10</b>Overflow, underflow, NaN</a></li>
+    <li><a href="#rounding"><b>11</b>Rounding</a></li>
+    <li class="grp">CONVERSIONS &amp; QUANTIZATION</li>
+    <li><a href="#casting"><b>12</b>Casting between floats</a></li>
+    <li><a href="#quant"><b>13</b>Quantizing to integers</a></li>
+    <li><a href="#blocks"><b>14</b>Block scaling: MXFP4, NVFP4</a></li>
+    <li><a href="#mixed"><b>15</b>Mixed precision &amp; loss scaling</a></li>
+    <li><a class="sub" href="#tflops"><b>15.1</b>TFLOPS per format</a></li>
+    <li class="grp">YOUR TURN</li>
+    <li><a href="#converter"><b>16</b>Convert any number</a></li>
+    <li><a href="#practice"><b>X1</b>Practice problems</a></li>
+    <li><a href="#x-glossary"><b>X2</b>Glossary</a></li>
+    <li><a href="#sources"><b>X3</b>Sources</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="top-in">
+    <h1>Number Formats, Visualized</h1>
+    <p class="dek">How a computer stores a number like 3.14 in 32, 16, 8 or even 4 bits: what each bit means, how big and how small each format can go, what happens when a number doesn't fit, and how models are squeezed from FP32 to INT4. It starts from scratch (what "base" and "binary" mean) and ends with a converter: type any number and see it in every format. By the end you should be able to do the conversion by hand.</p>
+    <nav class="parts" aria-label="Parts">
+      <a href="#bases"><span>PART I</span><b>Foundations</b><small>Place value, decimal, binary and hex, fractions in binary, scientific notation, integers and two's complement.</small></a>
+      <a href="#tiny"><span>PART II</span><b>Floating point</b><small>Sign, exponent, mantissa. Encoding step by step. Range vs precision. FP32, BF16, FP16, FP8, FP4. Special values and rounding.</small></a>
+      <a href="#casting"><span>PART III</span><b>Conversions &amp; quantization</b><small>Casting between floats, scale and zero-point, per-channel and per-group, MXFP4 and NVFP4, loss scaling.</small></a>
+      <a href="#converter"><span>PART IV</span><b>Your turn</b><small>A converter for any number, and practice problems with worked answers.</small></a>
+    </nav>
+  </div>
+</header>
+
+<div class="part"><span>PART I</span><h3>Foundations</h3><p class="cap">Everything later is built from four ideas: place value, binary fractions, scientific notation and how negative integers are stored. If these are familiar, skip to section 05.</p></div>
+
+<section id="bases">
+  <div class="sh"><span class="n">01</span><h2>Decimal, binary, hex: one number, three ways to write it</h2></div>
+  <ul class="cap">
+    <li><b>Place value:</b> in 4 0 7, the 4 means 4 hundreds. Each position is worth the <b>base</b> raised to a power: 10², 10¹, 10⁰. Decimal is base 10 because it has 10 digits (0–9).</li>
+    <li><b>Binary</b> is base 2: digits 0 and 1 (called <b>bits</b>), positions worth 1, 2, 4, 8, 16… Computers use it because a wire is either off or on.</li>
+    <li><b>Decimal → binary:</b> divide by 2 repeatedly and write down each remainder; read the remainders from bottom to top. <b>Binary → decimal:</b> add up the place values of the 1 bits.</li>
+    <li><b>Hexadecimal</b> (hex) is base 16: digits 0–9 then A–F (10–15). One hex digit is exactly 4 bits, so hex is just a short way to write binary: 0x41 = 0100 0001. The "0x" prefix marks hex.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">number <span class="mono" id="bs-v"></span><input type="range" id="bs-n" min="0" max="1023" step="1" value="407"></label><div class="seg" id="bs-seg"></div></div>
+    <div class="svgbox"><svg id="bs-svg" viewBox="0 0 760 380" role="img" aria-label="A number written in decimal, binary and hex"></svg></div>
+    <div class="note" id="bs-note"></div>
+  </div>
+</section>
+
+<section id="fractions">
+  <div class="sh"><span class="n">02</span><h2>Fractions in binary, and why 0.1 never fits</h2></div>
+  <ul class="cap">
+    <li>After the point, binary places are worth ½, ¼, ⅛, 1/16… (2⁻¹, 2⁻², 2⁻³…), just as decimal places are worth 1/10, 1/100.</li>
+    <li><b>Decimal fraction → binary:</b> multiply by 2. If the result is 1 or more, write 1 and keep only the part after the point; otherwise write 0. Repeat. The bits come out in order.</li>
+    <li>0.625 = ½ + ⅛ = 0.101 in binary, exactly. But 0.1 = 0.000110011001100… forever: its denominator (10) contains a 5, and only fractions with a power of 2 as denominator end. Every format has to cut it off somewhere, so 0.1 is <i>always</i> stored slightly wrong.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="fr-seg"></div></div>
+    <div class="svgbox"><svg id="fr-svg" viewBox="0 0 760 400" role="img" aria-label="Converting a decimal fraction to binary by doubling"></svg></div>
+    <div class="note" id="fr-note"></div>
+  </div>
+</section>
+
+<section id="sci">
+  <div class="sh"><span class="n">03</span><h2>Scientific notation: where "floating point" gets its name</h2></div>
+  <ul class="cap">
+    <li>Decimal scientific notation writes 407 as <b>4.07 × 10²</b>: one digit before the point, and an exponent saying how far the point moved.</li>
+    <li>Binary does the same with powers of 2: 407 = 110010111₂ = <b>1.10010111 × 2⁸</b>. Moving the point one place left divides by 2, so the exponent goes up by 1. This is <b>normalizing</b>.</li>
+    <li>In binary the digit before the point is always 1 (the only nonzero digit), so formats don't store it: the <b>hidden bit</b>, a free extra bit of precision.</li>
+    <li>A float stores just three things: the sign, the exponent (where the point is), and the bits after the point (the <b>mantissa</b>). The point "floats" to wherever the number needs it.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="sc-seg"></div></div>
+    <div class="svgbox"><svg id="sc-svg" viewBox="0 0 760 330" role="img" aria-label="Moving the binary point to normalize a number"></svg></div>
+    <div class="note" id="sc-note"></div>
+  </div>
+</section>
+
+<section id="ints">
+  <div class="sh"><span class="n">04</span><h2>Integers: unsigned, two's complement, and overflow</h2></div>
+  <ul class="cap">
+    <li><b>Unsigned</b> n-bit integers count from 0 to 2ⁿ − 1: UINT8 is 0–255.</li>
+    <li><b>Signed</b> integers use <b>two's complement</b>: the top bit is worth <i>minus</i> 2ⁿ⁻¹ instead of plus. INT8 runs from −128 to +127, INT4 from −8 to +7. To negate a number: flip every bit, then add 1.</li>
+    <li>Why this odd scheme? Addition works with the same circuit for positive and negative numbers, and there is only one zero.</li>
+    <li><b>Overflow:</b> 127 + 1 in INT8 <b>wraps</b> to −128 (the circle below). Quantized models instead <b>saturate</b> (clamp to 127), because a weight flipping sign is far worse than one being slightly too small.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="in-seg"></div><label class="ctl">add <span class="mono" id="in-av"></span><input type="range" id="in-a" min="-20" max="20" step="1" value="5"></label></div>
+    <div class="svgbox"><svg id="in-svg" viewBox="0 0 760 360" role="img" aria-label="Integer bits and the number wheel"></svg></div>
+    <div class="note" id="in-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART II</span><h3>Floating point</h3><p class="cap">A float is scientific notation in binary, packed into a fixed number of bits. Every format on this page (FP32, BF16, FP16, FP8, FP4) is the same recipe with different bit counts.</p></div>
+
+<section id="tiny">
+  <div class="sh"><span class="n">05</span><h2>A float you can hold in your hand: FP4 (E2M1)</h2></div>
+  <ul class="cap">
+    <li>FP4 E2M1 has 4 bits: 1 sign bit, 2 exponent bits, 1 mantissa bit. Only 16 patterns, so we can list every number it can represent.</li>
+    <li><b>Value = (−1)<sup>sign</sup> × 2<sup>exponent − bias</sup> × (1 + mantissa / 2)</b>, with <b>bias</b> 1. The bias lets the stored exponent be a plain unsigned number while the real exponent can be negative.</li>
+    <li>When the exponent field is 0, the hidden bit becomes 0 instead of 1 (a <b>subnormal</b>): that is how 0 and 0.5 exist.</li>
+    <li>The result: 0, 0.5, 1, 1.5, 2, 3, 4, 6, and their negatives. Notice the gaps double as the numbers grow. Every float works this way.</li>
+  </ul>
+  <div class="fig">
+    <div class="svgbox"><svg id="tf-svg" viewBox="0 0 760 420" role="img" aria-label="All 16 FP4 codes and where they land on a number line"></svg></div>
+    <div class="note" id="tf-note"></div>
+  </div>
+</section>
+
+<section id="anatomy">
+  <div class="sh"><span class="n">06</span><h2>Sign, exponent, mantissa: click the bits</h2></div>
+  <ul class="cap">
+    <li><b>Sign</b> (1 bit): 0 positive, 1 negative.</li>
+    <li><b>Exponent</b> (E bits): stored with a <b>bias</b> of 2<sup>E−1</sup> − 1 (127 for FP32, 15 for FP16, 7 for E4M3). Stored 130 in FP32 means 2<sup>130−127</sup> = 2³.</li>
+    <li><b>Mantissa</b> (M bits): the bits after the point, so the number is 1.mantissa. M bits split each power of two into 2<sup>M</sup> equal steps.</li>
+    <li><b>Special patterns:</b> exponent all 0s = zero or subnormal; exponent all 1s = infinity or NaN in IEEE formats. E4M3 gives up infinity to gain more numbers (section 10).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="an-seg"></div></div>
+    <div class="svgbox"><svg id="an-svg" viewBox="0 0 760 330" role="img" aria-label="Clickable bits of a floating point number and their meaning"></svg></div>
+    <div class="note" id="an-note"></div>
+  </div>
+</section>
+
+<section id="encode">
+  <div class="sh"><span class="n">07</span><h2>Encode any number, step by step</h2></div>
+  <ul class="cap">
+    <li>Seven steps turn any decimal number into bits, in any format. Type a number and pick a format; every step is written out with the real values.</li>
+    <li>The same steps work by hand. Practice problems at the end (section X1) ask you to do exactly this.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl" style="flex:1">number <input type="text" id="en-x" value="-6.5" style="flex:1;min-width:150px;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)"></label><div class="seg" id="en-seg"></div></div>
+    <div class="svgbox"><svg id="en-svg" viewBox="0 0 760 150" role="img" aria-label="Final bit pattern of the encoded number"></svg></div>
+    <ol class="steps" id="en-steps"></ol>
+  </div>
+</section>
+
+<section id="tradeoff">
+  <div class="sh"><span class="n">08</span><h2>Range vs precision: how to spend 8 bits</h2></div>
+  <ul class="cap">
+    <li><b>Range</b> = how big and how small a number can be stored. It comes from exponent bits: each extra one squares the span.</li>
+    <li><b>Precision</b> = how finely numbers are spaced. It comes from mantissa bits: each extra one halves the gap between neighbours, everywhere.</li>
+    <li>With a fixed number of bits, one costs the other. Drag the split and watch the 8-bit number line change. (These toy formats use every pattern as a number, no infinity or NaN, so E4M3 here tops out at 480 rather than OCP E4M3's 448.)</li>
+    <li><b>How numbers are spread:</b> every power-of-two interval (1–2, 2–4, 4–8…) gets the <i>same</i> number of codes, 2<sup>M</sup>. So codes crowd near zero and thin out far away: the <i>relative</i> error stays about the same at every size. Neural-network weights crowd near zero too, which is why floats suit them. (E4M3 and E5M2 are the two 8-bit floats, named by their exponent and mantissa bits; section 09 compares them.)</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">exponent bits E <span class="mono" id="to-ev"></span><input type="range" id="to-e" min="1" max="6" step="1" value="4"></label><label class="ctl">weight spread σ <span class="mono" id="to-sv"></span><input type="range" id="to-s" min="-3" max="2" step="0.25" value="0"></label></div>
+    <div class="svgbox"><svg id="to-svg" viewBox="0 0 760 420" role="img" aria-label="Representable values of an 8-bit float and a weight distribution rounded to them"></svg></div>
+    <div class="note" id="to-note"></div>
+    <div class="stats" id="to-stats"></div>
+  </div>
+</section>
+
+<section id="density">
+  <div class="sh"><span class="n">08.1</span><h2>Where the numbers are, and why floats were built this way</h2></div>
+  <ul class="cap">
+    <li><b>Claim:</b> floats spend more codes on small numbers than on large ones. <b>True, in absolute terms.</b> In FP32 the gap after 1 is 1.2 × 10⁻⁷; after 1,000,000 it is 0.0625. About half of all positive FP32 patterns (1.07 billion of 2.14 billion) are numbers below 1.</li>
+    <li><b>Claim:</b> the exponent picks a scale like 10⁻³, 10⁰, 10³. <b>Not quite:</b> it picks a power of <b>2</b>. Each exponent value covers one doubling (1–2, 2–4, …), and a factor of 1000 spans about 10 of them. Every doubling gets the same 2<sup>M</sup> codes (8,388,608 in FP32).</li>
+    <li><b>Claim:</b> FP32 can tell 1.0000001 from 1.0000002. <b>True, just barely:</b> they are stored one step apart, as 1.000000119 and 1.000000238. But 1.00000001 is stored as exactly 1. Near 1,000,000, 1,000,000.03 is stored as 1,000,000.</li>
+    <li><b>Claim:</b> floats keep proportionally more precision for small numbers. <b>No:</b> the <i>relative</i> gap (gap ÷ value) is the same for every normal number, between 2<sup>−M−1</sup> and 2<sup>−M</sup> (the flat green line). Small numbers get finer <i>absolute</i> spacing, not finer relative spacing. Subnormals, the very smallest, actually get <i>less</i> relative precision.</li>
+    <li><b>Why this design:</b> (1) most quantities care about percentage error: a 0.1 mm error is huge on a cell and irrelevant on a bridge; (2) multiplying and dividing add relative errors, so a format with constant relative error keeps them predictable; (3) one format covers 10⁻³⁸ to 10³⁸ in 32 bits, which fixed spacing could never do; (4) neural-network values (weights, activations, gradients) span many orders of magnitude and cluster near zero, where floats put their codes. The cost: large numbers cannot hold small changes, which is why sums are accumulated in FP32 (section 11).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="de-seg"></div></div>
+    <div class="svgbox"><svg id="de-svg" viewBox="0 0 760 410" role="img" aria-label="Absolute and relative gap between neighbouring numbers, and code counts per interval"></svg></div>
+  </div>
+</section>
+
+<section id="zoo">
+  <div class="sh"><span class="n">09</span><h2>The format zoo: every format's range and precision</h2></div>
+  <ul class="cap">
+    <li>The bars show each format's range on a log scale: from the smallest subnormal, through the smallest normal number, up to the largest finite number.</li>
+    <li>Pick a value to see the <b>step</b> (gap to the next representable number) each format has at that size. At 1000, FP16 steps by 0.5 but BF16 by 4: BF16 stores 1001 as 1000 and 1003 as 1004.</li>
+    <li>"Decimal digits" ≈ (M + 1) × log₁₀2: FP32 ≈ 7, FP16 ≈ 3.3, BF16 ≈ 2.4, E4M3 ≈ 1.2.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">value <span class="mono" id="zo-vv"></span><input type="range" id="zo-v" min="-8" max="8" step="0.25" value="3"></label></div>
+    <div class="svgbox"><svg id="zo-svg" viewBox="0 0 760 400" role="img" aria-label="Range bars and step size for each format"></svg></div>
+    <div class="note" id="zo-note"></div>
+  </div>
+</section>
+
+<section id="edges">
+  <div class="sh"><span class="n">10</span><h2>When a number doesn't fit: overflow, underflow, NaN</h2></div>
+  <ul class="cap">
+    <li><b>Overflow</b> (too big): IEEE formats (FP32, BF16, FP16, E5M2) round to <b>±infinity</b>. E4M3 has no infinity: by the spec it becomes <b>NaN</b>, so ML code usually <b>saturates</b> instead (clamps to ±448). FP4 has neither and always clamps to ±6.</li>
+    <li><b>Underflow</b> (too small): below the smallest normal number, <b>subnormals</b> fill the gap down to zero with evenly spaced values (the hidden bit becomes 0). At or below half the smallest subnormal, the number becomes <b>0</b>.</li>
+    <li><b>NaN</b> ("not a number") comes from 0/0, ∞ − ∞ or an E4M3 overflow, and spreads: any arithmetic with NaN gives NaN. A single NaN in a loss poisons a whole training run.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ed-seg"></div><label class="ctl">value <span class="mono" id="ed-vv"></span><input type="range" id="ed-v" min="0" max="100" step="1" value="60"></label></div>
+    <div class="svgbox"><svg id="ed-svg" viewBox="0 0 760 300" role="img" aria-label="A value moving past the edge of a format's range"></svg></div>
+    <div class="note" id="ed-note"></div>
+  </div>
+</section>
+
+<section id="rounding">
+  <div class="sh"><span class="n">11</span><h2>Rounding: nearest-even, and the sum that stops growing</h2></div>
+  <ul class="cap">
+    <li>A number between two representable values goes to the <b>nearest</b> one. On an exact tie it goes to the one whose last mantissa bit is 0 (<b>round to nearest, ties to even</b>), so ties round up and down equally often.</li>
+    <li><b>Swamping:</b> adding a small number to a big one can change nothing. In BF16, 256 + 1 = 256, because the step at 256 is 2. A running sum in BF16 stops growing once each addition is under half a step.</li>
+    <li>Fixes: accumulate in FP32 (what tensor cores do), or <b>stochastic rounding</b>: round up with probability equal to the distance, so the error averages out over many additions.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ro-seg"></div><label class="ctl">size of each addition <span class="mono" id="ro-av"></span><input type="range" id="ro-a" min="-12" max="0" step="1" value="-8"></label></div>
+    <div class="svgbox"><svg id="ro-svg" viewBox="0 0 760 330" role="img" aria-label="A running sum in different formats"></svg></div>
+    <div class="note" id="ro-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART III</span><h3>Conversions &amp; quantization</h3><p class="cap">Models are trained in one format and run in another. Converting is either rounding to a different float grid (section 12) or mapping onto an integer grid with a scale (sections 13–14).</p></div>
+
+<section id="casting">
+  <div class="sh"><span class="n">12</span><h2>Casting between floats: which bits move where</h2></div>
+  <ul class="cap">
+    <li><b>FP32 → BF16:</b> same 8-bit exponent, so the range is unchanged; keep the top 7 of 23 mantissa bits and round. In bits, it is the top half of the FP32 pattern (after rounding). Practically nothing overflows: only values within a hair of FP32's maximum (above BF16's 3.39 × 10³⁸) round up to infinity.</li>
+    <li><b>FP32 → FP16:</b> the exponent shrinks from 8 to 5 bits, so re-bias it (subtract 127, add 15) and check it fits: values from 65520 up become infinity (below that they round to 65504), and values at or below about 3 × 10⁻⁸ (half the smallest subnormal) become 0. Mantissa 23 → 10 bits.</li>
+    <li><b>FP16/BF16 → FP8:</b> the same again with far fewer bits; this is why FP8 needs a per-tensor scale (section 14).</li>
+    <li><b>Upcasting</b> (to a format with at least as many exponent and mantissa bits) is always exact. BF16 → FP16 is <i>not</i> an upcast: FP16 has more mantissa but less range.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ca-seg"></div><div class="seg" id="ca-tg"></div></div>
+    <div class="svgbox"><svg id="ca-svg" viewBox="0 0 760 330" role="img" aria-label="FP32 bits mapped to a smaller format"></svg></div>
+    <div class="note" id="ca-note"></div>
+  </div>
+</section>
+
+<section id="quant">
+  <div class="sh"><span class="n">13</span><h2>Quantizing to integers: scale and zero-point</h2></div>
+  <ul class="cap">
+    <li>INT8 holds −128…127 (section 04); symmetric quantization uses −127…127 so the grid is the same on both sides of 0. To store real weights, divide by a <b>scale</b>: q = round(x / s), and recover x ≈ q × s (<b>dequantize</b>).</li>
+    <li><b>Symmetric</b> (absmax): s = max|x| / 127, so the largest weight maps to ±127 and 0 maps to 0. <b>Asymmetric</b>: s = (max − min) / 255 plus a <b>zero-point</b> z, so q = round(x / s) + z uses all 256 values for skewed data (such as activations, a layer's outputs, after ReLU, a function that turns negatives into 0, so all are ≥ 0).</li>
+    <li>One large <b>outlier</b> stretches the scale, so every small weight is rounded to a few levels, or to 0. Drag the outlier and watch.</li>
+    <li><b>Granularity:</b> one scale per tensor, per output channel, or per group of 32–128 weights. Smaller groups contain the outlier's damage, at the cost of storing more scales.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="qu-bits"></div><div class="seg" id="qu-mode"></div><label class="ctl">outlier <span class="mono" id="qu-ov"></span><input type="range" id="qu-o" min="0.6" max="8" step="0.2" value="2"></label></div>
+    <div class="svgbox"><svg id="qu-svg" viewBox="0 0 760 390" role="img" aria-label="Weights snapped to an integer grid"></svg></div>
+    <div class="note" id="qu-note"></div>
+    <div class="stats" id="qu-stats"></div>
+  </div>
+</section>
+
+<section id="blocks">
+  <div class="sh"><span class="n">14</span><h2>Block scaling: MXFP4 and NVFP4</h2></div>
+  <ul class="cap">
+    <li>FP4 alone covers only 0.5 to 6. <b>Block scaling</b> gives every small block of values its own scale, so each block uses FP4's range for itself. Value = FP4 element × block scale (× tensor scale).</li>
+    <li><b>MXFP4</b> (the Open Compute Project's Microscaling format): blocks of 32, scale stored as <b>E8M0</b>: 8 exponent bits and 0 mantissa bits, so it can only be a power of two.</li>
+    <li><b>NVFP4</b> (NVIDIA): blocks of 16, scale stored in <b>FP8 E4M3</b> (so it can be 1.25 × 2ᵏ, not just 2ᵏ), plus one FP32 scale per tensor. Finer, more exact scales mean less error: about 4.5 bits per value in total.</li>
+    <li>The block's largest value should land near FP4's largest, 6. A power-of-two scale often can't do that; an E4M3 scale can get close.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="bl-seg"></div><label class="ctl">random block <span class="mono" id="bl-rv"></span><input type="range" id="bl-r" min="1" max="20" step="1" value="3"></label></div>
+    <div class="svgbox"><svg id="bl-svg" viewBox="0 0 760 380" role="img" aria-label="A block of 16 values quantized with a shared scale"></svg></div>
+    <div class="note" id="bl-note"></div>
+    <div class="stats" id="bl-stats"></div>
+  </div>
+</section>
+
+<section id="mixed">
+  <div class="sh"><span class="n">15</span><h2>Mixed precision and loss scaling</h2></div>
+  <ul class="cap">
+    <li><b>Mixed precision:</b> keep FP32 master weights and FP32 accumulators; run the matrix multiplies in BF16, FP16 or FP8. You get the speed of the small format and the accuracy of the large one where it matters.</li>
+    <li><b>Gradients</b> (how much each weight should change, computed by the backward pass, backprop) are tiny: often 10⁻⁶ to 10⁻¹⁰. FP16's smallest number is about 6 × 10⁻⁸, so many gradients underflow to 0 and learning silently stops.</li>
+    <li><b>Loss scaling:</b> multiply the loss by S (say 2¹⁶) before backprop; every gradient is scaled by S and moves into FP16's range; divide by S before the update. If anything overflows to infinity, skip the step and lower S (dynamic loss scaling).</li>
+    <li><b>BF16</b> has FP32's exponent range, so it needs no loss scaling. That is the main reason it became the default for training.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="mx-seg"></div><label class="ctl">loss scale S = 2^<span class="mono" id="mx-sv"></span><input type="range" id="mx-s" min="0" max="24" step="1" value="0"></label></div>
+    <div class="svgbox"><svg id="mx-svg" viewBox="0 0 760 330" role="img" aria-label="Gradient magnitudes against a format's representable range"></svg></div>
+    <div class="note" id="mx-note"></div>
+    <div class="stats" id="mx-stats"></div>
+  </div>
+</section>
+
+<section id="tflops">
+  <div class="sh"><span class="n">15.1</span><h2>TFLOPS: how fast each format computes, and how to calculate it</h2></div>
+  <ul class="cap">
+    <li>A <b>FLOP</b> is one floating-point multiply or add. A fused multiply-add (a × b + c, the core of every matrix multiply) counts as 2. <b>TFLOPS</b> = 10¹² FLOPs per second (<b>TOPS</b> when the numbers are integers).</li>
+    <li><b>Peak = number of units × FLOPs per unit per clock × clock speed.</b> H100 SXM, BF16: 132 SMs (streaming multiprocessors, the GPU's processor blocks) × 4 tensor cores (matrix-multiply units inside each SM) × 1,024 FLOPs per clock × about 1.83 GHz ≈ 989 TFLOPS (1.83 GHz is the clock NVIDIA's published figure implies).</li>
+    <li><b>Fewer bits, more FLOPs per clock:</b> the same tensor core does twice as many FP8 multiplies as BF16 (≈ 1,979 TFLOPS) and half as many TF32 (≈ 495). Plain FP32 runs on the ordinary CUDA cores: 67.</li>
+    <li><b>Read the asterisk:</b> datasheet figures marked * assume <b>2:4 structured sparsity</b> (two of every four weights are zero), which doubles them: 1,979 "BF16 TFLOPS" is 989 dense. Use the dense number unless your model is actually 2:4 sparse.</li>
+    <li><b>Counting the work:</b> multiplying an M×K matrix by a K×N matrix takes 2·M·N·K FLOPs. A transformer forward pass ≈ 2 × parameters FLOPs per token; training ≈ 6 × parameters × tokens. Real runs reach 30–60% of peak (<b>MFU</b>, model FLOPs utilization), and token-by-token generation is usually limited by memory bandwidth, not FLOPs.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="tf2-fmt"></div><div class="seg" id="tf2-job"></div><label class="ctl">achieved share of peak (MFU) <span class="mono" id="tf2-uv"></span><input type="range" id="tf2-u" min="10" max="90" step="5" value="40"></label></div>
+    <div class="svgbox"><svg id="tf2-svg" viewBox="0 0 760 400" role="img" aria-label="Peak TFLOPS per format and the time a job takes"></svg></div>
+    <div class="note" id="tf2-note"></div>
+    <div class="stats" id="tf2-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART IV</span><h3>Your turn</h3><p class="cap">Everything above, applied to any number you type.</p></div>
+
+<section id="converter">
+  <div class="sh"><span class="n">16</span><h2>Convert any number into every format</h2></div>
+  <ul class="cap">
+    <li>Type a number (3.14159, 70000, 1e-7, -0.1, 448.5…). Each row shows the bits, the hex, the value actually stored (exactly), the error, and what happened.</li>
+    <li>Try values near each format's edge: 65504 and 65520 for FP16, 448 and 470 for E4M3, 6 and 7 for FP4.</li>
+    <li>The overflow switch picks between each format's own rule and saturating (clamping), which most ML code uses for FP8.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl" style="flex:1">number <input type="text" id="cv-x" value="3.14159" style="flex:1;min-width:150px;font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)"></label><div class="seg" id="cv-seg"></div></div>
+    <div class="svgbox"><svg id="cv-svg" viewBox="0 0 760 460" role="img" aria-label="One number encoded in every format"></svg></div>
+  </div>
+</section>
+
+<section id="practice">
+  <div class="sh"><span class="n">X1</span><h2>Practice problems</h2></div>
+  <p class="cap">Work each one on paper first, then open the answer. Check yourself with section 07 or section 16.</p>
+  <div class="qa">
+    <details><summary>1. Write 45 in binary and in hex.</summary><p>45 ÷ 2 = 22 r1, 22 ÷ 2 = 11 r0, 11 ÷ 2 = 5 r1, 5 ÷ 2 = 2 r1, 2 ÷ 2 = 1 r0, 1 ÷ 2 = 0 r1. Remainders bottom to top: <b>101101</b>. Check: 32 + 8 + 4 + 1 = 45. Hex: pad to 0010 1101 → 2, D → <b>0x2D</b>.</p></details>
+    <details><summary>2. Write 0.375 in binary.</summary><p>0.375 × 2 = 0.75 → 0; 0.75 × 2 = 1.5 → 1, keep 0.5; 0.5 × 2 = 1.0 → 1, keep 0, stop. <b>0.011</b> = ¼ + ⅛.</p></details>
+    <details><summary>3. What is −6 in INT8 (two's complement)?</summary><p>+6 = 0000 0110. Flip every bit: 1111 1001. Add 1: <b>1111 1010</b> = 0xFA. Check: −128 + 64 + 32 + 16 + 8 + 2 = −6.</p></details>
+    <details><summary>4. Encode −6.5 in FP16.</summary><p>Sign 1. 6.5 = 110.1₂ = 1.101 × 2². Exponent field 2 + 15 = 17 = 10001. Mantissa: bits after the point, 101, padded to 10 bits: 1010000000. Bits: <b>1 10001 1010000000</b> = 0xC680. Exact, no rounding needed.</p></details>
+    <details><summary>5. Decode the FP32 pattern 0x3F800000.</summary><p>0011 1111 1000 0000 … → sign 0, exponent 0111 1111 = 127, mantissa 0. Value = 2^(127−127) × 1.0 = <b>1.0</b>.</p></details>
+    <details><summary>6. What does 70000 become in FP16, BF16 and FP8 E4M3?</summary><p>FP16 max is 65504, so <b>+∞</b> (overflow). BF16 has FP32's range: 70000 = 1.0001000101110… × 2¹⁶, rounded to 7 mantissa bits → <b>70144</b> (step 512 at this size). E4M3 max 448: <b>NaN</b> by the spec, or 448 if saturating.</p></details>
+    <details><summary>7. Encode 0.1 in BF16. What is actually stored?</summary><p>0.1 = 1.100110011001100…₂ × 2⁻⁴. Exponent −4 + 127 = 123 = 01111011. Mantissa: first 7 bits 1001100, the next bit is 1 and more 1s follow, so round up: 1001101. Stored value 1.6015625 × 2⁻⁴ = <b>0.10009765625</b> (0x3DCD).</p></details>
+    <details><summary>8. Quantize weights [0.2, −0.5, 1.0] to INT8, symmetric.</summary><p>s = max|x| / 127 = 1.0 / 127 ≈ 0.007874. q = round(x / s): 0.2 → 25.4 → <b>25</b>; −0.5 → −63.5 → <b>−64</b> (ties to even); 1.0 → <b>127</b>. Dequantized: 0.19685, −0.50394, 1.0.</p></details>
+  </div>
+</section>
+
+<section id="x-glossary">
+  <div class="sh"><span class="n">X2</span><h2>Glossary</h2></div>
+  <dl class="gl-list">
+    <div class="gl-i" id="g-base"><dt>base</dt><dd>How many digits a number system uses, and what each position is worth: base 10 positions are powers of 10, base 2 positions powers of 2. Section 01.</dd></div>
+    <div class="gl-i" id="g-bit"><dt>bit</dt><dd>One binary digit, 0 or 1. Eight bits are a byte. Section 01.</dd></div>
+    <div class="gl-i" id="g-hex"><dt>hexadecimal (hex)</dt><dd>Base 16, digits 0–9 and A–F. One hex digit = 4 bits; written with a 0x prefix. Section 01.</dd></div>
+    <div class="gl-i" id="g-twos"><dt>two's complement</dt><dd>The way signed integers are stored: the top bit is worth −2ⁿ⁻¹. Negate by flipping all bits and adding 1. Section 04.</dd></div>
+    <div class="gl-i" id="g-exp"><dt>exponent</dt><dd>The power of 2 in a float: where the binary point sits. Stored with a bias. Section 06.</dd></div>
+    <div class="gl-i" id="g-bias"><dt>bias</dt><dd>A constant subtracted from the stored exponent so it can represent negative powers: 127 for FP32/BF16, 15 for FP16/E5M2, 7 for E4M3, 1 for FP4. Section 06.</dd></div>
+    <div class="gl-i" id="g-mant"><dt>mantissa</dt><dd>The bits after the binary point in a float (also called significand or fraction). M bits give 2^M steps per power of two. Section 06.</dd></div>
+    <div class="gl-i" id="g-hidden"><dt>hidden bit</dt><dd>The leading 1 of a normalized binary number, not stored because it is always 1. Section 03.</dd></div>
+    <div class="gl-i" id="g-sub"><dt>subnormal</dt><dd>A number below the smallest normal one, stored with exponent field 0 and hidden bit 0, so the format fades to zero gradually. Section 10.</dd></div>
+    <div class="gl-i" id="g-ulp"><dt>step (ULP)</dt><dd>The gap between a number and the next representable one: 2^(exponent − M). Unit in the last place. Section 09.</dd></div>
+    <div class="gl-i" id="g-rne"><dt>round to nearest even</dt><dd>The default rounding: go to the closest representable value; on an exact tie, to the one whose last bit is 0. Section 11.</dd></div>
+    <div class="gl-i" id="g-sat"><dt>saturate</dt><dd>Clamp a value that is too large to the largest representable one, instead of producing infinity, NaN or a wrap-around. Sections 04 and 10.</dd></div>
+    <div class="gl-i" id="g-scale"><dt>scale (quantization)</dt><dd>The real-number size of one integer step: x ≈ q × scale. Section 13.</dd></div>
+    <div class="gl-i" id="g-zp"><dt>zero-point</dt><dd>An integer offset in asymmetric quantization so the integer grid covers [min, max] rather than [−max, max]. Section 13.</dd></div>
+    <div class="gl-i" id="g-nan"><dt>NaN and infinity</dt><dd>Special float patterns: ±∞ for results too large (overflow, 1/0) and NaN ("not a number") for undefined results such as 0/0. Section 10.</dd></div>
+    <div class="gl-i" id="g-norm"><dt>normalize</dt><dd>Move the binary point so exactly one 1 is in front of it, adjusting the exponent to keep the value. Section 03.</dd></div>
+    <div class="gl-i" id="g-of"><dt>overflow / underflow</dt><dd>A result too large (overflow) or too small (underflow) for a format. Overflow gives ∞, NaN or a clamp; underflow gives a subnormal or 0. Sections 04 and 10.</dd></div>
+    <div class="gl-i" id="g-quant"><dt>quantize</dt><dd>Map values onto a coarser grid of fewer bits, usually with a scale, so they take less memory and compute. Section 13.</dd></div>
+    <div class="gl-i" id="g-sr"><dt>stochastic rounding</dt><dd>Round up or down at random, with the probability set by distance, so rounding errors cancel on average. Section 11.</dd></div>
+    <div class="gl-i" id="g-tf32"><dt>TF32</dt><dd>NVIDIA tensor-core math mode: FP32 range (8 exponent bits) with FP16 precision (10 mantissa bits). Not a storage format. Section 09.</dd></div>
+    <div class="gl-i" id="g-ocp"><dt>OCP E4M3 / E5M2</dt><dd>The two 8-bit float formats standardized by the Open Compute Project: 4 exponent + 3 mantissa bits, or 5 + 2. Sections 09 and 10.</dd></div>
+    <div class="gl-i" id="g-e8m0"><dt>E8M0</dt><dd>An 8-bit scale format with only exponent bits: every value is a power of two. Used for MX block scales. Section 14.</dd></div>
+    <div class="gl-i" id="g-sm"><dt>SM and tensor core</dt><dd>A streaming multiprocessor is one of the GPU's processor blocks (132 on an H100 SXM); each holds tensor cores, units that do small matrix multiplies in one step. Section 15.1.</dd></div>
+    <div class="gl-i" id="g-mfu"><dt>MFU</dt><dd>Model FLOPs utilization: the share of the GPU's peak FLOPs a job actually achieves. Section 15.1.</dd></div>
+    <div class="gl-i" id="g-act"><dt>activations and gradients</dt><dd>Activations are a layer's outputs; gradients are how much each weight should change, computed by the backward pass (backprop). Sections 13 and 15.</dd></div>
+    <div class="gl-i" id="g-block"><dt>block scaling</dt><dd>Giving each small block of values (16 or 32) its own scale, as in MXFP4 and NVFP4. Section 14.</dd></div>
+    <div class="gl-i" id="g-loss"><dt>loss scaling</dt><dd>Multiplying the loss by a constant before backprop so small gradients don't underflow in FP16; divided out before the weight update. Section 15.</dd></div>
+  </dl>
+</section>
+
+<section id="sources">
+  <div class="sh"><span class="n">X3</span><h2>Sources</h2></div>
+  <ul class="cap rows">
+    <li><a href="https://en.wikipedia.org/wiki/IEEE_754">IEEE 754 floating point</a>; <a href="https://en.wikipedia.org/wiki/Single-precision_floating-point_format">FP32</a>; <a href="https://en.wikipedia.org/wiki/Half-precision_floating-point_format">FP16</a>; <a href="https://en.wikipedia.org/wiki/Bfloat16_floating-point_format">BF16</a></li>
+    <li><a href="https://www.opencompute.org/documents/ocp-8-bit-floating-point-specification-ofp8-revision-1-1-final-pdf/">OCP 8-bit Floating Point Specification (OFP8)</a>; <a href="https://onnx.ai/onnx/technical/float8.html">ONNX: float stored in 8 bits (E4M3 and E5M2 tables)</a>; <a href="https://arxiv.org/abs/2209.05433">Micikevicius et al., FP8 Formats for Deep Learning</a></li>
+    <li><a href="https://developer.nvidia.com/blog/accelerating-ai-training-with-tf32-tensor-cores/">NVIDIA: TF32 tensor cores</a>; <a href="https://docs.nvidia.com/cuda/cuda-math-api/cuda_math_api/struct____nv__tf32.html">CUDA __nv_tf32</a></li>
+    <li><a href="https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference">NVIDIA: Introducing NVFP4</a>; <a href="https://docs.nvidia.com/deeplearning/transformer-engine-releases/release-2.17/user-guide/features/low_precision_training/nvfp4/nvfp4.html">Transformer Engine: NVFP4 scaling</a>; <a href="https://arxiv.org/abs/2509.25149">Pretraining LLMs with NVFP4 (MXFP4 vs NVFP4)</a></li>
+    <li><a href="https://arxiv.org/abs/1710.03740">Micikevicius et al., Mixed Precision Training (loss scaling)</a></li>
+    <li><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA H100 datasheet (figures with * use sparsity)</a>; <a href="https://glennklockwood.com/garden/processors/H100">H100 dense vs sparse TFLOPS by format, SM and tensor-core counts</a>; <a href="https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/">NVIDIA Hopper architecture in depth</a></li>
+  </ul>
+  <p class="cap">The encoder on this page was checked against the hardware FP32 conversion on 200,000 random numbers (including subnormals and overflow) and against the published limits of every format. Weight and gradient distributions in sections 08, 13 and 15 are illustrative.</p>
+</section>
+
+<section id="next">
+  <div class="sh"><span class="n">→</span><h2>Companion pages</h2></div>
+  <nav class="parts" aria-label="Companion pages" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#quant"><span>COMPANION PAGE</span><b>LLM Inference, Visualized</b><small>Where quantization pays off in serving: memory, bandwidth, and the quantization section.</small></a>
+    <a href="https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/"><span>COMPANION PAGE</span><b>The GPU Stack, Visualized</b><small>Tensor cores, memory bandwidth and the roofline: why fewer bits per number means more speed.</small></a>
+  </nav>
+</section>
+</main>
+</div>
+<footer>Built as a teaching page in <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>. Every conversion runs in your browser with exact arithmetic. Sources: section X3.</footer>
+
+<script>
+let SPEED=1;const _st=setTimeout,_ct=clearTimeout,_ci=clearInterval;
+window.setInterval=(f,ms)=>{const hd={x:0};const run=()=>{hd.t=_st(()=>{if(hd.x)return;f();if(!hd.x)run();},ms/SPEED);};run();return hd;};
+window.clearInterval=hd=>{if(hd&&typeof hd==='object'){hd.x=1;_ct(hd.t);}else _ci(hd);};
+const rateAll=()=>document.getAnimations().forEach(a=>{a.playbackRate=SPEED;});
+['animationstart','transitionrun'].forEach(ev=>document.addEventListener(ev,e=>{e.target.getAnimations().forEach(a=>{a.playbackRate=SPEED;});},true));
+document.addEventListener('DOMContentLoaded',()=>{const SP=[0.5,1,2,3];const all=[...document.querySelectorAll('.spd')];
+  all.forEach(sp=>SP.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v+'×';b.dataset.v=v;b.setAttribute('aria-pressed',String(v===1));
+    b.onclick=()=>{SPEED=v;all.forEach(s=>s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===v))));rateAll();};sp.appendChild(b);}));});
+
+const NS="http://www.w3.org/2000/svg";
+const $=q=>document.querySelector(q);
+function S(tag,a,p){const e=document.createElementNS(NS,tag);if(a)for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function T(p,x,y,str,a){const t=S('text',Object.assign({x,y},a||{}),p);t.textContent=str;return t;}
+function R(p,x,y,w,h,style,extra){return S('rect',Object.assign({x,y,width:Math.max(0,w),height:Math.max(0,h),style},extra||{}),p);}
+function clear(e){while(e.firstChild)e.removeChild(e.firstChild);}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=i=>`var(--g${i})`;
+const PAL=i=>`hsl(${(i*47+205)%360} 78% 76%)`;
+function seg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
+const GLT=[["subnormal","sub"],["mantissa","mant"],["hidden bit","hidden"],["two's complement","twos"],["zero-point","zp"],["loss scaling","loss"],["block scaling","block"],["stochastic rounding","sr"],["tensor core","sm"],["MFU","mfu"],["E8M0","e8m0"],["gradients","act"]];
+function secLink(s){return String(s).replace(/(<a\b[\s\S]*?<\/a>)|\b([Ss]ection|Extras) ((?:0\d|1\d|A\d|X\d)(?:\.\d)?)\b/g,(m,a,w,n)=>{if(a)return a;const id=SECID[n];return id?`<a class="xref" href="#${id}">${w} ${n}</a>`:m;});}
+const SECID={};document.querySelectorAll('section[id] .sh .n').forEach(n=>{SECID[n.textContent.trim()]=n.closest('section').id;});
+function glink(s){return secLink(glink0(s));}
+function glink0(s){s=String(s);const used=new Set();return s.split(/(<a\b[\s\S]*?<\/a>|<[^>]+>)/).map(part=>{if(part.startsWith('<'))return part;for(const [t,k] of GLT){if(used.has(k))continue;const esc=t.replace(/[-]/g,'\\-');const re=new RegExp('(^|[^A-Za-z-])('+esc+')(?![A-Za-z])',t===t.toUpperCase()?'':'i');const m=part.match(re);if(m){used.add(k);const i=m.index+m[1].length;part=part.slice(0,i)+'\u0000'+k+'\u0001'+m[2]+'\u0002'+part.slice(i+m[2].length);}}return part.replace(/\u0000([^\u0001]+)\u0001([^\u0002]+)\u0002/g,'<a class="gl" href="#g-$1">$2</a>');}).join('');}
+function stats(box,arr){box.innerHTML=arr.map(s=>`<div class="stat ${s.c||''}"><b>${s.v}</b><span>${glink(s.l)}</span></div>`).join('');}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+function fmt(n,d){return n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+
+/* ---------- number format core: encode / decode any small float ---------- */
+const FMT={
+  fp32:{n:'FP32',E:8,M:23,bias:127,kind:'ieee',use:'default for training math, master weights, accumulators'},
+  tf32:{n:'TF32',E:8,M:10,bias:127,kind:'ieee',use:'tensor-core math mode for FP32 inputs (not a storage format)'},
+  bf16:{n:'BF16',E:8,M:7,bias:127,kind:'ieee',use:'training and inference: FP32 range, less precision'},
+  fp16:{n:'FP16',E:5,M:10,bias:15,kind:'ieee',use:'inference, older mixed-precision training (needs loss scaling)'},
+  e5m2:{n:'FP8 E5M2',E:5,M:2,bias:15,kind:'ieee',use:'gradients in FP8 training (more range)'},
+  e4m3:{n:'FP8 E4M3',E:4,M:3,bias:7,kind:'fn',use:'weights and activations in FP8 (more precision)'},
+  fp4:{n:'FP4 E2M1',E:2,M:1,bias:1,kind:'none',use:'element type of MXFP4 and NVFP4 (always with a scale)'}};
+const P2=k=>Math.pow(2,k);
+function info(f){const emin=1-f.bias,maxE=f.kind==='ieee'?P2(f.E)-2:P2(f.E)-1,maxM=f.kind==='fn'?P2(f.M)-2:P2(f.M)-1;
+  return {emin,emax:maxE-f.bias,max:(1+maxM/P2(f.M))*P2(maxE-f.bias),minNormal:P2(emin),minSub:P2(emin-f.M),eps:P2(-f.M),bits:1+f.E+f.M,digits:(f.M+1)*Math.log10(2)};}
+function rne(r){const fl=Math.floor(r),d=r-fl;if(d>0.5)return fl+1;if(d<0.5)return fl;return fl%2===0?fl:fl+1;}
+function decodeFields(f,s,e,m){const sg=s?-1:1,allE=P2(f.E)-1;
+  if(f.kind==='ieee'&&e===allE)return m===0?{v:sg*Infinity,cls:'inf'}:{v:NaN,cls:'nan'};
+  if(f.kind==='fn'&&e===allE&&m===P2(f.M)-1)return {v:NaN,cls:'nan'};
+  if(e===0)return {v:sg*m/P2(f.M)*P2(1-f.bias),cls:m?'sub':'zero',p:1-f.bias,int:m};
+  return {v:sg*(1+m/P2(f.M))*P2(e-f.bias),cls:'normal',p:e-f.bias,int:P2(f.M)+m};}
+/* encode x into format f. mode: 'spec' (IEEE: overflow→Inf; E4M3: →NaN; FP4: saturate) or 'sat' (clamp to ±max) */
+function encode(f,x,mode){mode=mode||'spec';const I=info(f),out={f,x,s:(x<0||Object.is(x,-0))?1:0};
+  const fin=(e,m,status)=>{Object.assign(out,{e,m,status});out.bits=out.s.toString()+e.toString(2).padStart(f.E,'0')+m.toString(2).padStart(f.M,'0');const d=decodeFields(f,out.s,e,m);out.v=d.v;out.cls=d.cls;return out;};
+  if(Number.isNaN(x))return fin(P2(f.E)-1,f.kind==='none'?P2(f.M)-1:P2(f.M)-1,'nan');
+  const a=Math.abs(x);
+  const overflow=()=>{if(mode==='sat'||f.kind==='none'){const mE=f.kind==='ieee'?P2(f.E)-2:P2(f.E)-1,mM=f.kind==='fn'?P2(f.M)-2:P2(f.M)-1;return fin(mE,mM,'saturated');}
+    if(f.kind==='ieee')return fin(P2(f.E)-1,0,'overflow→inf');return fin(P2(f.E)-1,P2(f.M)-1,'overflow→NaN');};
+  if(a===Infinity)return overflow();
+  if(a===0)return fin(0,0,'exact');
+  let e=Math.floor(Math.log2(a));if(P2(e)>a)e--;if(P2(e+1)<=a)e++;
+  out.e2=e;
+  if(e<I.emin){const q=a/P2(I.emin-f.M),m=rne(q);out.q=q;
+    if(m>=P2(f.M))return fin(1,0,'rounded up to smallest normal');
+    if(m===0)return fin(0,0,'underflow→0');
+    return fin(0,m,m===q?'subnormal (exact)':'subnormal (rounded)');}
+  const r=(a/P2(e)-1)*P2(f.M);let m=rne(r);out.r=r;if(m===P2(f.M)){m=0;e++;}
+  const ef=e+f.bias;
+  if(f.kind==='ieee'&&ef>=P2(f.E)-1)return overflow();
+  if(f.kind==='fn'&&(ef>P2(f.E)-1||(ef===P2(f.E)-1&&m===P2(f.M)-1)))return overflow();
+  if(f.kind==='none'&&ef>P2(f.E)-1)return overflow();
+  return fin(ef,m,m===r&&e===out.e2?'exact':'rounded');}
+const hexOf=bits=>{const p=bits.padStart(Math.ceil(bits.length/4)*4,'0');let h='';for(let i=0;i<p.length;i+=4)h+=parseInt(p.slice(i,i+4),2).toString(16).toUpperCase();return '0x'+h;};
+/* exact decimal string of int × 2^k */
+function exactDec(intv,k,maxSig){maxSig=maxSig||40;let n=BigInt(intv),s;
+  if(k>=0)s=(n<<BigInt(k)).toString();
+  else{const d=-k;const num=(n*(5n**BigInt(d))).toString().padStart(d+1,'0');s=num.slice(0,num.length-d)+'.'+num.slice(num.length-d);s=s.replace(/\.?0+$/,'');}
+  const digits=s.replace('.','').replace(/^0+/,'');if(digits.length>maxSig){const v=Number(intv)*P2(k);return v.toPrecision(Math.min(17,maxSig))+'…';}return s;}
+function valStr(o){if(o.cls==='nan')return 'NaN';if(o.cls==='inf')return (o.s?'−':'+')+'∞';const d=decodeFields(o.f,0,o.e,o.m);if(d.cls==='zero')return (o.s?'−':'')+'0';return (o.s?'−':'')+exactDec(d.int,d.p-(d.cls==='sub'?o.f.M:o.f.M));}
+/* binary digits of the significand: a = 1.b1b2... × 2^e (exact, up to n bits) */
+function sigBits(a,e,n){let f=a/P2(e)-1,s='';for(let i=0;i<n;i++){f*=2;if(f>=1){s+='1';f-=1;}else s+='0';if(f===0&&i>=0){s+='';}}return s;}
+
+/* ---------- shared helpers ---------- */
+const L=(p,x1,y1,x2,y2,st)=>S('line',{x1,y1,x2,y2,style:st||'stroke:var(--muted);stroke-width:1'},p);
+const P=(p,d,st)=>S('path',{d,style:st},p);
+const C=(p,cx,cy,r,st)=>S('circle',{cx,cy,r,style:st},p);
+const A=d=>RM?'':`animation:pdIn .5s cubic-bezier(.2,.8,.2,1) ${d}s both;transform-box:fill-box;transform-origin:center;`;
+const COL={s:'var(--g0)',e:'var(--g2)',m:'var(--g3)'};
+const sup=n=>String(n).replace(/-/g,'⁻').replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+function bitRow(svg,x,y,bits,f,cell,opts){opts=opts||{};const out=[];[...bits].forEach((b,i)=>{const fld=i===0?'s':i<=f.E?'e':'m';const r=R(svg,x+i*cell,y,cell-2,opts.h||30,`fill:${COL[fld]};${opts.dim&&opts.dim(i)?'opacity:.3;':''}${A(i*.008)}`,{rx:4});
+  T(svg,x+i*cell+(cell-2)/2,y+(opts.h||30)/2+5,b,{'text-anchor':'middle',style:`font-size:${Math.min(14,cell*.6)}px;font-weight:800;fill:var(--on-fill)`});out.push(r);});return out;}
+function fieldLabels(svg,x,y,f,cell){[[0,1,'sign'],[1,f.E,'exponent'],[1+f.E,f.M,'mantissa']].forEach(([a,n,l])=>{if(!n)return;const cx=x+(a+n/2)*cell-1;T(svg,cx,y,n*cell>60||l==='sign'?l:l.slice(0,3),{'text-anchor':'middle',style:`font-size:11px;font-weight:700;fill:var(--muted)`});});}
+
+/* ---------- 01 bases ---------- */
+(function(){
+  const svg=$('#bs-svg'),sl=$('#bs-n');let view='convert';
+  function render(){clear(svg);const n=+sl.value;$('#bs-v').textContent=n;
+    const dec=String(n),bin=n.toString(2).padStart(10,'0'),hex=n.toString(16).toUpperCase();
+    if(view==='convert'){
+      /* decimal place value */T(svg,10,18,'DECIMAL (base 10): each place is a power of 10',{class:'lbl'});
+      const dp=dec.padStart(4,'0');[...dp].forEach((d,i)=>{const p=3-i,x=30+i*92;R(svg,x,28,80,44,`fill:${+d?'var(--g1)':'var(--surface-2)'}`,{rx:8});T(svg,x+40,58,d,{'text-anchor':'middle',style:'font-size:22px;font-weight:800;fill:var(--on-fill)'});T(svg,x+40,88,`× 10${sup(p)} = ${d*Math.pow(10,p)}`,{'text-anchor':'middle',style:'font-size:11.5px;fill:var(--muted)'});});
+      T(svg,410,58,`= ${n}`,{style:'font-size:20px;font-weight:800'});
+      /* binary */T(svg,10,120,'BINARY (base 2): each place is a power of 2; add the places that hold a 1',{class:'lbl'});
+      [...bin].forEach((b,i)=>{const p=9-i,x=20+i*72;R(svg,x,130,64,42,`fill:${b==='1'?COL.m:'var(--surface-2)'}`,{rx:7});T(svg,x+32,158,b,{'text-anchor':'middle',style:'font-size:20px;font-weight:800;fill:var(--on-fill)'});T(svg,x+32,190,`2${sup(p)}=${Math.pow(2,p)}`,{'text-anchor':'middle',style:`font-size:11px;font-weight:${b==='1'?800:400};fill:${b==='1'?'var(--ink)':'var(--muted)'}`});});
+      const parts=[...bin].map((b,i)=>b==='1'?Math.pow(2,9-i):0).filter(Boolean);T(svg,20,216,(parts.length?parts.join(' + '):'0')+` = ${n}`,{style:'font-size:13px;font-weight:700'});
+      /* hex */T(svg,10,252,'HEX (base 16): group the bits in fours from the right; each group is one hex digit',{class:'lbl'});
+      const b12=n.toString(2).padStart(12,'0');for(let g=0;g<3;g++){const nib=b12.slice(g*4,g*4+4),x=20+g*190;R(svg,x,262,170,36,'fill:var(--surface-2);stroke:var(--line)',{rx:7});T(svg,x+85,286,nib.split('').join(' '),{'text-anchor':'middle',style:'font-size:16px;font-weight:700'});
+        L(svg,x+85,300,x+85,318,'stroke:var(--accent);stroke-width:2');const v=parseInt(nib,2);R(svg,x+55,320,60,40,'fill:var(--accent)',{rx:8});T(svg,x+85,346,v.toString(16).toUpperCase(),{'text-anchor':'middle',style:'font-size:20px;font-weight:800;fill:var(--on-accent)'});T(svg,x+124,346,`(${v})`,{style:'font-size:11.5px;fill:var(--muted)'});}
+      T(svg,600,346,`= 0x${hex}`,{style:'font-size:20px;font-weight:800'});
+      $('#bs-note').innerHTML=`${n} in decimal = <b>${n.toString(2)}</b> in binary = <b>0x${hex}</b> in hex. Same number, three spellings. Hex is popular because it is 4× shorter than binary but converts digit by digit.`;}
+    else{/* division ladder */T(svg,10,18,`DECIMAL → BINARY: divide ${n} by 2 repeatedly, keep the remainders`,{class:'lbl'});
+      let v=n;const rows=[];if(v===0)rows.push([0,0,0]);while(v>0){rows.push([v,Math.floor(v/2),v%2]);v=Math.floor(v/2);}
+      const rh=Math.min(30,300/rows.length);rows.forEach(([a,q,r],i)=>{const y=34+i*rh;T(svg,40,y+rh*.7,`${a} ÷ 2 = ${q}`,{style:`font-size:${Math.min(15,rh*.55)}px`});T(svg,230,y+rh*.7,'remainder',{style:`font-size:${Math.min(12,rh*.45)}px;fill:var(--muted)`});R(svg,320,y+2,rh-4,rh-4,`fill:${r?COL.m:'var(--surface-2)'}`,{rx:4});T(svg,320+(rh-4)/2,y+rh*.7,String(r),{'text-anchor':'middle',style:`font-size:${Math.min(15,rh*.55)}px;font-weight:800;fill:var(--on-fill)`});});
+      const yb=34,ye=34+rows.length*rh;P(svg,`M${330+rh},${ye-6} L${330+rh},${yb+4}`,'stroke:var(--accent);stroke-width:2.5;fill:none');P(svg,`M${330+rh-6},${yb+14} L${330+rh},${yb+2} L${330+rh+6},${yb+14}`,'stroke:var(--accent);stroke-width:2.5;fill:none');
+      T(svg,350+rh,(yb+ye)/2-10,'read the remainders',{style:'font-size:12.5px;font-weight:700;fill:var(--accent)'});T(svg,350+rh,(yb+ye)/2+8,'from bottom to top:',{style:'font-size:12.5px;font-weight:700;fill:var(--accent)'});
+      T(svg,350+rh,(yb+ye)/2+40,n.toString(2),{style:'font-size:26px;font-weight:800'});
+      $('#bs-note').innerHTML=`Each division moves one bit out of the number: the remainder is the lowest bit, the quotient is the rest shifted right. The last division produces the highest bit, which is why you read upward.`;}}
+  seg($('#bs-seg'),[{l:'Place value',v:'convert'},{l:'Division method',v:'divide'}],view,v=>{view=v;render();});sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 02 fractions ---------- */
+(function(){
+  const svg=$('#fr-svg');let x=0.625;
+  function render(){clear(svg);T(svg,10,18,`${x} → BINARY: double it, take the whole part as the next bit, keep the fraction`,{class:'lbl'});
+    let f=x,bits='',rows=[];const seen=new Map();let rep=-1;
+    for(let i=0;i<12&&f>0;i++){const key=f.toFixed(12);if(seen.has(key)){rep=seen.get(key);break;}seen.set(key,i);const d=f*2,b=d>=1?1:0;rows.push([f,d,b]);bits+=b;f=d-b;f=Math.round(f*1e12)/1e12;}
+    const rh=26;rows.forEach(([a,d,b],i)=>{const y=30+i*rh,inRep=rep>=0&&i>=rep;T(svg,30,y+18,`${(+a.toFixed(6))} × 2 = ${+d.toFixed(6)}`,{style:'font-size:13px'});T(svg,260,y+18,'bit',{style:'font-size:11px;fill:var(--muted)'});
+      R(svg,290,y+2,22,22,`fill:${b?COL.m:'var(--surface-2)'};${inRep?'stroke:var(--bad);stroke-width:2':''}`,{rx:4});T(svg,301,y+18,String(b),{'text-anchor':'middle',style:'font-size:13px;font-weight:800;fill:var(--on-fill)'});
+      T(svg,322,y+18,`2${sup(-(i+1))} = ${(+Math.pow(2,-(i+1)).toPrecision(4))}`,{style:`font-size:11px;fill:${b?'var(--ink)':'var(--muted)'}`});});
+    svg.setAttribute('viewBox',`0 0 760 ${Math.max(290,30+rows.length*rh+(rep>=0?40:14))}`);
+    if(rep>=0)T(svg,30,30+rows.length*rh+18,`↻ ${(+f.toFixed(6))} came back: the bits repeat forever`,{style:'font-size:12.5px;font-weight:800;fill:var(--bad)'});
+    /* result + bar */const rx=470;T(svg,rx,48,'RESULT',{class:'lbl'});T(svg,rx,78,`0.${bits}${rep>=0?'…':''}₂`,{style:`font-size:${bits.length>9?17:22}px;font-weight:800`});
+    T(svg,rx,112,'SUM OF THE PLACES THAT HOLD A 1',{class:'lbl'});let acc=0;const W=270;R(svg,rx,124,W,26,'fill:var(--surface-2)',{rx:5});
+    [...bits].forEach((b,i)=>{if(b==='1'){const w=Math.pow(2,-(i+1))*W;R(svg,rx+acc*W,124,Math.max(1,w-1),26,`fill:${COL.m};opacity:${1-i*.06}`,{rx:3});acc+=Math.pow(2,-(i+1));}});
+    L(svg,rx+x*W,118,rx+x*W,158,'stroke:var(--bad);stroke-width:2');T(svg,rx+x*W,172,`target ${x}`,{'text-anchor':'middle',style:'font-size:11px;fill:var(--bad);font-weight:700'});
+    T(svg,rx,200,`sum of ${bits.length} bits = ${(+acc.toPrecision(10))}`,{style:'font-size:13px;font-weight:700'});T(svg,rx,220,rep>=0?`off by ${(+(x-acc).toPrecision(3))}`:'exact: the bits stop',{style:`font-size:12px;font-weight:700;fill:${rep>=0?'var(--bad)':'var(--ok)'}`});if(rep>=0)T(svg,rx,238,'more bits only shrink the gap',{style:'font-size:12px;font-weight:700;fill:var(--bad)'});
+    T(svg,rx,262,'0 to 1 bar: each 1 bit adds its slice',{style:'font-size:11px;fill:var(--muted)'});
+    $('#fr-note').innerHTML={0.625:'0.625 = 5/8. The denominator is a power of 2, so the bits stop after three places: exact in every format.',0.1:'0.1 = 1/10, and 10 = 2 × 5. The 5 can never be cancelled by powers of 2, so the pattern 0011 repeats forever. FP32 keeps 24 significant bits of it, BF16 only 8, so they store slightly different "0.1"s (section 16 shows both).',0.3:'0.3 also repeats: 0.0100110011… That is why 0.1 + 0.2 ≠ 0.3 in most programming languages: both sides are rounded versions.',0.8125:'0.8125 = 13/16 = ½ + ¼ + 1/16: four bits, exact.'}[x];}
+  seg($('#fr-seg'),[{l:'0.625',v:0.625},{l:'0.8125',v:0.8125},{l:'0.1',v:0.1},{l:'0.3',v:0.3}],x,v=>{x=v;render();});render();
+})();
+
+/* ---------- 03 scientific notation ---------- */
+(function(){
+  const svg=$('#sc-svg');let x=407;
+  function render(){clear(svg);const a=Math.abs(x);let e=Math.floor(Math.log2(a));if(Math.pow(2,e)>a)e--;
+    const intB=Math.floor(a).toString(2),fr=sigBitsFrac(a-Math.floor(a),10);const raw=(intB==='0'?'0':intB)+'.'+(fr||'0');
+    const de=Math.floor(Math.log10(a)),dm=a/Math.pow(10,de);
+    T(svg,10,18,'DECIMAL SCIENTIFIC NOTATION',{class:'lbl'});T(svg,20,52,`${x} = ${(+dm.toPrecision(6))} × 10${sup(de)}`,{style:'font-size:20px;font-weight:800'});
+    T(svg,10,84,'BINARY: write it out, then slide the point until one 1 is left in front',{class:'lbl'});
+    const chars=[...raw],cw=24,x0=30,y0=106;const pointAt=raw.indexOf('.'),firstOne=raw.replace('.','').indexOf('1');
+    const digits=raw.replace('.','');[...digits].forEach((d,i)=>{const lead=i===firstOne;R(svg,x0+i*cw,y0,cw-3,34,`fill:${lead?'var(--g1)':i>firstOne?COL.m:'var(--surface-2)'};${i<firstOne?'opacity:.35':''}`,{rx:4});T(svg,x0+i*cw+(cw-3)/2,y0+23,d,{'text-anchor':'middle',style:'font-size:15px;font-weight:800;fill:var(--on-fill)'});});
+    const px=k=>x0+k*cw-2;C(svg,px(pointAt),y0+36,4.5,'fill:var(--muted)');T(svg,px(pointAt),y0+60,'point now',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});
+    C(svg,px(firstOne+1),y0+36,6,'fill:var(--accent)');T(svg,px(firstOne+1)-4,y0-5,'↓ point after normalizing',{style:'font-size:11px;fill:var(--accent);font-weight:700'});
+    if(pointAt!==firstOne+1){const y=y0+78;P(svg,`M${px(pointAt)},${y} Q${(px(pointAt)+px(firstOne+1))/2},${y+26} ${px(firstOne+1)},${y}`,'fill:none;stroke:var(--accent);stroke-width:2');T(svg,Math.max(170,(px(pointAt)+px(firstOne+1))/2),y+36,`moved ${Math.abs(e)} place${Math.abs(e)===1?'':'s'} ${e>0?'left':'right'} → exponent ${e>0?'+':''}${e}`,{'text-anchor':'middle',style:'font-size:12.5px;font-weight:800;fill:var(--accent)'});}
+    const mant=digits.slice(firstOne+1).replace(/0+$/,'')||'0';
+    T(svg,20,270,`${x} = 1.${mant.slice(0,14)}${mant.length>14?'…':''}₂ × 2${sup(e)}`,{style:'font-size:20px;font-weight:800'});
+    T(svg,20,300,'hidden bit (always 1, not stored)',{style:'font-size:11.5px;font-weight:700;fill:var(--g1)'});T(svg,260,300,'mantissa: what gets stored',{style:'font-size:11.5px;font-weight:700;fill:var(--g3)'});T(svg,470,300,'exponent: also stored',{style:'font-size:11.5px;font-weight:700;fill:var(--accent)'});
+    $('#sc-note').innerHTML=`Normalizing never changes the value: moving the point one place left halves the digits' value and the ×2 restores it. A float stores the sign, the exponent ${e}, and the mantissa bits ${mant.slice(0,10)}${mant.length>10?'…':''}. How many mantissa bits fit is what separates FP32 from FP16 from FP8.`;}
+  function sigBitsFrac(f,n){let s='';for(let i=0;i<n&&f>0;i++){f*=2;if(f>=1){s+='1';f-=1;}else s+='0';}return s;}
+  seg($('#sc-seg'),[{l:'407',v:407},{l:'6.5',v:6.5},{l:'0.15625',v:0.15625},{l:'1000',v:1000}],x,v=>{x=v;render();});render();
+})();
+
+/* ---------- 04 integers ---------- */
+(function(){
+  const svg=$('#in-svg'),sl=$('#in-a');let mode='int4',val=6;
+  const MD={uint4:{n:4,signed:false,l:'UINT4'},int4:{n:4,signed:true,l:'INT4'},int8:{n:8,signed:true,l:'INT8'}};
+  function render(){clear(svg);const m=MD[mode],n=m.n,mod=Math.pow(2,n),lo=m.signed?-mod/2:0,hi=m.signed?mod/2-1:mod-1;const add=+sl.value;$('#in-av').textContent=(add>0?'+':'')+add;
+    val=Math.max(lo,Math.min(hi,val));const code=((val%mod)+mod)%mod,bits=code.toString(2).padStart(n,'0');
+    T(svg,10,18,`${m.l}: CLICK THE BITS`,{class:'lbl'});const cw=n===8?46:70;
+    [...bits].forEach((b,i)=>{const p=n-1-i,w=(m.signed&&i===0?-1:1)*Math.pow(2,p),x=20+i*cw;const r=R(svg,x,30,cw-6,46,`fill:${b==='1'?(m.signed&&i===0?'var(--g0)':COL.m):'var(--surface-2)'};cursor:pointer`,{rx:7});
+      T(svg,x+(cw-6)/2,61,b,{'text-anchor':'middle',style:'font-size:20px;font-weight:800;fill:var(--on-fill);pointer-events:none'});T(svg,x+(cw-6)/2,94,String(w),{'text-anchor':'middle',style:`font-size:11.5px;font-weight:${b==='1'?800:400};fill:${m.signed&&i===0?'var(--bad)':'var(--muted)'}`});
+      r.addEventListener('click',()=>{const nc=code^(1<<p);val=m.signed&&nc>=mod/2?nc-mod:nc;render();});});
+    const terms=[...bits].map((b,i)=>b==='1'?(m.signed&&i===0?-1:1)*Math.pow(2,n-1-i):null).filter(v=>v!==null);
+    T(svg,20,122,`${terms.length?terms.join(' + ').replace(/\+ -/g,'− '):'0'} = ${val}`,{style:'font-size:15px;font-weight:800'});T(svg,20,142,`range ${lo} … ${hi}${m.signed?'   (top bit is worth −'+mod/2+')':''}`,{style:'font-size:12px;fill:var(--muted)'});
+    /* wheel for 4-bit */const cx=600,cy=210,rad=n===8?0:110;
+    if(n===4){for(let c=0;c<16;c++){const ang=-Math.PI/2+c/16*2*Math.PI,v=m.signed&&c>=8?c-16:c,px=cx+rad*Math.cos(ang),py=cy+rad*Math.sin(ang);
+        C(svg,px,py,15,`fill:${c===code?'var(--accent)':'var(--surface-2)'};stroke:var(--line)`);T(svg,px,py+4,String(v),{'text-anchor':'middle',style:`font-size:11.5px;font-weight:800;fill:${c===code?'var(--on-accent)':'var(--ink)'}`});}
+      const wrapAt=m.signed?8:0,ang=-Math.PI/2+(wrapAt-.5)/16*2*Math.PI;L(svg,cx+(rad-24)*Math.cos(ang),cy+(rad-24)*Math.sin(ang),cx+(rad+24)*Math.cos(ang),cy+(rad+24)*Math.sin(ang),'stroke:var(--bad);stroke-width:3');
+      T(svg,cx,cy-4,'adding 1 steps',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});T(svg,cx,cy+12,'clockwise',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});T(svg,cx,cy+rad+36,'red line: where it wraps',{'text-anchor':'middle',style:'font-size:11px;fill:var(--bad);font-weight:700'});}
+    /* overflow demo */const raw=val+add,wrap=((raw-lo)%mod+mod)%mod+lo,sat=Math.max(lo,Math.min(hi,raw));const oy=180;
+    T(svg,20,oy,`${val} ${add<0?'−':'+'} ${Math.abs(add)} = ${raw}`,{style:'font-size:15px;font-weight:800'});
+    [['true answer',raw,'var(--ink)'],['wrap (plain integer add)',wrap,wrap!==raw?'var(--bad)':'var(--ok)'],['saturate (clamp)',sat,sat!==raw?'#b07a00':'var(--ok)']].forEach(([l,v,c],i)=>{const y=oy+30+i*42;R(svg,20,y,330,34,'fill:var(--surface-2)',{rx:7});T(svg,32,y+22,l,{style:'font-size:12.5px;font-weight:700'});T(svg,338,y+23,String(v),{'text-anchor':'end',style:`font-size:17px;font-weight:800;fill:${c}`});});
+    $('#in-note').innerHTML=raw>hi||raw<lo?`<b>Overflow:</b> ${raw} doesn't fit in ${m.l} (${lo}…${hi}). Wrapping goes around the circle to ${wrap}, a completely different number, even with the opposite sign. Saturating stops at ${sat}: wrong, but close. Quantized inference kernels saturate.`:`${raw} fits in ${m.l}, so wrapping and saturating agree. Drag "add" or click the top bit to push past ${hi} or below ${lo}.`;}
+  seg($('#in-seg'),[{l:'INT4 (signed)',v:'int4'},{l:'UINT4',v:'uint4'},{l:'INT8',v:'int8'}],mode,v=>{mode=v;val=v==='int8'?120:6;render();});sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 05 FP4 by hand ---------- */
+(function(){
+  const svg=$('#tf-svg'),f=FMT.fp4;let sel=11;
+  function render(){clear(svg);T(svg,10,18,'ALL 16 FP4 E2M1 CODES (click one)',{class:'lbl'});
+    for(let c=0;c<16;c++){const s=c>>3,e=(c>>1)&3,m=c&1,d=decodeFields(f,s,e,m),col=c%8,row=c<8?0:1,x=14+col*92,y=28+row*80,on=c===sel;
+      const g=S('g',{style:'cursor:pointer'},svg);R(g,x,y,86,72,`fill:${on?'var(--accent-soft)':'var(--surface-2)'};stroke:${on?'var(--accent)':'var(--line)'};stroke-width:${on?2:1}`,{rx:8});
+      const bits=c.toString(2).padStart(4,'0');[...bits].forEach((b,i)=>{const fld=i===0?'s':i<3?'e':'m';R(g,x+8+i*18,y+8,16,22,`fill:${COL[fld]}`,{rx:3});T(g,x+16+i*18,y+24,b,{'text-anchor':'middle',style:'font-size:12px;font-weight:800;fill:var(--on-fill)'});});
+      T(g,x+43,y+56,Object.is(d.v,-0)?'−0':String(d.v),{'text-anchor':'middle',style:'font-size:18px;font-weight:800'});g.addEventListener('click',()=>{sel=c;render();});}
+    /* number line */const x0=40,x1=720,X=v=>x0+(v+6)/12*(x1-x0),ly=232;L(svg,x0,ly,x1,ly,'stroke:var(--line);stroke-width:1.5');
+    for(let v=-6;v<=6;v++)T(svg,X(v),ly+30,String(v),{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});
+    const vals=[0,0.5,1,1.5,2,3,4,6];vals.forEach(v=>{[v,-v].forEach(u=>{C(svg,X(u),ly,6,'fill:var(--g3);stroke:var(--surface);stroke-width:1.5');});});
+    [[0,.5],[1,1.5],[2,3],[4,6]].forEach(([a,b],i)=>{const y=ly-18-i*0;P(svg,`M${X(a)},${ly-10} Q${(X(a)+X(b))/2},${ly-30} ${X(b)},${ly-10}`,'fill:none;stroke:var(--accent);stroke-width:1.5');T(svg,(X(a)+X(b))/2,ly-34,`gap ${b-a}`,{'text-anchor':'middle',style:'font-size:11px;font-weight:700;fill:var(--accent)'});});
+    const s=sel>>3,e=(sel>>1)&3,m=sel&1,d=decodeFields(f,s,e,m);C(svg,X(d.v),ly,10,'fill:none;stroke:var(--bad);stroke-width:3');
+    /* worked decode */const wy=290;T(svg,10,wy,`DECODE ${sel.toString(2).padStart(4,'0')}`,{class:'lbl'});
+    const lines=e===0?[`sign ${s} → ${s?'negative':'positive'}`,`exponent field 00 → subnormal: real exponent = 1 − bias = 0, hidden bit = 0`,`mantissa ${m} → 0.${m}₂ = ${m/2}`,`value = ${s?'−':''}2⁰ × ${m/2} = ${d.v}`]
+      :[`sign ${s} → ${s?'negative':'positive'}`,`exponent field ${e.toString(2).padStart(2,'0')} = ${e} → real exponent = ${e} − bias 1 = ${e-1}`,`mantissa ${m} → 1.${m}₂ = ${1+m/2}  (hidden bit 1 in front)`,`value = ${s?'−':''}2${sup(e-1)} × ${1+m/2} = ${d.v}`];
+    lines.forEach((l,i)=>T(svg,20,wy+24+i*24,l,{style:`font-size:13.5px;${i===3?'font-weight:800;fill:var(--accent)':''}`}));
+    $('#tf-note').innerHTML='Each exponent value covers one power of two (0.5–1, 1–2, 2–4, 4–8) and the single mantissa bit splits it in 2. So the gap doubles every time the exponent goes up: 0.5, 0.5, 1, 2. Bigger formats only add more exponent values (more range) and more mantissa bits (finer splits).';}
+  render();
+})();
+
+/* ---------- 06 anatomy: clickable bits ---------- */
+(function(){
+  const svg=$('#an-svg');let fk='fp16';const START={fp32:'01000000010010010000111111011011',bf16:'0100000001001001',fp16:'0100001001001000',e5m2:'01000010',e4m3:'01000101',fp4:'0101',tf32:'0100000001001001000'};let bits={...START};
+  function render(){clear(svg);const f=FMT[fk],b=bits[fk],n=b.length,cell=Math.min(44,720/n),x0=(760-cell*n)/2;
+    fieldLabels(svg,x0,22,f,cell);const rs=bitRow(svg,x0,30,b,f,cell,{h:38});rs.forEach((r,i)=>{r.style.cursor='pointer';r.addEventListener('click',()=>{const a=[...b];a[i]=a[i]==='1'?'0':'1';bits[fk]=a.join('');render();});});
+    for(let i=0;i<n;i++)if(n<=19||i%4===0)T(svg,x0+i*cell+(cell-2)/2,82,String(n-1-i),{'text-anchor':'middle',style:'font-size:9.5px;fill:var(--muted)'});
+    const s=+b[0],e=parseInt(b.slice(1,1+f.E),2),m=f.M?parseInt(b.slice(1+f.E),2):0,d=decodeFields(f,s,e,m);
+    const y=118;const box=(x,w,c,t1,t2,t3)=>{R(svg,x,y,w,104,`fill:${c};opacity:.9`,{rx:10});T(svg,x+w/2,y+26,t1,{'text-anchor':'middle',style:'font-size:12px;font-weight:700;fill:var(--on-fill)'});T(svg,x+w/2,y+58,t2,{'text-anchor':'middle',style:'font-size:20px;font-weight:800;fill:var(--on-fill)'});T(svg,x+w/2,y+86,t3,{'text-anchor':'middle',style:'font-size:11.5px;fill:var(--on-fill)'});};
+    box(20,150,COL.s,'sign',s?'−1':'+1',`bit = ${s}`);
+    const special=d.cls==='inf'||d.cls==='nan';
+    box(190,260,COL.e,d.cls==='sub'||d.cls==='zero'?'exponent field 0: subnormal':`exponent: ${e} − bias ${f.bias}`,special?(d.cls==='inf'?'all 1s: ∞':'all 1s: NaN'):d.cls==='sub'||d.cls==='zero'?`2${sup(1-f.bias)}`:`2${sup(e-f.bias)}`,special?'reserved pattern':d.cls==='sub'||d.cls==='zero'?`uses 1 − ${f.bias}, and hidden bit 0`:`field ${e} → real exponent ${e-f.bias}`);
+    box(470,270,COL.m,`mantissa: ${m} / 2${sup(f.M)}`,special?'—':`${d.cls==='normal'?'1':'0'} + ${m}/${Math.pow(2,f.M)}`,special?'':`= ${(d.cls==='normal'?1:0)+m/Math.pow(2,f.M)}`);
+    T(svg,380,262,'VALUE',{'text-anchor':'middle',class:'lbl'});
+    const vs=d.cls==='nan'?'NaN':d.cls==='inf'?(s?'−∞':'+∞'):valStr({f,s,e,m,cls:d.cls});
+    T(svg,380,298,vs.length>34?Number(d.v).toPrecision(10):vs,{'text-anchor':'middle',style:'font-size:24px;font-weight:800;fill:var(--accent)'});
+    T(svg,380,322,`${hexOf(b)}   ·   ${f.n}: 1 sign + ${f.E} exponent + ${f.M} mantissa bits`,{'text-anchor':'middle',style:'font-size:11.5px;fill:var(--muted)'});
+    $('#an-note').innerHTML=`Start pattern: π-ish (3.14 in FP32/FP16/BF16). Click the exponent bits to jump by powers of two; click the last mantissa bit to move by one smallest step (${f.n}: ${f.M?('1/'+Math.pow(2,f.M)+' of the current power of two'):'–'}). Set the exponent to all 1s to see ${f.kind==='ieee'?'∞ and NaN':f.kind==='fn'?'E4M3 keep numbers there (only S.1111.111 is NaN)':'FP4 keep numbers there (no specials)'}.`;}
+  seg($('#an-seg'),['fp32','bf16','fp16','e5m2','e4m3','fp4'].map(k=>({l:FMT[k].n,v:k})),fk,v=>{fk=v;render();});render();
+})();
+
+/* ---------- 07 encode step by step ---------- */
+(function(){
+  const svg=$('#en-svg'),inp=$('#en-x'),ol=$('#en-steps');let fk='fp16';
+  function render(){clear(svg);const f=FMT[fk],x=parseFloat(inp.value.replace(/[, ]/g,''));ol.innerHTML='';
+    if(!isFinite(x)){ol.innerHTML='<li>Type a number such as 3.14, -6.5, 70000 or 1e-6.</li>';return;}
+    const o=encode(f,x),I=info(f),a=Math.abs(x),st=[];
+    st.push(`<b>Sign.</b> ${o.s?'Negative':'Positive'}${Object.is(x,-0)?' (negative zero)':''}, so the sign bit is <b>${o.s}</b>. Work with |x| = ${a} from now on.`);
+    if(a===0){st.push('<b>Zero</b> is the all-zeros pattern (with the sign bit for −0).');}
+    else{const e=o.e2,intB=Math.floor(a)<2**53?BigInt(Math.floor(a)).toString(2):'(very long)';const fb=(()=>{let f2=a-Math.floor(a),s='';for(let i=0;i<24&&f2>0;i++){f2*=2;if(f2>=1){s+='1';f2-=1;}else s+='0';}return s+(f2>0?'…':'');})();
+      st.push(`<b>Binary.</b> ${e>=-14&&e<=24?`Integer part ${Math.floor(a)} = ${intB}₂; fraction ${+(a-Math.floor(a)).toPrecision(8)} = 0.${fb||'0'}₂ (by doubling, section 02). So |x| = <span class="mono">${intB}.${fb||'0'}₂</span>.`:`|x| is too large or small to write out usefully; go straight to the normalized form.`}`);
+      const sb=sigBits(a,e,Math.max(f.M+6,12));
+      st.push(`<b>Normalize.</b> Slide the point until one 1 is in front: |x| = <span class="mono">1.${sb}…₂ × 2${sup(e)}</span>. Exponent e = ${e}.`);
+      if(e<I.emin){st.push(`<b>Too small for a normal number.</b> ${f.n}'s smallest normal exponent is ${I.emin}, and e = ${e} is below it. Use a <b>subnormal</b>: exponent field 0, value = 0.mantissa × 2${sup(I.emin)}. Mantissa = |x| / 2${sup(I.emin-f.M)} = ${+o.q.toPrecision(8)} → round to ${o.m}.`);}
+      else{const keep=sb.slice(0,f.M),rest=sb.slice(f.M);
+        st.push(`<b>Exponent field.</b> Add the bias: ${e} + ${f.bias} = ${e+f.bias} = <span class="mono">${(e+f.bias).toString(2).padStart(f.E,'0')}</span>₂ (${f.E} bits). ${e+f.bias>(f.kind==='ieee'?2**f.E-2:2**f.E-1)?'<b>That does not fit</b>: too large for this format.':''}`);
+        st.push(`<b>Mantissa.</b> Keep the first ${f.M} bits after the point: <span class="mono" style="color:var(--g3)">${keep}</span><span class="mono" style="opacity:.5">|${rest}…</span>. The cut-off part starts with ${rest[0]||0}${rest[0]==='1'?(rest.slice(1).includes('1')?', and more 1s follow: above halfway, round up':', and nothing after it: an exact tie, round to make the last bit even'):': below halfway, round down'}.`);}
+      if(o.status.startsWith('overflow')||o.status==='saturated')st.push(`<b>Overflow.</b> |x| is larger than ${f.n}'s maximum ${I.max}. ${o.status==='overflow→inf'?'IEEE rule: the result is <b>±infinity</b>.':o.status==='overflow→NaN'?'E4M3 has no infinity, so by the spec it becomes <b>NaN</b>; most ML code saturates to ±448 instead.':'FP4 has no infinity or NaN: it <b>saturates</b> to ±6.'}`);
+      if(o.status==='underflow→0')st.push(`<b>Underflow.</b> Even the smallest subnormal (${I.minSub}) is more than twice |x|, so it rounds to <b>0</b>.`);}
+    st.push(`<b>Assemble.</b> sign | exponent | mantissa = <span class="mono">${o.bits[0]} ${o.bits.slice(1,1+f.E)} ${o.bits.slice(1+f.E)}</span> = <b>${hexOf(o.bits)}</b>.`);
+    const v=o.v,err=Math.abs(v-x);st.push(`<b>Check by decoding.</b> Stored value = <b>${valStr(o)}</b>. ${isFinite(v)&&!Number.isNaN(v)?(err===0?'Exact: no information lost.':`Error ${+err.toPrecision(3)} (${+(err/Math.abs(x)*100).toPrecision(3)}% of the input). Status: ${o.status}.`):'Status: '+o.status+'.'}`);
+    ol.innerHTML=st.map(s=>`<li>${glink(s)}</li>`).join('');
+    /* final bits */const n=o.bits.length,cell=Math.min(44,720/n),x0=(760-cell*n)/2;fieldLabels(svg,x0,22,f,cell);bitRow(svg,x0,30,o.bits,f,cell,{h:40});
+    T(svg,380,100,`${x} in ${f.n} = ${hexOf(o.bits)}`,{'text-anchor':'middle',style:'font-size:17px;font-weight:800'});T(svg,380,126,`stored value ${valStr(o).slice(0,40)} · ${o.status}`,{'text-anchor':'middle',style:`font-size:12.5px;font-weight:700;fill:${o.status==='exact'?'var(--ok)':o.status.includes('flow')||o.status.includes('NaN')?'var(--bad)':'var(--muted)'}`});}
+  seg($('#en-seg'),['fp32','bf16','fp16','e5m2','e4m3','fp4'].map(k=>({l:FMT[k].n,v:k})),fk,v=>{fk=v;render();});inp.addEventListener('input',render);render();
+})();
+
+/* ---------- 08 range vs precision ---------- */
+(function(){
+  const svg=$('#to-svg'),se=$('#to-e'),ss=$('#to-s');
+  const rng=mulberry32(5),W=[...Array(3000)].map(()=>{let u=0,v=0;while(!u)u=rng();while(!v)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);});
+  function render(){clear(svg);const E=+se.value,M=7-E,f={n:`E${E}M${M}`,E,M,bias:Math.pow(2,E-1)-1,kind:'none'},I=info(f),sig=Math.pow(10,+ss.value);
+    $('#to-ev').textContent=`${E} (so ${M} mantissa)`;$('#to-sv').textContent=sig>=1?sig.toPrecision(3):sig.toPrecision(2);
+    const vals=[];for(let e=0;e<Math.pow(2,E);e++)for(let m=0;m<Math.pow(2,M);m++){const d=decodeFields(f,0,e,m);if(d.v>0)vals.push(d.v);}
+    /* bit layout */const cell=40,bx=20;T(svg,bx,18,`8 BITS = 1 sign + ${E} exponent + ${M} mantissa`,{class:'lbl'});bitRow(svg,bx,26,'0'+'1'.repeat(E)+'0'.repeat(M),f,cell,{h:26});
+    T(svg,370,38,`range ${I.minSub.toPrecision(2)} … ${I.max<1e5?+I.max.toPrecision(4):I.max.toExponential(2)}`,{style:'font-size:13px;font-weight:800'});T(svg,370,58,`step at 1: ${Math.pow(2,-M)}`,{style:'font-size:13px;font-weight:800'});
+    /* log axis */const x0=40,x1=740,lo=-6,hi=6,X=v=>x0+(Math.log10(v)-lo)/(hi-lo)*(x1-x0),ly=104;
+    T(svg,10,78,'EVERY POSITIVE VALUE, LOG SCALE (each tick is one representable number)',{class:'lbl'});L(svg,x0,ly,x1,ly,'stroke:var(--line)');
+    for(let k=lo;k<=hi;k++){L(svg,X(Math.pow(10,k)),ly,X(Math.pow(10,k)),ly+6,'stroke:var(--muted)');T(svg,X(Math.pow(10,k)),ly+20,k===0?'1':`10${sup(k)}`,{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});}
+    vals.forEach(v=>{const lv=Math.log10(v);if(lv>=lo&&lv<=hi)L(svg,X(v),ly-22,X(v),ly-2,'stroke:var(--accent);stroke-width:1.2;opacity:.8');});
+    /* linear zoom */const lx0=40,lx1=740,LX=v=>lx0+v/8*(lx1-lx0),zy=170;T(svg,10,142,'SAME VALUES, LINEAR SCALE 0 TO 8: crowded near zero, sparse far away',{class:'lbl'});L(svg,lx0,zy,lx1,zy,'stroke:var(--line)');
+    for(let k=0;k<=8;k++)T(svg,LX(k),zy+18,String(k),{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});vals.filter(v=>v<=8).forEach(v=>L(svg,LX(v),zy-16,LX(v),zy-1,'stroke:var(--g3);stroke-width:1.5'));
+    /* weights */const hy0=214,hy1=330;T(svg,10,hy0-6,`3000 WEIGHTS ~ NORMAL(0, σ = ${sig.toPrecision(2)}), |w| ON THE SAME LOG SCALE, AFTER ROUNDING TO E${E}M${M} (no special values)`,{class:'lbl'});
+    let zero=0,clip=0,rel=0,nrel=0;const bins=new Array(60).fill(0),zb=new Array(60).fill(0);
+    W.forEach(z=>{const w=Math.abs(z*sig);if(!w)return;const o=encode(f,w,'sat');const b=Math.floor((Math.log10(w)-lo)/(hi-lo)*60);if(b>=0&&b<60){bins[b]++;if(o.v===0)zb[b]++;}
+      if(o.v===0)zero++;else if(w>I.max)clip++;else{rel+=Math.abs(o.v-w)/w;nrel++;}});
+    const mx=Math.max(...bins,1);bins.forEach((c,i)=>{if(!c)return;const x=x0+i/60*(x1-x0),h=c/mx*(hy1-hy0-14);R(svg,x,hy1-h,(x1-x0)/60-1.5,h,'fill:var(--g1)',{rx:1});if(zb[i])R(svg,x,hy1-zb[i]/mx*(hy1-hy0-14),(x1-x0)/60-1.5,zb[i]/mx*(hy1-hy0-14),'fill:var(--bad)',{rx:1});});
+    L(svg,x0,hy1,x1,hy1,'stroke:var(--line)');R(svg,X(I.max),hy0+6,x1-X(I.max),hy1-hy0-6,'fill:url(#hatchBad);opacity:.35');R(svg,x0,hy0+6,Math.max(0,X(I.minSub/2)-x0),hy1-hy0-6,'fill:url(#hatchBad);opacity:.35');
+    T(svg,Math.min(x1-4,X(I.max)+6),hy0+20,'clipped',{'text-anchor':X(I.max)>660?'end':'start',style:'font-size:11px;font-weight:700;fill:var(--bad)'});if(X(I.minSub/2)>x0+40)T(svg,X(I.minSub/2)-6,hy0+20,'→ 0',{'text-anchor':'end',style:'font-size:11px;font-weight:700;fill:var(--bad)'});
+    const n=W.length;T(svg,10,356,'red = weights that became exactly 0',{style:'font-size:11px;fill:var(--bad);font-weight:700'});T(svg,10,380,`Every power of two (1–2, 2–4, …) holds the same ${Math.pow(2,M)} codes: evenly spaced ticks on the log scale.`,{style:'font-size:12px;font-weight:700'});
+    T(svg,10,402,`Absolute gap doubles each power of two; relative gap stays about 2${sup(-M)} = ${(100*Math.pow(2,-M)).toPrecision(3)}%.`,{style:'font-size:12px;font-weight:700'});
+    stats($('#to-stats'),[{v:`${(zero/n*100).toFixed(1)}%`,l:'weights rounded to 0',c:zero/n>.02?'warn':''},{v:`${(clip/n*100).toFixed(1)}%`,l:'weights clipped at max',c:clip?'warn':''},{v:`${(rel/Math.max(1,nrel)*100).toFixed(2)}%`,l:'mean relative error of the rest'},{v:String(vals.length),l:'positive codes'}]);
+    $('#to-note').innerHTML=`More exponent bits widen the range (fewer zeros and clips) but leave fewer mantissa bits, so every surviving weight is rounded more coarsely. E4M3 and E5M2 are the two splits that won for FP8: E4M3 for weights and activations (precision), E5M2 for gradients (range). Try σ = 0.01 or 30 to see a scale mismatch: that is why low-bit formats are always used with a scale factor (section 14).`;}
+  [se,ss].forEach(e=>e.addEventListener('input',render));render();
+})();
+
+/* ---------- 08.1 where the numbers are (claims checked) ---------- */
+(function(){
+  const svg=$('#de-svg');let fk='fp32';
+  function idx(f,x){return parseInt(encode(f,x).bits.slice(1),2);}
+  function render(){clear(svg);const f=FMT[fk],I=info(f);const x0=70,x1=740,lo=Math.max(-8,Math.floor(Math.log10(I.minNormal))+1),hi=Math.min(8,Math.floor(Math.log10(I.max))),X=v=>x0+(Math.log10(v)-lo)/(hi-lo)*(x1-x0);
+    const yl=Math.log10(I.eps*Math.pow(10,lo))-1,yh=Math.log10(I.eps*Math.pow(10,hi))+1,y0=34,y1=230,Y=v=>y1-(Math.log10(v)-yl)/(yh-yl)*(y1-y0);
+    T(svg,10,18,`${f.n}: GAP TO THE NEXT NUMBER, ABSOLUTE (rises) AND RELATIVE (flat)`,{class:'lbl'});L(svg,x0,y1,x1,y1,'stroke:var(--line)');L(svg,x0,y0,x0,y1,'stroke:var(--line)');
+    for(let k=lo;k<=hi;k+=(hi-lo>10?2:1))T(svg,X(Math.pow(10,k)),y1+16,k===0?'1':`10${sup(k)}`,{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});
+    for(let k=Math.ceil(yl);k<=Math.floor(yh);k+=2){L(svg,x0,Y(Math.pow(10,k)),x1,Y(Math.pow(10,k)),'stroke:var(--line);stroke-dasharray:2 4');T(svg,x0-6,Y(Math.pow(10,k))+4,`10${sup(k)}`,{'text-anchor':'end',style:'font-size:10px;fill:var(--muted)'});}
+    let da='',dr='';for(let i=0;i<=400;i++){const lv=lo+(hi-lo)*i/400,v=Math.pow(10,lv);let e=Math.floor(Math.log2(v));const step=Math.pow(2,e-f.M);da+=(i?'L':'M')+X(v).toFixed(1)+','+Y(step).toFixed(1);dr+=(i?'L':'M')+X(v).toFixed(1)+','+Y(step/v).toFixed(1);}
+    P(svg,da,'fill:none;stroke:var(--bad);stroke-width:2.4');P(svg,dr,'fill:none;stroke:var(--ok);stroke-width:2.4');
+    T(svg,X(Math.pow(10,lo+1)),Y(Math.pow(2,Math.floor(Math.log2(Math.pow(10,lo+1)))-f.M))-30,'absolute gap',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});T(svg,x1-4,Y(I.eps)+22,'relative gap = gap ÷ value',{'text-anchor':'end',style:'font-size:12px;font-weight:800;fill:var(--ok)'});
+    [1,1e3,1e6].filter(v=>Math.log10(v)<=hi&&Math.log10(v)>=lo).forEach(v=>{const st=Math.pow(2,Math.floor(Math.log2(v))-f.M);C(svg,X(v),Y(st),5,'fill:var(--bad)');T(svg,v>=1e6?X(v)-8:X(v)+8,Y(st)+16,`at ${v.toLocaleString()}: ${st<1e-3?st.toExponential(2):+st.toPrecision(3)}`,{'text-anchor':v>=1e6?'end':'start',style:'font-size:11.5px;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:4'});});
+    /* code counts */const cy=262;T(svg,10,cy,'HOW MANY CODES LIE IN EACH INTERVAL',{class:'lbl'});
+    const tot=idx(f,I.max)+1,rows=[['0 to 1',idx(f,1)],['1 to 2',idx(f,2)-idx(f,1)],['2 to 4',idx(f,4)-idx(f,2)],['256 to 512',I.max>512?idx(f,512)-idx(f,256):0]];
+    const mx=Math.max(...rows.map(r=>r[1]));rows.forEach(([l,c],i)=>{const y=cy+12+i*30;T(svg,96,y+16,l,{'text-anchor':'end',style:'font-size:12px;font-weight:700'});const w=Math.max(2,Math.log10(c+1)/Math.log10(mx+1)*300);R(svg,104,y,w,22,`fill:${i?'var(--g3)':'var(--accent)'}`,{rx:4});T(svg,110+w,y+16,c?`${c.toLocaleString()}${i===0?`  (${(c/tot*100).toFixed(0)}% of all positive)`:''}`:'out of range',{style:'font-size:12px;font-weight:800'});});
+    T(svg,104,cy+142,'bar length on a log scale',{style:'font-size:10.5px;fill:var(--muted)'});}
+  seg($('#de-seg'),['fp32','bf16','fp16','e4m3'].map(k=>({l:FMT[k].n,v:k})),fk,v=>{fk=v;render();});render();
+})();
+
+/* ---------- 09 format zoo ---------- */
+(function(){
+  const svg=$('#zo-svg'),sl=$('#zo-v'),KS=['fp32','tf32','bf16','fp16','e5m2','e4m3','fp4'];
+  function render(){clear(svg);const lv=+sl.value,v=Math.pow(10,lv);$('#zo-vv').textContent=v>=0.01&&v<1e5?(+v.toPrecision(3)).toString():v.toExponential(1);
+    const x0=104,x1=520,lo=-46,hi=40,X=l=>x0+(l-lo)/(hi-lo)*(x1-x0);T(svg,10,18,'RANGE (log₁₀ scale): smallest subnormal ▸ smallest normal ▸ largest',{class:'lbl'});
+    for(let k=-40;k<=40;k+=20){L(svg,X(k),28,X(k),356,'stroke:var(--line);stroke-dasharray:2 4');T(svg,X(k),372,`10${sup(k)}`,{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});}
+    L(svg,X(lv),26,X(lv),356,'stroke:var(--accent);stroke-width:2');T(svg,592,18,'STEP AT THIS VALUE',{class:'lbl'});
+    KS.forEach((k,i)=>{const f=FMT[k],I=info(f),y=36+i*46;T(svg,x0-8,y+18,f.n,{'text-anchor':'end',style:'font-size:12.5px;font-weight:800'});T(svg,x0-8,y+33,`${1+f.E+f.M} bits`,{'text-anchor':'end',style:'font-size:10.5px;fill:var(--muted)'});
+      R(svg,X(Math.log10(I.minSub)),y+6,X(Math.log10(I.minNormal))-X(Math.log10(I.minSub)),22,'fill:var(--g1);opacity:.55',{rx:3});R(svg,X(Math.log10(I.minNormal)),y+6,X(Math.log10(I.max))-X(Math.log10(I.minNormal)),22,'fill:var(--g3)',{rx:3});
+      T(svg,X(Math.log10(I.max))+5,y+22,`${I.max<1e6?I.max:I.max.toExponential(2)}`,{style:'font-size:10.5px;font-weight:700'});
+      let txt;if(v>I.max)txt=f.kind==='ieee'?'→ ∞ (overflow)':f.kind==='fn'?'→ NaN or 448':'→ clamps to 6';else if(v<I.minSub/2)txt='→ 0 (underflow)';else{const e=Math.max(Math.floor(Math.log2(v)),I.emin);const st=Math.pow(2,e-f.M),rp=st/v*100;txt=`step ${st<1e-3?st.toExponential(1):+st.toPrecision(3)} (${rp<0.01?rp.toExponential(0):+rp.toPrecision(2)}%)`;}
+      T(svg,592,y+22,txt,{style:`font-size:11.5px;font-weight:700;fill:${txt.startsWith('→')?'var(--bad)':'var(--ink)'}`});});
+    R(svg,x0,384,12,12,'fill:var(--g3)',{rx:3});T(svg,x0+18,394,'normal numbers',{style:'font-size:11px'});R(svg,x0+140,384,12,12,'fill:var(--g1);opacity:.55',{rx:3});T(svg,x0+158,394,'subnormals (fading precision)',{style:'font-size:11px'});
+    $('#zo-note').innerHTML='FP32, TF32 and BF16 share one range (8 exponent bits) and differ only in step size. FP16 and E5M2 share a smaller range. Bars are drawn on log₁₀ scale, so the decades from 10⁻⁴⁵ to 10³⁸ look equal. Step percentages: the relative gap, about 2⁻ᴹ.';}
+  sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 10 edges ---------- */
+(function(){
+  const svg=$('#ed-svg'),sl=$('#ed-v');let mode='fp16hi';
+  const MD={fp16hi:{f:'fp16',l:'FP16 near 65504',lo:62000,hi:70000,log:false},e4m3hi:{f:'e4m3',l:'E4M3 near 448',lo:380,hi:520,log:false},fp16lo:{f:'fp16',l:'FP16 near zero',lo:-8.5,hi:-4,log:true}};
+  function render(){clear(svg);const md=MD[mode],f=FMT[md.f],I=info(f),t=+sl.value/100,v=md.log?Math.pow(10,md.lo+t*(md.hi-md.lo)):md.lo+t*(md.hi-md.lo);$('#ed-vv').textContent=md.log?v.toExponential(2):v.toFixed(0);
+    const x0=40,x1=720,X=u=>md.log?x0+(Math.log10(Math.max(u,1e-12))-md.lo)/(md.hi-md.lo)*(x1-x0):x0+(u-md.lo)/(md.hi-md.lo)*(x1-x0),ly=110;
+    T(svg,10,18,md.l.toUpperCase()+(md.log?' (log scale)':''),{class:'lbl'});L(svg,x0,ly,x1,ly,'stroke:var(--line);stroke-width:1.5');
+    /* representable points */const pts=[];if(!md.log){for(let e=0;e<Math.pow(2,f.E);e++)for(let m=0;m<Math.pow(2,f.M);m++){const d=decodeFields(f,0,e,m);if(isFinite(d.v)&&d.v>=md.lo&&d.v<=md.hi)pts.push(d.v);}}
+    else{for(let m=1;m<Math.pow(2,f.M);m*=2)pts.push(decodeFields(f,0,0,m).v);for(let m=0;m<Math.pow(2,f.M);m+=128)pts.push(decodeFields(f,0,1,m).v);for(let e=2;e<6;e++)pts.push(decodeFields(f,0,e,0).v);}
+    pts.forEach(p=>{const x=X(p);if(x>=x0&&x<=x1)L(svg,x,ly-16,x,ly+16,'stroke:var(--g3);stroke-width:2');});
+    if(!md.log){const xm=X(I.max);R(svg,xm,40,x1-xm,140,'fill:url(#hatchBad);opacity:.3');T(svg,xm+6,56,f.kind==='ieee'?'beyond max → ∞':'beyond max → NaN (or saturate)',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});T(svg,xm-4,56,`max ${I.max}`,{'text-anchor':'end',style:'font-size:12px;font-weight:800'});}
+    else{const xs=X(I.minNormal),xz=X(I.minSub/2);R(svg,xz,40,xs-xz,140,'fill:var(--g1);opacity:.15');R(svg,x0,40,xz-x0,140,'fill:url(#hatchBad);opacity:.3');T(svg,(xz+xs)/2,56,'subnormals: evenly spaced',{'text-anchor':'middle',style:'font-size:12px;font-weight:800'});T(svg,x0+6,56,'→ 0',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});T(svg,xs>560?xs-6:xs+6,56,`normal from ${I.minNormal.toExponential(2)}`,{'text-anchor':xs>560?'end':'start',style:'font-size:12px;font-weight:800'});}
+    for(let k=0;k<=4;k++){const u=md.log?Math.pow(10,md.lo+k/4*(md.hi-md.lo)):md.lo+k/4*(md.hi-md.lo);T(svg,X(u),ly+34,md.log?u.toExponential(0):String(Math.round(u)),{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});}
+    C(svg,X(v),ly,8,'fill:var(--accent);stroke:var(--surface);stroke-width:2');
+    const o=encode(f,v),os=encode(f,v,'sat');[[`spec rule (${f.kind==='ieee'?'IEEE':f.kind==='fn'?'OCP E4M3':'FP4'})`,o],['saturate (clamp)',os]].forEach(([l,r],i)=>{const y=186+i*50;R(svg,40,y,680,40,'fill:var(--surface-2)',{rx:8});T(svg,54,y+25,l,{style:'font-size:12.5px;font-weight:700'});T(svg,250,y+25,`${r.bits}  ${hexOf(r.bits)}`,{style:'font-size:12px'});
+      T(svg,706,y+25,`${valStr(r).length>12?Number(r.v).toPrecision(3):valStr(r)} · ${r.status.replace(' (rounded)','').replace(' (exact)','')}`,{'text-anchor':'end',style:`font-size:12.5px;font-weight:800;fill:${/inf|NaN|→0/.test(r.status)?'var(--bad)':r.status==='saturated'?'#b07a00':'var(--ink)'}`});});
+    $('#ed-note').innerHTML={fp16hi:'Between 65504 and 65520 values still round down to 65504. At 65520 (half a step above) IEEE rounds to infinity. One infinity in an activation turns into NaN in the next subtraction or softmax: this is why FP16 training overflows and BF16 (max 3.4 × 10³⁸) does not.',e4m3hi:'E4M3 reuses the all-ones exponent for numbers (256 to 448), so it has no infinity: overflow becomes NaN under the OCP spec. FP8 code clamps to ±448 instead, after dividing by a per-tensor scale chosen so values rarely get there.',fp16lo:'Below 6.1 × 10⁻⁵ FP16 switches to subnormals: the hidden bit becomes 0, and the gaps stay at 6 × 10⁻⁸ instead of shrinking. Precision fades gradually until the value is below half of 6 × 10⁻⁸, where it becomes 0. Tiny gradients disappear this way (section 15).'}[mode];}
+  seg($('#ed-seg'),Object.keys(MD).map(k=>({l:MD[k].l,v:k})),mode,v=>{mode=v;render();});sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 11 rounding & swamping ---------- */
+(function(){
+  const svg=$('#ro-svg'),sl=$('#ro-a');let mode='bf16';
+  function sr(f,v,rng){if(v===0)return 0;const e=Math.max(Math.floor(Math.log2(Math.abs(v))),info(f).emin),st=Math.pow(2,e-f.M),lo=Math.floor(v/st)*st;return rng()<(v-lo)/st?lo+st:lo;}
+  function run(fk,add,stoch){const f=FMT[fk],rng=mulberry32(9),N=2000,out=[];let s=0;for(let i=1;i<=N;i++){s=stoch?sr(f,s+add,rng):encode(f,s+add).v;if(i%20===0)out.push(s);}return out;}
+  function render(){clear(svg);const ae=+sl.value,add=Math.pow(2,ae);$('#ro-av').textContent=`2${sup(ae)} = ${+add.toPrecision(4)}`;const N=2000,truth=N*add;
+    const series=[['exact',null,'var(--muted)'],['FP32','fp32','var(--g3)'],[FMT[mode==='sr'?'bf16':mode].n+(mode==='sr'?' + stochastic':''),mode==='sr'?'bf16':mode,'var(--bad)']];
+    const x0=70,x1=600,y0=30,y1=280,X=i=>x0+i/N*(x1-x0),Y=v=>y1-v/(truth*1.1)*(y1-y0);L(svg,x0,y1,x1,y1,'stroke:var(--line)');L(svg,x0,y0,x0,y1,'stroke:var(--line)');
+    T(svg,10,18,`RUNNING SUM OF ${N} ADDITIONS OF ${+add.toPrecision(4)}`,{class:'lbl'});[0,.5,1].forEach(k=>T(svg,x0-6,Y(truth*k)+4,String(+(truth*k).toPrecision(3)),{'text-anchor':'end',style:'font-size:10.5px;fill:var(--muted)'}));T(svg,x1,y1+18,`${N} additions →`,{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});
+    const finals=[];series.forEach(([l,k,c],j)=>{let d='';const vals=k?run(k,add,mode==='sr'&&j===2):[...Array(100)].map((_,i)=>(i+1)*20*add);vals.forEach((v,i)=>{d+=(i?'L':'M')+X((i+1)*20).toFixed(1)+','+Y(v).toFixed(1);});
+      P(svg,d,`fill:none;stroke:${c};stroke-width:${j===2?3:2};${j===0?'stroke-dasharray:5 4':''}`);finals.push([l,vals[vals.length-1],c]);});
+    finals.forEach(([l,v,c],i)=>{const y=60+i*58;R(svg,616,y,130,48,'fill:var(--surface-2)',{rx:8});T(svg,626,y+18,l,{style:`font-size:11.5px;font-weight:700;fill:${c}`});T(svg,626,y+38,String(+v.toPrecision(5)),{style:'font-size:15px;font-weight:800'});});
+    const f=FMT[mode==='sr'?'bf16':mode],fin=finals[2][1];
+    $('#ro-note').innerHTML=mode!=='sr'&&Math.abs(fin-truth)/truth<0.01?`No stall at this size: each addition is at least half a step of ${f.n} all the way up to ${+truth.toPrecision(4)}, so nearest rounding keeps up. Make the additions smaller to see the sum freeze.`:mode==='sr'?`With stochastic rounding each addition rounds up with probability equal to how close it is: the expected sum is exact, so the BF16 total tracks the truth (${+fin.toPrecision(4)} vs ${+truth.toPrecision(4)}) at the cost of some noise. Hardware for low-precision training (and some optimizers) uses this.`:
+      `In ${f.n} with nearest rounding the sum stalls at ${+fin.toPrecision(4)} instead of ${+truth.toPrecision(4)}: once the step at the running total (2^(exponent − ${f.M})) is at least twice the addition, adding rounds straight back. Make the additions bigger or switch to FP32 and the stall moves away. This is why accumulators (in matrix multiplies, in optimizer updates) are kept in FP32.`;}
+  seg($('#ro-seg'),[{l:'BF16',v:'bf16'},{l:'FP16',v:'fp16'},{l:'FP8 E4M3',v:'e4m3'},{l:'BF16 + stochastic rounding',v:'sr'}],mode,v=>{mode=v;render();});sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 12 casting ---------- */
+(function(){
+  const svg=$('#ca-svg');let x=3.14159,tk='bf16';
+  function render(){clear(svg);const src=encode(FMT.fp32,x),f=FMT[tk],dst=encode(f,src.v),cell=22,x0=(760-32*cell)/2;
+    T(svg,10,18,`FP32: ${x}`,{class:'lbl'});fieldLabels(svg,x0,30,FMT.fp32,cell);bitRow(svg,x0,36,src.bits,FMT.fp32,cell,{h:30,dim:i=>i>8+f.M});
+    const n=dst.bits.length,dx0=(760-n*cell)/2,dy=210;
+    /* sign */L(svg,x0+cell/2,68,dx0+cell/2,dy-2,'stroke:var(--g0);stroke-width:2');
+    /* exponent */const ex=x0+(1+4)*cell,dex=dx0+(1+f.E/2)*cell;
+    if(f.E===8){for(let i=1;i<=8;i++)L(svg,x0+i*cell+cell/2-1,68,dx0+i*cell+cell/2-1,dy-2,'stroke:var(--g2);stroke-width:1.3');}
+    else{P(svg,`M${ex},68 C${ex},130 ${dex},130 ${dex},${dy-2}`,'fill:none;stroke:var(--g2);stroke-width:3');R(svg,(ex+dex)/2-88,116,176,40,'fill:var(--surface);stroke:var(--g2);stroke-width:1.5',{rx:8});
+      T(svg,(ex+dex)/2,132,`exponent ${src.e} − 127 + ${f.bias}`,{'text-anchor':'middle',style:'font-size:11.5px;font-weight:700'});T(svg,(ex+dex)/2,148,`= ${src.e-127+f.bias} ${src.e-127+f.bias>=Math.pow(2,f.E)-1?'(too big!)':src.e-127+f.bias<=0?'(too small!)':''}`,{'text-anchor':'middle',style:`font-size:11.5px;font-weight:800;${src.e-127+f.bias>=Math.pow(2,f.E)-1||src.e-127+f.bias<=0?'fill:var(--bad)':''}`});}
+    /* mantissa */for(let i=0;i<f.M;i++)L(svg,x0+(9+i)*cell+cell/2-1,68,dx0+(1+f.E+i)*cell+cell/2-1,dy-2,'stroke:var(--g3);stroke-width:1.3');
+    const cutX=x0+(9+f.M)*cell;if(f.M<23){R(svg,cutX,70,x0+32*cell-cutX,20,'fill:none;stroke:var(--bad);stroke-dasharray:4 3',{rx:4});T(svg,(cutX+x0+32*cell)/2,104,`${23-f.M} bits rounded away`,{'text-anchor':'middle',style:'font-size:11.5px;font-weight:700;fill:var(--bad)'});}
+    T(svg,10,dy-10,`${f.n}`,{class:'lbl'});bitRow(svg,dx0,dy,dst.bits,f,cell,{h:30});
+    T(svg,380,272,`${valStr(src).slice(0,24)}  →  ${valStr(dst).slice(0,24)}`,{'text-anchor':'middle',style:'font-size:16px;font-weight:800'});
+    T(svg,380,298,`${hexOf(src.bits)} → ${hexOf(dst.bits)} · ${dst.status}`,{'text-anchor':'middle',style:`font-size:12.5px;font-weight:700;fill:${/inf|NaN|→0/.test(dst.status)?'var(--bad)':dst.status==='exact'?'var(--ok)':'var(--muted)'}`});
+    $('#ca-note').innerHTML=tk==='bf16'?'BF16 keeps the sign and all 8 exponent bits unchanged and keeps the top 7 mantissa bits (rounded). That is why FP32 → BF16 can never overflow, and why BF16 is literally the upper half of an FP32 number.':tk==='fp16'?'FP16 has only 5 exponent bits: the exponent is re-biased (−127 +15) and must land between 1 and 30. Try 70000 (too big → ∞) and 1e-8 (too small → 0): FP32 holds both easily.':'E4M3 keeps 4 exponent bits and 3 mantissa bits: about one significant decimal digit. Values above 448 have nowhere to go, which is why FP8 is always paired with a scale (section 14).';}
+  seg($('#ca-seg'),[3.14159,70000,1e-8,0.1,-1234.5].map(v=>({l:String(v),v})),x,v=>{x=v;render();});seg($('#ca-tg'),[{l:'→ BF16',v:'bf16'},{l:'→ FP16',v:'fp16'},{l:'→ FP8 E4M3',v:'e4m3'}],tk,v=>{tk=v;render();});render();
+})();
+
+/* ---------- 13 integer quantization ---------- */
+(function(){
+  const svg=$('#qu-svg'),so=$('#qu-o');let bits=8,mode='sym-tensor';
+  const base=[0.12,-0.53,0.97,-0.08,0.31,-1.2,0.05,0.44,-0.27,0.66,-0.02,0.19];
+  function quant(ws,b,sym){const qmax=Math.pow(2,b-1)-1,qmin=-qmax-(sym?0:1);if(sym){const s=Math.max(...ws.map(Math.abs))/qmax||1;return ws.map(w=>{const q=Math.max(-qmax,Math.min(qmax,rne(w/s)));return {q,d:q*s,s,z:0};});}
+    const lo=Math.min(0,...ws),hi=Math.max(0,...ws),s=(hi-lo)/(qmax-qmin)||1,z=rne(qmin-lo/s);return ws.map(w=>{const q=Math.max(qmin,Math.min(qmax,rne(w/s)+z));return {q,d:(q-z)*s,s,z};});}
+  function render(){clear(svg);const o=+so.value;$('#qu-ov').textContent=o.toFixed(1);const ws=[...base];ws[2]=o;
+    const sym=!mode.startsWith('asym'),group=mode.endsWith('group');let res=[];
+    if(group){for(let g=0;g<ws.length;g+=4)res=res.concat(quant(ws.slice(g,g+4),bits,sym).map(r=>Object.assign(r,{g:g/4})));}else res=quant(ws,bits,sym).map(r=>Object.assign(r,{g:0}));
+    const lim=Math.max(...ws.map(Math.abs))*1.08,x0=40,x1=720,X=v=>x0+(v+lim)/(2*lim)*(x1-x0);
+    T(svg,10,18,`${ws.length} WEIGHTS → INT${bits} ${sym?'SYMMETRIC':'ASYMMETRIC'}, ${group?'ONE SCALE PER GROUP OF 4':'ONE SCALE FOR THE TENSOR'}`,{class:'lbl'});
+    /* grid for group 0 or tensor */const s0=res[0].s,z0=res[0].z,qmax=Math.pow(2,bits-1)-1,ly=70;L(svg,x0,ly,x1,ly,'stroke:var(--line)');
+    const levels=[];for(let q=-qmax-1;q<=qmax;q++){const v=(q-z0)*s0;if(Math.abs(v)<=lim)levels.push(v);}
+    const showAll=levels.length<=80;levels.forEach((v,i)=>{if(showAll||i%Math.ceil(levels.length/80)===0)L(svg,X(v),ly-10,X(v),ly+10,'stroke:var(--g3);stroke-width:1;opacity:.7');});
+    T(svg,x0,ly-18,`integer grid${group?' (group 1)':''}: step = scale = ${s0.toPrecision(3)}${sym?'':`, zero-point ${z0}`}`,{style:'font-size:11.5px;font-weight:700'});
+    L(svg,X(0),ly-14,X(0),ly+14,'stroke:var(--ink);stroke-width:2');
+    /* weights before/after */const y1=130,y2=230;T(svg,10,y1-14,'ORIGINAL',{class:'lbl'});T(svg,10,y2+42,'AFTER QUANTIZE → DEQUANTIZE',{class:'lbl'});L(svg,x0,y1,x1,y1,'stroke:var(--line)');L(svg,x0,y2,x1,y2,'stroke:var(--line)');
+    ws.forEach((w,i)=>{const r=res[i],col=i===2?'var(--bad)':`hsl(${200+i*12} 60% 55%)`;L(svg,X(w),y1,X(r.d),y2,`stroke:${col};stroke-width:1.2;opacity:.6`);C(svg,X(w),y1,6,`fill:${col}`);C(svg,X(r.d),y2,6,`fill:${col}`);});
+    T(svg,X(o),y1-12,'outlier',{'text-anchor':'middle',style:'font-size:11px;font-weight:800;fill:var(--bad)'});
+    /* table */const ty=300;T(svg,10,ty,'w',{style:'font-size:11px;font-weight:800;fill:var(--muted)'});T(svg,10,ty+20,'q',{style:'font-size:11px;font-weight:800;fill:var(--muted)'});T(svg,10,ty+40,'err',{style:'font-size:11px;font-weight:800;fill:var(--muted)'});
+    ws.forEach((w,i)=>{const r=res[i],x=36+i*60,err=r.d-w,big=Math.abs(err)>Math.abs(w)*.25&&Math.abs(w)>.01;if(group&&i%4===0&&i)L(svg,x-6,ty-12,x-6,ty+46,'stroke:var(--line);stroke-width:2');
+      T(svg,x+26,ty,w.toFixed(2),{'text-anchor':'middle',style:'font-size:11.5px'});T(svg,x+26,ty+20,String(r.q),{'text-anchor':'middle',style:`font-size:12px;font-weight:800;${r.q===r.z&&w!==0?'fill:var(--bad)':''}`});T(svg,x+26,ty+40,(err>=0?'+':'')+err.toFixed(3),{'text-anchor':'middle',style:`font-size:11px;fill:${big?'var(--bad)':'var(--muted)'}`});});
+    const small=ws.map((w,i)=>[w,res[i]]).filter(([w],i)=>i!==2),zeroed=small.filter(([w,r])=>r.d===0&&w!==0).length,mse=ws.reduce((a,w,i)=>a+(res[i].d-w)**2,0)/ws.length;
+    T(svg,10,384,'red q = a weight that became exactly 0',{style:'font-size:11px;fill:var(--bad);font-weight:700'});
+    stats($('#qu-stats'),[{v:s0.toPrecision(3),l:'scale (group 1)'},{v:String(zeroed),l:'weights rounded to 0',c:zeroed?'warn':''},{v:mse.toExponential(2),l:'mean squared error'},{v:`${bits} bits`,l:`${Math.pow(2,bits)} levels`}]);
+    $('#qu-note').innerHTML=`Scale = ${sym?'max|w| / '+qmax:'(max − min) / '+(Math.pow(2,bits)-1)} = ${s0.toPrecision(3)}: the real value of one integer step. Each weight becomes q = round(w / scale)${sym?'':' + zero-point'}, and is read back as ${sym?'q × scale':'(q − zero-point) × scale'}. Raise the outlier: the scale grows with it, small weights fall onto the same few levels, and in INT4 they collapse to 0. Per-group scales confine the damage to the outlier's own group: the other groups keep a small scale.`;}
+  seg($('#qu-bits'),[{l:'INT8',v:8},{l:'INT4',v:4}],bits,v=>{bits=v;render();});seg($('#qu-mode'),[{l:'symmetric, per tensor',v:'sym-tensor'},{l:'symmetric, per group of 4',v:'sym-group'},{l:'asymmetric, per tensor',v:'asym-tensor'}],mode,v=>{mode=v;render();});so.addEventListener('input',render);render();
+})();
+
+/* ---------- 14 block scaling ---------- */
+(function(){
+  const svg=$('#bl-svg'),sr=$('#bl-r');let mode='nv';const F4=FMT.fp4,E4=FMT.e4m3;
+  function block(seed){const rng=mulberry32(seed);return [...Array(16)].map((_,i)=>{let u=0,v=0;while(!u)u=rng();while(!v)v=rng();let z=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)*0.02;if(i===seed%16)z*=4;return z;});}
+  function qz(xs,mode){const amax=Math.max(...xs.map(Math.abs));let s;
+    if(mode==='mx'){/* OCP MX: shared exponent = floor(log2 amax) - emax(E2M1)=2 */s=Math.pow(2,Math.floor(Math.log2(amax))-2);}
+    else if(mode==='nv'){s=encode(E4,amax/6/1,'sat').v;/* tensor scale taken as 1 after pre-scaling, see note */}
+    else{s=1;}
+    return {s,q:xs.map(x=>encode(F4,x/s,'sat').v*s)};}
+  function render(){clear(svg);const seed=+sr.value;$('#bl-rv').textContent='#'+seed;const xs=block(seed).map(x=>x*90);
+    const r=qz(xs,mode),amax=Math.max(...xs.map(Math.abs)),x0=60,x1=720,bw=(x1-x0)/16,y0=40,ym=180,lim=amax*1.1,Y=v=>ym-v/lim*(ym-y0);
+    T(svg,10,18,mode==='mx'?`16 OF A 32-VALUE MXFP4 BLOCK (all share one scale) · largest |x| = ${amax.toFixed(2)}`:`ONE BLOCK OF 16 VALUES · largest |x| = ${amax.toFixed(2)}`,{class:'lbl'});L(svg,x0,ym,x1,ym,'stroke:var(--line)');
+    const grid=[0,0.5,1,1.5,2,3,4,6];grid.forEach(g=>[g,-g].forEach(v=>{const y=Y(v*r.s);if(y>y0-10&&y<2*ym-y0+10)L(svg,x0,y,x1,y,'stroke:var(--g3);stroke-dasharray:2 4;opacity:.5');}));
+    xs.forEach((x,i)=>{const cx=x0+i*bw+bw/2;R(svg,cx-bw*.36,Math.min(Y(x),ym),bw*.32,Math.abs(Y(x)-ym),'fill:var(--g1)',{rx:2});R(svg,cx+bw*.04,Math.min(Y(r.q[i]),ym),bw*.32,Math.abs(Y(r.q[i])-ym),'fill:var(--accent)',{rx:2});
+      if(r.q[i]===0&&x!==0)T(svg,cx,ym+(x>0?-6:14),'0',{'text-anchor':'middle',style:'font-size:11px;font-weight:800;fill:var(--bad)'});});
+    R(svg,x0,330,12,12,'fill:var(--g1)',{rx:3});T(svg,x0+18,340,'original',{style:'font-size:11.5px'});R(svg,x0+110,330,12,12,'fill:var(--accent)',{rx:3});T(svg,x0+128,340,'after FP4 + scale',{style:'font-size:11.5px'});T(svg,x0+280,340,'dotted lines: the 15 values this block can hold',{style:'font-size:11.5px;fill:var(--muted)'});
+    const used=amax/r.s;T(svg,10,366,`scale = ${r.s.toPrecision(4)}${mode==='mx'?' (a power of two: 2'+sup(Math.round(Math.log2(r.s)))+')':mode==='nv'?' (stored in E4M3)':''} · largest value maps to ${used.toFixed(2)} of FP4's 6`,{style:'font-size:12.5px;font-weight:800'});
+    const err=Math.sqrt(xs.reduce((a,x,i)=>a+(r.q[i]-x)**2,0)/16),zero=xs.filter((x,i)=>r.q[i]===0&&Math.abs(x)>1e-9).length;
+    stats($('#bl-stats'),[{v:err.toFixed(3),l:'RMS error in this block'},{v:String(zero),l:'values rounded to 0',c:zero>4?'warn':''},{v:used.toFixed(2)+' / 6',l:'FP4 range used by the largest'},{v:mode==='nv'?'4.5':mode==='mx'?'4.25':'4',l:'bits per value incl. scales'}]);
+    $('#bl-note').innerHTML={nv:'NVFP4: the block scale is amax / 6, rounded to E4M3, so the largest value lands at (nearly) 6, the top of FP4. In the real format a per-tensor FP32 scale first maps the tensor into the range where E4M3 scales work; here that tensor scale is 1. Compare the RMS error with MXFP4 on the same block.',mx:'MXFP4: the scale must be a power of two, 2^(floor(log₂ amax) − 2). The largest value then lands somewhere between 4 and 8 on the FP4 grid; above 6 it clamps. Coarser scales, a bit more error, but trivial hardware (just an exponent add).',none:'No block scale (scale 1): values above 6 clip, small values round to 0 or 0.5. Every block is forced onto the same grid whatever its size. This is why plain FP4 is never used without block scaling.'}[mode];}
+  seg($('#bl-seg'),[{l:'NVFP4 (E4M3 scale, 16)',v:'nv'},{l:'MXFP4 (power-of-two scale, 32)',v:'mx'},{l:'FP4, one fixed scale',v:'none'}],mode,v=>{mode=v;render();});sr.addEventListener('input',render);render();
+})();
+
+/* ---------- 15 mixed precision / loss scaling ---------- */
+(function(){
+  const svg=$('#mx-svg'),sl=$('#mx-s');let fk='fp16';
+  const rng=mulberry32(21),G=[...Array(4000)].map(()=>{let u=0,v=0;while(!u)u=rng();while(!v)v=rng();return Math.pow(10,-6.5+1.4*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v));});
+  function render(){clear(svg);const k=+sl.value,S=Math.pow(2,k),f=FMT[fk],I=info(f);$('#mx-sv').textContent=k;
+    const lo=-14,hi=10,x0=40,x1=720,X=l=>x0+(l-lo)/(hi-lo)*(x1-x0),y0=50,y1=230;
+    T(svg,10,18,`GRADIENT MAGNITUDES × ${S.toLocaleString()} ON A LOG SCALE, AGAINST ${f.n}'S RANGE`,{class:'lbl'});
+    R(svg,X(Math.max(lo,Math.log10(I.minSub))),y0-14,X(Math.min(hi,Math.log10(I.minNormal)))-X(Math.max(lo,Math.log10(I.minSub))),y1-y0+14,'fill:var(--g1);opacity:.15');
+    R(svg,X(Math.max(lo,Math.log10(I.minNormal))),y0-14,X(Math.min(hi,Math.log10(I.max)))-X(Math.max(lo,Math.log10(I.minNormal))),y1-y0+14,'fill:var(--g3);opacity:.15');
+    if(Math.log10(I.minSub)>lo)T(svg,X(Math.log10(I.minSub))-4,y0-2,'→ 0',{'text-anchor':'end',style:'font-size:12px;font-weight:800;fill:var(--bad)'});if(Math.log10(I.max)<hi)T(svg,X(Math.log10(I.max))+4,y0-2,'→ ∞',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});
+    T(svg,X(Math.max(lo+1,Math.log10(I.minNormal)))+6,y0+10,`${f.n} normal range`,{style:'font-size:11.5px;font-weight:700;fill:var(--ok)'});
+    const bins=new Array(72).fill(0);let under=0,over=0,sub=0;G.forEach(g=>{const v=g*S,l=Math.log10(v);const b=Math.floor((l-lo)/(hi-lo)*72);if(b>=0&&b<72)bins[b]++;if(v<I.minSub/2)under++;else if(v<I.minNormal)sub++;else if(v>I.max)over++;});
+    const mx=Math.max(...bins);bins.forEach((c,i)=>{if(!c)return;const l=lo+(i+.5)/72*(hi-lo),v=Math.pow(10,l),col=v<I.minSub/2||v>I.max?'var(--bad)':v<I.minNormal?'var(--g1)':'var(--g3)';const h=c/mx*(y1-y0-20);R(svg,x0+i/72*(x1-x0),y1-h,(x1-x0)/72-1.5,h,`fill:${col}`,{rx:1});});
+    L(svg,x0,y1,x1,y1,'stroke:var(--line)');for(let l=lo;l<=hi;l+=2)T(svg,X(l),y1+16,`10${sup(l)}`,{'text-anchor':'middle',style:'font-size:10.5px;fill:var(--muted)'});
+    /* loop diagram */const dy=270,steps=[['FP32 master weights','var(--g3)'],[`cast → ${f.n}`,'var(--g2)'],['forward + backward','var(--accent-soft)'],[`grads × 1/${S.toLocaleString()}`,'var(--g1)'],['FP32 update','var(--g3)']];
+    steps.forEach(([l,c],i)=>{const x=20+i*148;R(svg,x,dy,132,40,`fill:${c}`,{rx:8});T(svg,x+66,dy+25,l,{'text-anchor':'middle',style:'font-size:11.5px;font-weight:800;fill:var(--on-fill)'});if(i<4)P(svg,`M${x+134},${dy+20}L${x+146},${dy+20}`,'stroke:var(--muted);stroke-width:2;fill:none');});
+    const n=G.length;stats($('#mx-stats'),[{v:`${(under/n*100).toFixed(1)}%`,l:'gradients lost to 0',c:under/n>.01?'warn':'good'},{v:`${(sub/n*100).toFixed(1)}%`,l:'in subnormals (low precision)'},{v:`${(over/n*100).toFixed(1)}%`,l:'overflow to ∞',c:over?'warn':''}]);
+    const fn=f.n;$('#mx-note').innerHTML=fk==='bf16'?'BF16 has FP32\'s exponent range: every gradient fits with no scaling at all. Loss scaling only shifts the histogram; it is not needed.':over?`Scale too large: ${(over/n*100).toFixed(1)}% of gradients overflow to ∞. Dynamic loss scaling detects this, skips the step, and halves S.`:under/n>.01?`At this scale ${fn} drops ${(under/n*100).toFixed(1)}% of these gradients to exactly 0: those weights stop learning. Raise S to slide the whole histogram right into ${fn}'s range.`:`This scale puts nearly every gradient inside ${fn}'s range, without overflow: the sweet spot dynamic loss scaling searches for.`;}
+  seg($('#mx-seg'),[{l:'FP16',v:'fp16'},{l:'BF16',v:'bf16'},{l:'FP8 E5M2',v:'e5m2'}],fk,v=>{fk=v;render();});sl.addEventListener('input',render);render();
+})();
+
+
+/* ---------- 15.1 TFLOPS ---------- */
+(function(){
+  const svg=$('#tf2-svg'),su=$('#tf2-u');let fk='bf16',job='train';
+  const H={units:528,ghz:1.83,F:{fp32:{l:'FP32 (CUDA cores)',flops:66.9,per:'16,896 cores × 2 × ~1.98 GHz',cuda:true},tf32:{l:'TF32',per:512},bf16:{l:'BF16 / FP16',per:1024},fp8:{l:'FP8',per:2048}}};
+  const peak=k=>H.F[k].cuda?H.F[k].flops:H.units*H.F[k].per*H.ghz/1000;
+  const JOB={matmul:{l:'one 8192³ matmul',fl:2*8192**3,d:'2 · 8192 · 8192 · 8192'},token:{l:'1 token, 70B model',fl:2*70e9,d:'2 × 70 billion parameters'},train:{l:'train 7B on 1T tokens',fl:6*7e9*1e12,d:'6 × 7 billion × 1 trillion tokens'}};
+  const tstr=s=>s<1e-3?(s*1e6).toFixed(1)+' µs':s<1?(s*1e3).toFixed(2)+' ms':s<120?s.toFixed(1)+' s':s<7200?(s/60).toFixed(1)+' min':s<172800?(s/3600).toFixed(1)+' hours':(s/86400).toFixed(0)+' GPU-days';
+  function render(){clear(svg);const u=+su.value/100;$('#tf2-uv').textContent=Math.round(u*100)+'%';const F=H.F[fk],pk=peak(fk);
+    /* formula */T(svg,10,18,`H100 SXM PEAK FOR ${F.l.toUpperCase()}, DENSE`,{class:'lbl'});
+    const parts=F.cuda?[['16,896','CUDA cores'],['× 2','FLOPs per FMA'],['× ~1.98','GHz'],['= '+pk.toFixed(1),'TFLOPS']]:[['132','SMs'],['× 4','tensor cores / SM'],[`× ${F.per.toLocaleString()}`,'FLOPs per clock'],['× ~1.83','GHz'],['= '+pk.toFixed(1),'TFLOPS']];
+    parts.forEach(([v,l],i)=>{const w=F.cuda?170:136,x=14+i*(w+8);R(svg,x,28,w,64,i===parts.length-1?'fill:var(--accent)':'fill:var(--surface-2)',{rx:10});T(svg,x+w/2,62,v,{'text-anchor':'middle',style:`font-size:20px;font-weight:800;fill:${i===parts.length-1?'var(--on-accent)':'var(--ink)'}`});T(svg,x+w/2,82,l,{'text-anchor':'middle',style:`font-size:10.5px;fill:${i===parts.length-1?'var(--on-accent)':'var(--muted)'}`});});
+    /* bars */T(svg,10,122,'DENSE PEAK BY FORMAT (hollow = the datasheet number with 2:4 sparsity)',{class:'lbl'});const mx=peak('fp8')*2;
+    ['fp32','tf32','bf16','fp8'].forEach((k,i)=>{const y=134+i*34,p=peak(k),w=p/mx*460,ws=H.F[k].cuda?0:2*w;T(svg,150,y+18,H.F[k].l,{'text-anchor':'end',style:`font-size:12px;font-weight:${k===fk?800:600}`});
+      if(ws)R(svg,160,y+2,ws,22,'fill:none;stroke:var(--muted);stroke-dasharray:4 3',{rx:4});R(svg,160,y+2,Math.max(3,w),22,k===fk?'fill:var(--accent)':'fill:var(--g3)',{rx:4});
+      T(svg,166+Math.max(ws,w),y+18,`${Math.round(p).toLocaleString()}${ws?`  (${Math.round(2*p).toLocaleString()}*)`:''}`,{style:'font-size:12px;font-weight:800'});});
+    /* job */const J=JOB[job],t=J.fl/(pk*1e12*u);const jy=284;T(svg,10,jy,`HOW LONG: ${J.l.toUpperCase()}`,{class:'lbl'});
+    const steps=[[`${J.d}`,`= ${J.fl.toExponential(2)} FLOPs`],[`÷ (${pk.toFixed(0)} × 10¹² × ${Math.round(u*100)}%)`,'achieved FLOPs per second'],[`= ${tstr(t)}`,job==='train'?'on one GPU':'']];
+    steps.forEach(([a,b],i)=>{const x=14+i*248;R(svg,x,jy+10,236,62,i===2?'fill:var(--accent-soft);stroke:var(--accent)':'fill:var(--surface-2)',{rx:10});T(svg,x+118,jy+38,a,{'text-anchor':'middle',style:`font-size:${a.length>26?12:15}px;font-weight:800`});T(svg,x+118,jy+58,b,{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});});
+    if(job==='token'){const by={fp32:4,tf32:4,bf16:2,fp8:1}[fk],gb=70*by;T(svg,14,jy+94,`Reality check: one token reads all ${gb} GB of ${F.l.split(' (')[0]} weights; at 3.35 TB/s that alone takes`,{style:'font-size:11.5px;font-weight:700;fill:var(--bad)'});T(svg,14,jy+112,`~${Math.round(gb/3.35)} ms, far longer than the FLOPs: generating tokens is memory-bound.`,{style:'font-size:11.5px;font-weight:700;fill:var(--bad)'});}
+    if(job==='train')T(svg,14,jy+96,`On 1,024 GPUs (ignoring communication): ${(t/86400/1024).toFixed(1)} days.`,{style:'font-size:12px;font-weight:700'});
+    stats($('#tf2-stats'),[{v:pk.toFixed(0),l:`${F.l} dense TFLOPS`},{v:(pk*u).toFixed(0),l:`achieved at ${Math.round(u*100)}% MFU`},{v:J.fl.toExponential(1),l:'FLOPs in the job'},{v:tstr(t),l:'time'}]);
+    $('#tf2-note').innerHTML=`Each step down in bits doubles the multiplies a tensor core finishes per clock, because each one moves and multiplies half as many bits. That, plus halving memory traffic, is why formats keep shrinking (BF16 → FP8 → FP4 on newer GPUs). The tensor-core figures use the ~1.83 GHz implied by NVIDIA's dense numbers; FP32 on CUDA cores uses ~1.98 GHz.`;}
+  seg($('#tf2-fmt'),['fp32','tf32','bf16','fp8'].map(k=>({l:H.F[k].l.split(' (')[0],v:k})),fk,v=>{fk=v;render();});seg($('#tf2-job'),Object.keys(JOB).map(k=>({l:JOB[k].l,v:k})),job,v=>{job=v;render();});su.addEventListener('input',render);render();
+})();
+
+/* ---------- 16 converter ---------- */
+(function(){
+  const svg=$('#cv-svg'),inp=$('#cv-x');let mode='spec';const KS=['fp32','tf32','bf16','fp16','e5m2','e4m3','fp4'];
+  function render(){clear(svg);const x=parseFloat(inp.value.replace(/[, ]/g,''));if(!isFinite(x)&&!/inf/i.test(inp.value)){T(svg,20,40,'Type a number, for example 3.14159, 70000, 1e-7 or -0.1',{style:'font-size:14px'});return;}
+    const xv=isFinite(x)?x:(inp.value.trim().startsWith('-')?-Infinity:Infinity);
+    T(svg,10,18,'FORMAT',{class:'lbl'});T(svg,116,18,'BITS (sign · exponent · mantissa)',{class:'lbl'});T(svg,500,18,'STORED VALUE',{class:'lbl'});
+    KS.forEach((k,i)=>{const f=FMT[k],o=encode(f,xv,mode),y=30+i*58,n=o.bits.length,cell=Math.min(11,370/n);R(svg,4,y-2,752,54,`fill:${i%2?'transparent':'var(--surface-2)'}`,{rx:8});
+      T(svg,14,y+20,f.n,{style:'font-size:13px;font-weight:800'});T(svg,14,y+38,hexOf(o.bits),{style:'font-size:11.5px;fill:var(--muted)'});
+      bitRow(svg,116,y+6,o.bits,f,cell,{h:22});
+      const vs0=valStr(o),vs=vs0.length>24&&isFinite(o.v)?Number(o.v).toPrecision(8):vs0;T(svg,500,y+20,vs,{style:'font-size:13px;font-weight:800'});
+      const err=isFinite(o.v)&&isFinite(xv)&&xv!==0?Math.abs(o.v-xv)/Math.abs(xv):null;
+      T(svg,500,y+38,`${o.status}${err!==null&&err>0?` · error ${err*100<0.01?(err*100).toExponential(1):err*100>=99.95?Math.round(err*100):(err*100).toPrecision(2)}%`:''}`,{style:`font-size:11.5px;font-weight:700;fill:${/inf|NaN|→0/.test(o.status)?'var(--bad)':o.status==='saturated'?'#b07a00':o.status==='exact'?'var(--ok)':'var(--muted)'}`});});
+    T(svg,10,452,'Bit colours: sign · exponent · mantissa, as in section 06. Error is relative to the number you typed.',{style:'font-size:11px;fill:var(--muted)'});}
+  seg($('#cv-seg'),[{l:'Each format\'s own overflow rule',v:'spec'},{l:'Saturate (clamp)',v:'sat'}],mode,v=>{mode=v;render();});inp.addEventListener('input',render);render();
+})();
+
+/* layout: split each figure section into a text column and a figure column */
+document.querySelectorAll('main section').forEach(sec=>{if(!sec.querySelector(':scope > .fig'))return;
+  const t=document.createElement('div'),f=document.createElement('div');t.className='col-text';f.className='col-fig';
+  [...sec.children].forEach(ch=>{(ch.classList.contains('fig')?f:t).appendChild(ch);});sec.append(t,f);sec.classList.add('split');});
+/* nav highlight */
+(function(){const links=[...document.querySelectorAll('nav.rail a')],secs=[...document.querySelectorAll('main section[id]')],rail=document.querySelector('nav.rail');let cur=null,tick=0;
+  function upd(){tick=0;const line=innerHeight*0.3;let act=null;for(const s of secs){if(s.getBoundingClientRect().top<=line)act=s;else break;}
+    if(secs.length&&secs[0].getBoundingClientRect().top>line)act=null;if(act===cur)return;cur=act;
+    links.forEach(l=>l.classList.toggle('on',!!act&&l.getAttribute('href')==='#'+act.id));
+    const on=links.find(l=>l.classList.contains('on'));if(on&&rail){const r=on.getBoundingClientRect(),rr=rail.getBoundingClientRect();if(r.top<rr.top+40||r.bottom>rr.bottom-40)rail.scrollTo({top:rail.scrollTop+(r.top-rr.top)-rr.height/2,behavior:RM?'auto':'smooth'});}}
+  addEventListener('scroll',()=>{if(!tick)tick=requestAnimationFrame(upd);},{passive:true});addEventListener('resize',upd);
+  links.forEach(l=>l.addEventListener('click',()=>{const s=document.querySelector(l.getAttribute('href'));setTimeout(()=>{cur=s;links.forEach(x=>x.classList.toggle('on',x===l));},RM?0:700);}));upd();})();
+
+(function(){
+  const skip=el=>el.closest('a,svg,script,style,nav,button,.formula');
+  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/([Ss]ection|Extras) (0\d|1\d|A\d|X\d)/.test(n.nodeValue)&&!skip(n.parentElement)?1:2});
+  const list=[];while(walk.nextNode())list.push(walk.currentNode);
+  list.forEach(n=>{const span=document.createElement('span');span.innerHTML=secLink(n.nodeValue.replace(/&/g,'&amp;').replace(/</g,'&lt;'));n.replaceWith(...span.childNodes);});
+  const back=document.createElement('button');back.type='button';back.className='backbtn';back.textContent='← back';back.hidden=true;document.body.appendChild(back);
+  let ret=null;
+  document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||a.closest('nav'))return;ret=window.scrollY;back.hidden=false;},true);
+  back.onclick=()=>{if(ret!==null)window.scrollTo({top:ret,behavior:'smooth'});ret=null;back.hidden=true;};
+})();
+
+/* contrast guard: after any SVG redraw, re-colour labels that are too faint on what sits behind them */
+(function(){
+  const rgb=s=>{const m=String(s).match(/rgba?\(([^)]+)\)/);if(!m)return null;const v=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);return {r:v[0],g:v[1],b:v[2],a:v.length>3?v[3]:1};};
+  const lum=c=>{const f=x=>{x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4);};return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b);};
+  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const mix=(f,b,a)=>({r:f.r*a+b.r*(1-a),g:f.g*a+b.g*(1-a),b:f.b*a+b.b*(1-a)});
+  const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+  const col=v=>{probe.style.color=`var(${v})`;return rgb(getComputedStyle(probe).color);};
+  function bgOf(el){while(el&&el!==document.documentElement){const c=rgb(getComputedStyle(el).backgroundColor);if(c&&c.a>0.5)return c;el=el.parentElement;}return col('--bg');}
+  function fix(svg){if(!svg.isConnected)return;const sr=svg.getBoundingClientRect();if(!sr.width)return;
+    const ink=col('--ink'),onf=col('--on-fill'),page=bgOf(svg);
+    const shapes=[...svg.querySelectorAll('rect,circle,ellipse,polygon,path')];
+    const boxes=shapes.map(s=>{const cs=getComputedStyle(s),f=rgb(cs.fill);if(!f||f.a===0)return null;const own=parseFloat((s.getAttribute('style')||'').match(/(?:^|;)\s*opacity\s*:\s*([\d.]+)/)?.[1]??'1');const op=own*(+cs.fillOpacity||1)*f.a;if(op<0.3)return null;const r=s.getBoundingClientRect();if(r.width<4||r.height<4)return null;return {s,r,c:mix(f,page,Math.min(op,1))};});
+    svg.querySelectorAll('text').forEach(t=>{if(t.dataset.of===undefined)t.dataset.of=t.style.fill||'';t.style.fill=t.dataset.of;const r=t.getBoundingClientRect();if(!r.width)return;const cx=r.left+r.width/2,cy=r.top+r.height/2;
+      let bg=page;for(let i=boxes.length-1;i>=0;i--){const b=boxes[i];if(!b)continue;if(!(b.s.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING))continue;if(cx>=b.r.left&&cx<=b.r.right&&cy>=b.r.top&&cy<=b.r.bottom){let inside=true;try{const m=b.s.getScreenCTM();if(m&&b.s.isPointInFill){const q=new DOMPoint(cx,cy).matrixTransform(m.inverse());inside=b.s.isPointInFill(q);}}catch(e){}if(inside){bg=b.c;break;}}}
+      const tc=rgb(getComputedStyle(t).fill);if(!tc)return;const vb=svg.viewBox&&svg.viewBox.baseVal,sc=vb&&vb.width?sr.width/vb.width:1;const need=parseFloat(getComputedStyle(t).fontSize)*sc<14?4.5:3;if(cr(mix(tc,bg,tc.a),bg)>=need)return;
+      const cands=[['var(--ink)',ink],['var(--on-fill)',onf],['#ffffff',{r:255,g:255,b:255}],['#16141f',{r:22,g:20,b:31}]];let best=null,bc=cr(mix(tc,bg,tc.a),bg);for(const [v,c] of cands){const x=cr(c,bg);if(x>bc+0.05){bc=x;best=v;}}if(best)t.style.fill=best;});}
+  const pend=new Set();let raf=0;
+  const queue=svg=>{pend.add(svg);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const a=[...pend];pend.clear();a.forEach(fix);});};
+  document.querySelectorAll('main svg').forEach(svg=>{new MutationObserver(()=>queue(svg)).observe(svg,{childList:true,subtree:true});queue(svg);['animationend','transitionend'].forEach(ev=>svg.addEventListener(ev,()=>queue(svg),true));});
+  addEventListener('resize',()=>document.querySelectorAll('main svg').forEach(queue));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>document.querySelectorAll('main svg').forEach(queue));
+  new MutationObserver(()=>document.querySelectorAll('main svg').forEach(queue)).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+})();
+</script>
+</body>
+</html>
