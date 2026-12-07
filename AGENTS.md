@@ -90,6 +90,7 @@ entry of `pages.json`. **When a page is added, renamed or removed, update `pages
 | https://ylnhari.github.io/ml-scratchpad/additive-inference/ | `additive-inference/additive_inference_explainer.ipynb` (executed) | `make additive-inference-html` |
 | https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/ | `llm-inference-visualized/index.html` (hand-written source, not a generated export) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/ | `gpu-stack-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
+| https://ylnhari.github.io/ml-scratchpad/load-testing-visualized/ | `load-testing-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 
 ## Subfolders
 
@@ -106,6 +107,7 @@ entry of `pages.json`. **When a page is added, renamed or removed, update `pages
 | vllm-memory/ | vLLM GPU-memory lifecycle: profile run, KV pool sizing, scheduler steps, preemption | vllm_memory_explainer.ipynb (+ visual/index.html, interactive page with in-browser Python) | (numpy + matplotlib only) |
 | llm-inference-visualized/ | Interactive tensor-shape explainer: tokenization (text → IDs, byte fallback), forward pass, inference optimizations (incl. engine scheduler: token budget + chunked prefill, prefix caching, preemption, engine tricks), backward pass (incl. embedding gradient), modern-LLM changes, RoPE word order, LoRA fine-tuning | index.html (interactive page; a notebook can't animate the splits) | none |
 | gpu-stack-visualized/ | The GPU stack from code to silicon (training + inference): framework → kernels, kernel libraries, CUDA grid/blocks/warps, PTX/SASS, streams, H100 SMs, warp scheduling, memory hierarchy, HBM/L2 coalescing + bank conflicts, tiled GEMM, roofline, kernel optimization ladder, fusion, NVLink/NVSwitch server, ring All-Reduce, NVL72 rack + cluster, CUDA graphs, DDP overlap | index.html (interactive page) | none |
+| load-testing-visualized/ | Production load testing: open vs closed load, coordinated omission, arrival patterns, Little's Law, utilization curve, tail amplification, six test types, telemetry (latency stages, CFS throttling, memory/GC, GPU metrics, HTTP/2 + DNS, probes), pitfalls, replica sizing, autoscaling lag, guardrails, LLM serving (TTFT/ITL/goodput) | index.html (interactive page with live simulations) | none |
 
 ## Running
 

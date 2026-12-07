@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load Testing, Visualized</title>
+<meta name="description" content="Interactive guide to production load testing: open vs closed load, coordinated omission, queueing, test types, telemetry, sizing, autoscaling and LLM serving.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  
+/* layout: sticky left rail + one wide column of live figures; text is captions only */
+  --bg:#f6f5f9; --surface:#ffffff; --surface-2:#efedf5; --ink:#1c1a2b; --muted:#66637d; --line:#e2dfeb;
+  --accent:#6a4fd0; --accent-soft:#ece6ff; --on-accent:#ffffff; --on-fill:#1c1a2b;
+  --g0:#ffaa9c; --g1:#ffd073; --g2:#f5a3d6; --g3:#86dbbf;
+  --ok:#1f7d52; --bad:#c9302c; --idle:#d9d6e3;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+    --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+    --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+    --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+  --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+  --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+  --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+a{color:var(--accent)}
+
+h1{font:800 clamp(34px,5vw,58px)/1.02 var(--f-display);margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.dek{color:var(--muted);max-width:70ch;margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font:500 13px var(--f-mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wrap{max-width:1640px;margin:0 auto;padding:0 24px 60px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px}
+nav.rail{position:sticky;top:16px;align-self:start;font-size:13.5px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+nav.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.rail a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--muted)}
+nav.rail a b{font:600 12px var(--f-mono);color:var(--accent);min-width:20px}
+nav.rail a:hover,nav.rail a.on{background:var(--surface);color:var(--ink)}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}nav.rail{display:none}}
+@media (max-width:700px){.svgbox::before{content:'swipe sideways to see the whole figure →';display:block;position:sticky;left:0;font:600 11px var(--f-mono);color:var(--muted);margin:0 0 4px}}
+.wrap>*{min-width:0}
+section{padding:30px 0 10px;scroll-margin-top:10px}
+.sh{display:block}
+.sh .n{display:block;margin-bottom:4px}
+.sh .n{font:700 13px var(--f-mono);color:var(--accent)}
+h2{font:700 26px/1.15 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.cap{color:var(--muted);margin:6px 0 0;max-width:80ch}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.fig svg{width:100%;height:auto;display:block}
+.svgbox{overflow-x:auto}
+.svgbox svg{min-width:640px}
+.e2cfg{display:inline-flex;align-items:center;gap:6px}.e2cfg>.mono{font-size:11.5px;color:var(--muted)}.e2cfg .seg .btn{font-size:12px;padding:3px 8px}
+.backbtn{position:fixed;right:18px;bottom:18px;z-index:50;font:600 12px var(--f-mono,monospace);padding:6px 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}a.xref{color:var(--accent);text-decoration:underline dotted;text-underline-offset:3px}
+.spd{display:inline-flex;align-items:center;gap:2px;font:500 11px var(--f-mono,monospace);color:var(--muted)}.spd button{font:600 11px var(--f-mono,monospace);padding:2px 5px;border-radius:6px;border:1px solid var(--surface-2);background:transparent;color:var(--muted);cursor:pointer}.spd button[aria-pressed=true]{background:var(--accent);color:var(--on-fill);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:3px;border-radius:10px}
+.btn{font:500 13.5px var(--f-body);padding:6px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.btn.solid{background:var(--surface-2);border-color:var(--line)}
+.btn:hover{border-color:var(--line)}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.glossc{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font:400 12px/1.5 var(--f-body);color:var(--muted)}.glossc b{font:600 12px var(--f-mono);color:var(--ink);margin-right:6px}
+.gl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 22px;margin:16px 0 0}.gl-i{padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);scroll-margin-top:20px}.gl-i:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.gl-i dt{font-weight:700;margin-bottom:3px}.gl-i dd{margin:0;color:var(--muted);font-size:14px;line-height:1.5}a.gl{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stat{background:var(--surface-2);border-radius:10px;padding:7px 12px;min-width:120px}
+.stat b{display:block;font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.good b{color:var(--ok)} .stat.warn b{color:var(--bad)}
+.note{font:500 13.5px var(--f-body);color:var(--ink);background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-top:10px}
+label.ctl{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+select,input[type=range]{font:500 13px var(--f-body);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{padding:0;accent-color:var(--accent);width:170px}
+.mono{font-family:var(--f-mono)}
+.fgl{float:right;margin:0 0 4px 16px;padding:4px 10px;border-left:2px solid var(--accent);font:500 12px/1.5 var(--f-display);color:var(--muted)}.fgl b{color:var(--ink)}
+.formula{font:500 13.5px/1.6 var(--f-mono);background:var(--surface-2);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;margin-top:10px}
+.formula b{color:var(--accent)}
+svg text{font-family:var(--f-mono);fill:var(--ink);font-size:12px}
+svg .lbl{font-size:10.5px;fill:var(--muted);letter-spacing:.06em}
+svg .big{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font:500 11.5px var(--f-mono);padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{outline:2px solid var(--ink)}
+.chip.q{color:var(--muted);border-style:dashed}
+.spec{display:grid;gap:10px}
+.spec-row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center}
+.spec-k{font:600 12px var(--f-mono);color:var(--muted);letter-spacing:.05em}
+.pills{display:flex;flex-wrap:wrap;gap:6px;min-height:32px}
+.pill{font:600 14px var(--f-mono);padding:5px 10px;border-radius:8px;background:var(--surface-2);border:1.5px solid var(--line)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);border-color:var(--ok)}
+.pill.no{background:color-mix(in srgb,var(--bad) 15%,transparent);border-color:var(--bad);text-decoration:line-through}
+.pill.fix{border-style:dashed;border-color:var(--accent);background:var(--accent-soft)}
+.pill.draft{border-color:var(--g1)}
+.pill.ver{border-color:var(--g0)}
+@media (max-width:560px){.spec-row{grid-template-columns:1fr}}
+@keyframes pdIn{from{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.08)}to{opacity:1;transform:none}}
+.part{margin-top:30px;padding-top:18px;border-top:2px solid var(--ink)}
+.part span{font:700 12px var(--f-mono);color:var(--accent);letter-spacing:.14em}
+.part h3{font:800 32px/1.1 var(--f-display);margin:2px 0 0;letter-spacing:-.01em}
+nav.rail li.grp{font:700 10.5px var(--f-mono);color:var(--muted);letter-spacing:.12em;padding:12px 8px 3px}
+nav.rail a.sub{padding:3px 8px 3px 22px;font-size:12.5px}
+table.sum{width:100%;min-width:640px;border-collapse:collapse;font-size:13.5px}
+table.sum th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sum td.k{font-weight:700}
+table.sum td.ok{color:var(--ok);font-weight:600}
+table.sum td.no{color:var(--bad);font-weight:600}
+/* wide screens: text column (sticky) beside the figure column */
+@media (min-width:1280px){
+  section.split{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:44px;align-items:start}
+}
+@media (min-width:1280px) and (max-width:1439px){
+  section.split{grid-template-columns:290px minmax(0,1fr);gap:32px}
+}
+@media (min-width:1280px){
+  section.split .svgbox svg{min-width:0}
+  section.split table.sum{min-width:0}
+  section.split>.col-text{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  section.split>.col-fig{min-width:0}
+  section.split>.col-fig>.fig:first-child{margin-top:0}
+  section.split .col-text .note{margin-top:14px}
+  .dek{max-width:90ch}
+}
+.col-text .cap{max-width:none}
+/* text column is the reading column: larger type on wide screens, where the figure leaves room */
+@media (min-width:1280px){body{font-size:16px}.note{font-size:15px;line-height:1.55}nav.rail a{font-size:14px}.col-text .cap,.col-text li,.col-text .note{font-size:17px;line-height:1.6}.col-text h2{font-size:30px}.notation .cap,.notation dd,.part .cap{font-size:17px}.nota-h{font-size:20px}}
+@media (min-width:1900px){.col-text .cap,.col-text li,.col-text .note{font-size:18.5px}.notation .cap,.notation dd,.part .cap{font-size:18px}}
+ul.cap{padding-left:20px}
+header.top{padding:40px 0 8px}
+.wrap{padding-top:0}
+nav.rail{margin-top:44px;max-height:calc(100vh - 60px)}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.parts a{display:block;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,transform .15s}
+.parts a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.parts span{font:700 11px var(--f-mono);letter-spacing:.12em;color:var(--accent)}
+.parts b{display:block;font:700 18px var(--f-display);margin:2px 0 4px}
+.parts small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+@media (max-width:700px){.parts{grid-template-columns:1fr}}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 6px);border:1px solid var(--muted)}
+.legend .lk{color:var(--muted);font-family:var(--f-body)}
+.notation{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:center;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+.notation svg{width:100%;height:auto}
+.nota-h{font:700 17px var(--f-display);margin:0 0 4px}
+.notation dl{display:grid;grid-template-columns:28px 1fr;gap:6px 10px;margin:0}
+.notation dt{font:800 18px var(--f-mono);color:var(--accent)}
+.notation dd{margin:0;color:var(--ink)}
+@media (max-width:760px){.notation{grid-template-columns:1fr}}
+ul.rows{margin:6px 0;padding-left:20px}
+ul.rows li{margin:2px 0}
+footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+.sub-h{font-size:18px;margin:22px 0 4px;font-weight:800}
+.to{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:4px 0 8px;font:500 13px/1.45 var(--f-body);color:var(--ink);max-width:90ch}.to span{white-space:normal}.to .g{color:var(--ok)}.to .c{color:var(--bad)}.to .u,.to .x{color:var(--muted)}.v{font:800 10.5px var(--f-mono);letter-spacing:.04em;padding:2px 7px;border-radius:5px;color:#fff}.v-d{background:#1f7d52}.v-t{background:#5b3fc4}.v-c{background:#9a5a06}
+.qa{display:grid;gap:8px;margin-top:14px;max-width:110ch}
+.qa details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.qa details[open]{border-color:var(--accent)}
+.qa summary{cursor:pointer;font-weight:600;list-style:none}
+.qa summary::before{content:'+';display:inline-block;width:18px;font:700 15px var(--f-mono);color:var(--accent)}
+.qa details[open] summary::before{content:'−'}
+.qa p{margin:8px 0 2px 18px;color:var(--ink)}
+.cap .mono{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--muted);stroke-width:1.6;opacity:.55"/></pattern>
+    <pattern id="hatchBad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--bad);stroke-width:2"/></pattern>
+    <pattern id="part0" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g0);stroke-width:4"/></pattern>
+    <pattern id="part1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g1);stroke-width:4"/></pattern>
+  </defs>
+</svg>
+
+
+
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <ol>
+    <li class="grp">WHY LATENCY EXPLODES</li>
+    <li><a href="#open-closed"><b>01</b>Open vs closed load</a></li>
+    <li><a href="#arrivals"><b>02</b>How requests arrive</a></li>
+    <li><a href="#queueing"><b>03</b>Queueing in three laws</a></li>
+    <li><a class="sub" href="#little"><b>03.1</b>Little's Law</a></li>
+    <li><a class="sub" href="#util"><b>03.2</b>The utilization curve</a></li>
+    <li><a class="sub" href="#fanout"><b>03.3</b>Tail amplification</a></li>
+    <li class="grp">RUNNING THE TESTS</li>
+    <li><a href="#test-types"><b>04</b>The six test types</a></li>
+    <li><a href="#telemetry"><b>05</b>What to watch</a></li>
+    <li><a class="sub" href="#breakdown"><b>05.1</b>Where the time goes</a></li>
+    <li><a class="sub" href="#cpu"><b>05.2</b>CPU throttling</a></li>
+    <li><a class="sub" href="#memory"><b>05.3</b>Memory &amp; GC</a></li>
+    <li><a class="sub" href="#gpu"><b>05.4</b>GPU metrics</a></li>
+    <li><a class="sub" href="#network"><b>05.5</b>Connections &amp; DNS</a></li>
+    <li><a class="sub" href="#probes"><b>05.6</b>Health probes</a></li>
+    <li class="grp">READING RESULTS</li>
+    <li><a href="#pitfalls"><b>06</b>Pitfalls that lie</a></li>
+    <li><a href="#sizing"><b>07</b>From results to replicas</a></li>
+    <li><a class="sub" href="#replicas"><b>07.1</b>How many replicas</a></li>
+    <li><a class="sub" href="#autoscale"><b>07.2</b>Autoscaling lag</a></li>
+    <li><a href="#guardrails"><b>08</b>Guardrails under load</a></li>
+    <li class="grp">LLM SERVING</li>
+    <li><a href="#llm"><b>09</b>Load testing an LLM endpoint</a></li>
+    <li class="grp">EXTRAS</li>
+    <li><a href="#interview"><b>X1</b>Interview questions</a></li>
+    <li><a href="#x-glossary"><b>X2</b>Glossary</a></li>
+    <li><a href="#sources"><b>X3</b>Sources &amp; corrections</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="top-in">
+    <h1>Load Testing, Visualized</h1>
+    <p class="dek">How to find out, before your users do, how much traffic a service can take and how it fails. Every idea is a live simulation: change the load, the traffic shape or the limits, and watch latency, queues and pods react. Works for any service; section 09 covers what changes for GPU and LLM serving.</p>
+    <nav class="parts" aria-label="Parts">
+      <a href="#open-closed"><span>PART I</span><b>Why latency explodes</b><small>Open vs closed load, arrival patterns, Little's Law, the utilization curve, tail amplification.</small></a>
+      <a href="#test-types"><span>PART II</span><b>Running the tests</b><small>The six test types and what to watch: latency stages, CPU throttling, memory, GPU, connections, probes.</small></a>
+      <a href="#pitfalls"><span>PART III</span><b>Reading results</b><small>The pitfalls that make results lie, turning results into replicas and autoscaling, guardrails.</small></a>
+      <a href="#llm"><span>PART IV</span><b>LLM serving</b><small>TTFT, inter-token latency, goodput, KV cache pressure, and interview questions.</small></a>
+    </nav>
+  </div>
+</header>
+
+<div class="part"><span>PART I</span><h3>Why latency explodes</h3><p class="cap">A server that answers in 10 ms when idle can take seconds under load, without anything being broken. These three sections show why: how the test sends traffic, how real traffic arrives, and what queues do as a server fills up.</p></div>
+
+<section id="open-closed">
+  <div class="sh"><span class="n">01</span><h2>Open vs closed load, and the lie called coordinated omission</h2></div>
+  <ul class="cap">
+    <li><b>Closed model:</b> a fixed number of virtual users; each sends its next request only after the previous one answers. If the server slows down, the users slow down with it.</li>
+    <li><b>Open model:</b> requests start on a schedule (say 100 per second) whether or not earlier ones have finished, the way independent internet users behave.</li>
+    <li><b>Coordinated omission:</b> when the server stalls, a closed-model tool stops sending, so the requests that <i>would</i> have waited are never measured. The stall shows up as one slow sample instead of hundreds. The tail percentiles look great exactly when users suffer.</li>
+    <li><b>Fix:</b> use an open-model generator (k6 <span class="mono">constant-arrival-rate</span>, wrk2, Vegeta), or measure each request from the time it <i>should</i> have been sent. Closed is still right when the real system is closed, such as a fixed pool of batch workers.</li>
+  </ul>
+  <p class="cap">Try it: the server answers in 5 ms (so 100 requests per second keeps it 50% busy) but freezes for 1 second at t = 2 s (a garbage-collection pause, a lock, a slow disk). Both tools aim at 100 requests per second; the closed tool's single user waits 5 ms between requests to get there.</p>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="co-seg"></div></div>
+    <div class="svgbox"><svg id="co-svg" viewBox="0 0 760 340" role="img" aria-label="Requests sent over time and their measured latency"></svg></div>
+    <div class="note" id="co-note"></div>
+    <div class="stats" id="co-stats"></div>
+  </div>
+</section>
+
+<section id="arrivals">
+  <div class="sh"><span class="n">02</span><h2>How requests arrive: constant, Poisson, bursty</h2></div>
+  <ul class="cap">
+    <li><b>Constant:</b> exactly one request every 1/rate seconds. Useful for a clean baseline, but no real traffic looks like this, so it overstates capacity.</li>
+    <li><b>Poisson:</b> random gaps with the same average, as if each request came from a different independent user. Small bursts happen naturally. The default in most LLM benchmark tools.</li>
+    <li><b>Bursty:</b> clusters of requests with quiet gaps (retries, cron jobs, a page fanning out, a viral moment). Real traffic is often burstier than Poisson, so Poisson is a floor, not a worst case. Tools model this with a gamma distribution (vLLM <span class="mono">--burstiness</span>, NVIDIA AIPerf <span class="mono">--arrival-smoothness</span>; below 1 = burstier than Poisson).</li>
+    <li><b>Trace replay:</b> replaying real, anonymized traffic with its timing and payload sizes. The gold standard when you have it.</li>
+  </ul>
+  <p class="cap">Same average rate, same server (10 ms per request), three arrival shapes. Drag the utilization and compare how long requests wait.</p>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ar-seg"></div><label class="ctl">server utilization <span class="mono" id="ar-uv"></span><input type="range" id="ar-u" min="30" max="95" step="5" value="70"></label></div>
+    <div class="svgbox"><svg id="ar-svg" viewBox="0 0 760 360" role="img" aria-label="Arrival patterns and the queues they create"></svg></div>
+    <div class="note" id="ar-note"></div>
+    <div class="stats" id="ar-stats"></div>
+  </div>
+</section>
+
+<section id="queueing">
+  <div class="sh"><span class="n">03</span><h2>Queueing in three laws</h2></div>
+  <p class="cap">Three results explain most load-test surprises: how many requests are in flight (Little's Law), how waiting grows as a server fills up (the utilization curve), and why one slow component makes many user requests slow (tail amplification). Each has its own figure below.</p>
+</section>
+
+<section id="little">
+  <div class="sh"><span class="n">03.1</span><h2>Little's Law: in-flight = arrival rate × latency</h2></div>
+  <ul class="cap">
+    <li><b>L = λ × W.</b> The average number of requests inside the system equals the rate they arrive times the average time each spends there. It holds for any stable system, whatever the arrival pattern.</li>
+    <li>200 requests/s × 0.05 s = <b>10</b> in flight. If latency triples to 0.15 s, in-flight triples to <b>30</b>: three times the threads, sockets, connections and memory held at once.</li>
+    <li>That is why a slowdown snowballs: slower responses mean more concurrent requests, which means more contention, which means slower responses.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">arrival rate λ <span class="mono" id="ll-lv"></span><input type="range" id="ll-l" min="10" max="500" step="10" value="200"></label><label class="ctl">latency W <span class="mono" id="ll-wv"></span><input type="range" id="ll-w" min="10" max="600" step="10" value="50"></label><label class="ctl">memory per request <span class="mono" id="ll-mv"></span><input type="range" id="ll-m" min="1" max="64" step="1" value="8"></label></div>
+    <div class="svgbox"><svg id="ll-svg" viewBox="0 0 760 270" role="img" aria-label="Requests in flight as a function of rate and latency"></svg></div>
+    <div class="stats" id="ll-stats"></div>
+  </div>
+</section>
+
+<section id="util">
+  <div class="sh"><span class="n">03.2</span><h2>The utilization curve: waiting grows as ρ / (1 − ρ)</h2></div>
+  <ul class="cap">
+    <li><b>Utilization ρ</b> is the fraction of time the server is busy. For the simplest queue (random arrivals, random service, one server, called M/M/1), the average wait in line is <b>ρ / (1 − ρ)</b> service times.</li>
+    <li>50% → 1 service time of waiting. 70% → 2.3. 80% → 4. 90% → 9. 95% → 19. The curve is not exponential and has no magic knee; every step toward 100% costs more than the last.</li>
+    <li><b>Variability multiplies it.</b> Kingman's formula for general queues scales the wait by (c<sub>a</sub>² + c<sub>s</sub>²) / 2, where c<sub>a</sub> and c<sub>s</sub> measure how variable arrivals and service times are. Bursty traffic or a mix of tiny and huge requests moves the whole curve up; uniform requests move it down.</li>
+    <li>This is why capacity plans aim for 50–70% at peak: the remaining headroom is what keeps the wait short, not wasted money.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">utilization ρ <span class="mono" id="uc-rv"></span><input type="range" id="uc-r" min="10" max="97" step="1" value="80"></label></div>
+    <div class="svgbox"><svg id="uc-svg" viewBox="0 0 760 330" role="img" aria-label="Queueing delay against utilization for three variability levels"></svg></div>
+    <div class="stats" id="uc-stats"></div>
+  </div>
+</section>
+
+<section id="fanout">
+  <div class="sh"><span class="n">03.3</span><h2>Tail amplification: why p99 matters more than the average</h2></div>
+  <ul class="cap">
+    <li>If one user request calls N backends in parallel and waits for all of them, it is slow if <i>any</i> of them is slow: P(slow) = 1 − (1 − q)<sup>N</sup>, where q is the chance one call is slow (0.01 for its p99).</li>
+    <li>N = 10 → 9.6% of user requests hit somebody's p99. N = 100 → 63%, the example in Google's "The Tail at Scale".</li>
+    <li>With enough fan-out (about 70 calls or more) a backend's p99 becomes the front end's median. Report p50, p90, p99, p99.9 and max; never only the mean. The formula assumes calls are independent; shared causes (a GC pause, a hot shard) make it worse.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">parallel calls per user request N <span class="mono" id="fo-nv"></span><input type="range" id="fo-n" min="1" max="200" step="1" value="10"></label><div class="seg" id="fo-seg"></div></div>
+    <div class="svgbox"><svg id="fo-svg" viewBox="0 0 760 300" role="img" aria-label="Probability a user request hits a slow backend"></svg></div>
+    <div class="stats" id="fo-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART II</span><h3>Running the tests</h3><p class="cap">Which tests to run, in which order, and what to watch while they run. Latency alone says something is wrong; the telemetry says what.</p></div>
+
+<section id="test-types">
+  <div class="sh"><span class="n">04</span><h2>The six test types, in the order to run them</h2></div>
+  <ul class="cap">
+    <li>Run them in order: each one assumes the previous passed. A smoke test failure makes every later number meaningless.</li>
+    <li>Use an open-model, Poisson (or burstier) arrival pattern for everything after the baseline, and warm up before measuring (JIT compilation, caches, connection pools, CUDA graph capture).</li>
+    <li>The stepped test produces the number everything else is built on: <b>R<sub>sla</sub></b>, the highest rate one pod sustains inside the latency target with zero errors (section 07 turns it into replica counts).</li>
+    <li>Hold each load level long enough for the tail to settle: a p99 needs thousands of samples per step to be stable, a p99.9 tens of thousands.</li>
+    <li>Pass/fail always includes errors and timeouts, never only latency of the requests that succeeded.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="tt-seg"></div></div>
+    <div class="svgbox"><svg id="tt-svg" viewBox="0 0 760 300" role="img" aria-label="Load shape over time for the chosen test type"></svg></div>
+    <div class="note" id="tt-note"></div>
+    <div class="stats" id="tt-stats"></div>
+  </div>
+</section>
+
+<section id="telemetry">
+  <div class="sh"><span class="n">05</span><h2>What to watch besides latency</h2></div>
+  <p class="cap">A failing p99 is a symptom. Six places cause most of them: time spent in stages before the real work, CPU throttling, memory and garbage collection, GPU metrics that mislead, connection and DNS behaviour, and health probes that kill healthy pods. A useful habit is the USE method for every resource (Utilization, Saturation, Errors) and the RED method for every service (Rate, Errors, Duration).</p>
+</section>
+
+<section id="breakdown">
+  <div class="sh"><span class="n">05.1</span><h2>Where the time goes, and four counters that must agree</h2></div>
+  <ul class="cap">
+    <li>Split end-to-end time into stages with tracing (OpenTelemetry) or a <span class="mono">Server-Timing</span> header: client pool wait, network and proxies, server queue, pre-processing, the real work, writing the response.</li>
+    <li>Under load, the real work usually stays the same. What grows is <b>queue time</b>, which is invisible unless you measure it separately.</li>
+    <li>Count four things: <b>scheduled</b> (the generator meant to send), <b>started</b>, <b>completed</b>, <b>succeeded</b>. Gaps between them are dropped requests, timeouts and errors; report 4xx, 5xx, timeouts and connection resets separately.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="lb-seg"></div></div>
+    <div class="svgbox"><svg id="lb-svg" viewBox="0 0 760 330" role="img" aria-label="Latency stages and request counters"></svg></div>
+    <div class="note" id="lb-note"></div>
+  </div>
+</section>
+
+<section id="cpu">
+  <div class="sh"><span class="n">05.2</span><h2>CPU throttling: frozen while the CPU graph looks low</h2></div>
+  <ul class="cap">
+    <li>A Kubernetes CPU <b>limit</b> becomes a quota per 100 ms period: a limit of 1 CPU means 100 ms of CPU time per 100 ms, shared by all the container's threads.</li>
+    <li>A request that runs 4 threads burns the quota four times as fast, then the whole container is frozen until the next period starts. Per-minute CPU graphs average this away and look healthy.</li>
+    <li>Watch <span class="mono">container_cpu_cfs_throttled_periods_total</span> divided by <span class="mono">container_cpu_cfs_periods_total</span>. Persistent throttling of more than a few percent of periods shows up directly in p99.</li>
+    <li>Other CPU suspects: high <i>sys</i> time (syscalls, lock contention, logging), run-queue length, Python's GIL or blocking code inside an async loop, Node event-loop lag, exhausted thread pools.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">CPU limit <span class="mono" id="cf-lv"></span><input type="range" id="cf-l" min="1" max="8" step="1" value="2"></label><label class="ctl">threads working on the request <span class="mono" id="cf-tv"></span><input type="range" id="cf-t" min="1" max="8" step="1" value="4"></label><label class="ctl">CPU work per request <span class="mono" id="cf-wv"></span><input type="range" id="cf-w" min="20" max="400" step="20" value="200"></label></div>
+    <div class="svgbox"><svg id="cf-svg" viewBox="0 0 760 290" role="img" aria-label="CPU quota periods with run and throttled time"></svg></div>
+    <div class="stats" id="cf-stats"></div>
+  </div>
+</section>
+
+<section id="memory">
+  <div class="sh"><span class="n">05.3</span><h2>Memory and garbage collection over a soak test</h2></div>
+  <ul class="cap">
+    <li><b>Healthy:</b> a sawtooth that climbs and returns to the same floor after each garbage collection (GC).</li>
+    <li><b>Leak:</b> the floor ratchets up. Hours later the container crosses its memory limit, the kernel kills it, and Kubernetes reports <b>OOMKilled, exit code 137</b> (128 + signal 9, SIGKILL).</li>
+    <li><b>Native leak:</b> memory outside the language heap (C libraries, NumPy or PyTorch tensors, direct buffers, allocator fragmentation). Heap graphs stay flat while the container's resident memory (RSS) climbs. Always graph RSS too.</li>
+    <li><b>GC pauses:</b> stop-the-world pauses line up with p99 spikes. Track allocation rate, pause time and the share of CPU spent in GC.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="mg-seg"></div></div>
+    <div class="svgbox"><svg id="mg-svg" viewBox="0 0 760 300" role="img" aria-label="Memory or latency over a long test"></svg></div>
+    <div class="note" id="mg-note"></div>
+  </div>
+</section>
+
+<section id="gpu">
+  <div class="sh"><span class="n">05.4</span><h2>GPU metrics: "100% utilized" can mean nearly idle</h2></div>
+  <ul class="cap">
+    <li><b>nvidia-smi "GPU-Util"</b> (DCGM <span class="mono">GPU_UTIL</span>) is the share of time <i>any</i> kernel was running. One tiny kernel on one of 132 streaming multiprocessors (SMs) reads 100%.</li>
+    <li>Use DCGM's profiling metrics instead: <b>SM Active</b> (how many SMs have work), <b>Tensor Active</b> (are the matrix units used), <b>DRAM Active</b> (memory bandwidth). Low tensor and high DRAM means memory-bound, typical of LLM decode.</li>
+    <li><b>Gaps</b> between kernels mean the GPU waits for the CPU: tokenization, image decoding, JSON parsing, a single-threaded event loop, or synchronous host-to-device copies.</li>
+    <li>Also watch: allocated vs reserved memory (fragmentation can cause an out-of-memory error hours in), batch size actually achieved and padding waste, recompilation when an unseen input shape arrives, and clocks, temperature and power (throttling appears in long runs).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="gm-seg"></div></div>
+    <div class="svgbox"><svg id="gm-svg" viewBox="0 0 760 320" role="img" aria-label="GPU activity and what each metric reports"></svg></div>
+    <div class="note" id="gm-note"></div>
+  </div>
+</section>
+
+<section id="network">
+  <div class="sh"><span class="n">05.5</span><h2>Connections and DNS: new pods that get no traffic</h2></div>
+  <ul class="cap">
+    <li>A Kubernetes ClusterIP Service balances <b>connections</b>, not requests: kube-proxy, the node component behind the Service's virtual address, picks a pod once per connection. HTTP/2 and gRPC send every request over one long-lived connection, so each client sticks to one pod, and pods added by autoscaling get nothing until connections are reopened.</li>
+    <li>Fixes: an L7 proxy or service mesh that balances per request, client-side load balancing, or a server-side maximum connection age so clients reconnect.</li>
+    <li>Reuse connections (keep-alive or HTTP/2). A new TCP + TLS handshake per request costs round trips and piles up sockets in TIME_WAIT. Watch open file descriptors against <span class="mono">ulimit -n</span> and the pools to databases, caches and other services.</li>
+    <li><b>DNS:</b> pods default to <span class="mono">ndots:5</span>, so a name with fewer than 5 dots is first tried with every search domain. One external lookup becomes a failed A and AAAA query per search domain (6 with 3 domains, more on clouds that add their own) before the real one. Use a trailing dot, lower ndots, or cache.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="nw-seg"></div></div>
+    <div class="svgbox"><svg id="nw-svg" viewBox="0 0 760 320" role="img" aria-label="How requests spread across pods, or DNS queries for one lookup"></svg></div>
+    <div class="note" id="nw-note"></div>
+  </div>
+</section>
+
+<section id="probes">
+  <div class="sh"><span class="n">05.6</span><h2>Health probes that kill healthy pods</h2></div>
+  <ul class="cap">
+    <li>The kubelet (the agent on each node that runs pods) calls a <b>liveness probe</b> every <span class="mono">periodSeconds</span> (default 10 s) and waits <span class="mono">timeoutSeconds</span> (default 1 s). After <span class="mono">failureThreshold</span> failures in a row (default 3) it restarts the container.</li>
+    <li>If <span class="mono">/healthz</span> is served by the same busy worker as real requests, a burst of long requests makes the probe time out. The kubelet restarts a pod that was only busy, its traffic moves to the others, and they fail the same way: a cascade.</li>
+    <li>Serve probes from a separate thread or port, keep liveness cheap and independent of queue depth, use <b>readiness</b> to shed traffic, and give slow starts (model download, compilation) a <b>startup probe</b>.</li>
+    <li>Also test under load: graceful shutdown (SIGTERM, a <span class="mono">preStop</span> drain) during deploys and scale-down, and token or certificate refresh crossing their expiry.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="pb-seg"></div></div>
+    <div class="svgbox"><svg id="pb-svg" viewBox="0 0 760 300" role="img" aria-label="Liveness probe results while a worker is busy"></svg></div>
+    <div class="note" id="pb-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART III</span><h3>Reading results honestly</h3><p class="cap">The numbers a load test prints are easy to get wrong in ways that all point the same direction: too optimistic. Then: turning a trustworthy number into replica counts, autoscaling settings and guardrails.</p></div>
+
+<section id="pitfalls">
+  <div class="sh"><span class="n">06</span><h2>Pitfalls that make results lie</h2></div>
+  <ul class="cap">
+    <li><b>Averaging percentiles:</b> the average of two pods' p95 is not the p95 of anything. Merge the raw data or mergeable histograms (HdrHistogram, t-digest, DDSketch, Prometheus histograms), then take the percentile.</li>
+    <li><b>Hiding failures:</b> fast 503 errors pull the median <i>down</i>. A failing server can look faster.</li>
+    <li><b>Saturated load generator:</b> if the tool runs out of CPU, threads, file descriptors or ports, you are measuring the tool. Watch its CPU (keep it under ~70%) and scheduled vs started requests (k6 reports <span class="mono">dropped_iterations</span>).</li>
+    <li><b>Unrealistic inputs:</b> repeating a few payloads makes every cache hit and hides big-payload costs.</li>
+    <li>Also: coordinated omission (section 01), skipping warm-up, and testing over a VPN or from a laptop instead of from where real callers are.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="pf-seg"></div></div>
+    <div class="svgbox"><svg id="pf-svg" viewBox="0 0 760 320" role="img" aria-label="How a measurement mistake changes the reported number"></svg></div>
+    <div class="note" id="pf-note"></div>
+    <div class="stats" id="pf-stats"></div>
+  </div>
+</section>
+
+<section id="sizing">
+  <div class="sh"><span class="n">07</span><h2>From test results to replicas and autoscaling</h2></div>
+  <p class="cap">The one number to take from the stepped test (section 04) is <b>R<sub>sla</sub></b>: the highest request rate one pod can take, with Poisson or bursty arrivals, while p95 (or p99) stays inside the target and errors stay at zero. Everything below is arithmetic on that number.</p>
+</section>
+
+<section id="replicas">
+  <div class="sh"><span class="n">07.1</span><h2>How many replicas</h2></div>
+  <ul class="cap">
+    <li>Normal operation: run each pod at a fraction of R<sub>sla</sub> (50–70%) so bursts and a lost pod don't breach the target: <b>replicas = ⌈peak ÷ (u × R<sub>sla</sub>)⌉</b>.</li>
+    <li>Failure: with pods spread over Z zones, losing one zone leaves (Z − 1)/Z of them, and those must still carry the peak at no more than R<sub>sla</sub>.</li>
+    <li>Take the larger of the two and round up to a multiple of Z so zones stay even.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">peak traffic <span class="mono" id="rp-pv"></span><input type="range" id="rp-p" min="100" max="5000" step="100" value="1200"></label><label class="ctl">R_sla per pod <span class="mono" id="rp-rv"></span><input type="range" id="rp-r" min="20" max="500" step="10" value="120"></label><label class="ctl">target utilization <span class="mono" id="rp-uv"></span><input type="range" id="rp-u" min="40" max="90" step="5" value="65"></label><label class="ctl">zones <span class="mono" id="rp-zv"></span><input type="range" id="rp-z" min="1" max="4" step="1" value="3"></label></div>
+    <div class="svgbox"><svg id="rp-svg" viewBox="0 0 760 290" role="img" aria-label="Pods per zone and their load"></svg></div>
+    <div class="stats" id="rp-stats"></div>
+  </div>
+</section>
+
+<section id="autoscale">
+  <div class="sh"><span class="n">07.2</span><h2>Autoscaling lag: headroom must cover the delay</h2></div>
+  <ul class="cap">
+    <li>The Horizontal Pod Autoscaler (HPA) re-evaluates every 15 s by default and scales up with no stabilization window (scale-down waits 300 s). Before that, the metric itself lags: scrape interval and averaging window.</li>
+    <li>A new pod then needs a node (if none is free) and its own cold start: image pull, model download, compilation, warm-up. For GPU services that can be minutes.</li>
+    <li>Rule: the headroom left when scale-out triggers must absorb traffic growth for the whole delay. The slower the cold start, the <b>lower</b> the trigger.</li>
+    <li>Scale on what saturates: in-flight requests, queue depth or requests per second for I/O-bound and GPU services, not CPU percent.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">traffic growth <span class="mono" id="hp-gv"></span><input type="range" id="hp-g" min="5" max="60" step="5" value="20"></label><label class="ctl">scale-out trigger <span class="mono" id="hp-tv"></span><input type="range" id="hp-t" min="40" max="90" step="5" value="70"></label><label class="ctl">pod cold start <span class="mono" id="hp-cv"></span><input type="range" id="hp-c" min="10" max="300" step="10" value="60"></label><div class="seg" id="hp-seg"></div></div>
+    <div class="svgbox"><svg id="hp-svg" viewBox="0 0 760 300" role="img" aria-label="Traffic, capacity and utilization during a ramp"></svg></div>
+    <div class="note" id="hp-note"></div>
+    <div class="stats" id="hp-stats"></div>
+  </div>
+</section>
+
+<section id="guardrails">
+  <div class="sh"><span class="n">08</span><h2>Guardrails to verify under load</h2></div>
+  <ul class="cap">
+    <li><b>Retries multiply:</b> 3 layers that each try 4 times turn one failing call into 4³ = 64 calls at the bottom (Google SRE book). Retry at one layer, with exponential backoff and jitter, and cap retries with a budget (about 10% of requests).</li>
+    <li><b>Shed load early:</b> past capacity, an unbounded queue makes every request late, so useful throughput (goodput) collapses. Rejecting the excess quickly (429 or 503) keeps goodput at capacity.</li>
+    <li><b>Timeouts shrink inward:</b> each caller's timeout must be longer than the one below it, ideally by passing a deadline down, so no service keeps working on a request its caller already abandoned.</li>
+    <li>Circuit breakers and bulkheads: isolate slow or heavy endpoints in their own pools so they can't starve the fast path.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="gr-seg"></div><span id="gr-ctl" style="display:contents"><label class="ctl">layers that retry <span class="mono" id="gr-lv"></span><input type="range" id="gr-l" min="1" max="5" step="1" value="3"></label><label class="ctl">attempts per layer <span class="mono" id="gr-av"></span><input type="range" id="gr-a" min="1" max="5" step="1" value="4"></label></span></div>
+    <div class="svgbox"><svg id="gr-svg" viewBox="0 0 760 320" role="img" aria-label="Retry amplification, goodput under overload, or timeout nesting"></svg></div>
+    <div class="note" id="gr-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART IV</span><h3>LLM serving</h3><p class="cap">Everything above applies to a GPU inference endpoint. This part covers what is different: a request is not one response but a stream of tokens, its cost depends on its length, and the server's capacity is set by GPU memory as much as compute.</p></div>
+
+<section id="llm">
+  <div class="sh"><span class="n">09</span><h2>Load testing an LLM endpoint</h2></div>
+  <ul class="cap">
+    <li><b>Measure the stream, not just the end:</b> time to first token (<b>TTFT</b>: queue + prefill), inter-token latency (<b>ITL</b>, the gap between tokens; TPOT is a request's average of those gaps), and end-to-end = TTFT + ITL × (output tokens − 1). Test with streaming on.</li>
+    <li><b>Goodput</b>, not throughput: the request rate at which, say, 90% of requests meet both a TTFT and an ITL target. A server can produce many tokens per second and still miss every target.</li>
+    <li><b>Lengths decide the cost:</b> sample prompt and output lengths from real traffic. Fixed short prompts hide long-prompt prefill spikes; identical prompts fake a 100% prefix-cache hit rate.</li>
+    <li><b>Server-side signals</b> (vLLM names): <span class="mono">num_requests_waiting</span> (queue), <span class="mono">kv_cache_usage_perc</span> (near 1.0 means preemption is coming), <span class="mono">num_preemptions</span>, and the TTFT and ITL histograms.</li>
+    <li>How the scheduler causes these curves (token budget, chunked prefill, prefix caching, preemption) is on the <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#sched">LLM Inference page, section 07.1</a>.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="lm-seg"></div></div>
+    <div class="svgbox"><svg id="lm-svg" viewBox="0 0 760 330" role="img" aria-label="Streamed requests on an LLM server at three load levels"></svg></div>
+    <div class="note" id="lm-note"></div>
+    <div class="stats" id="lm-stats"></div>
+  </div>
+</section>
+
+<section id="interview">
+  <div class="sh"><span class="n">X1</span><h2>Interview questions, with answers</h2></div>
+  <p class="cap">Click a question to open its answer. Each links to the section that shows it.</p>
+  <div class="qa">
+    <details><summary>The service passed at 250 requests/s in the load test but breaches its target at 150 requests/s in production. Why?</summary><p>The test was easier than reality. Usual causes: a closed-model or constant-rate generator (no bursts, and coordinated omission hides the tail, section 01 and section 02); a few repeated payloads (every cache hit, no large inputs, section 06); a warm, single-tenant test environment; or production has fan-out, retries or noisy neighbours the test lacked (section 03.3 and section 08). Rerun open-model with bursty or replayed traffic and real payload sizes.</p></details>
+    <details><summary>Average latency is 10 ms and CPU is 45%, yet p99 is 400 ms. Where do you look?</summary><p>At what averages hide. In order: CPU throttling from the CFS quota (throttled periods ratio, section 05.2); GC pauses lining up with the spikes (section 05.3); queue time vs service time in traces (section 05.1); lock or connection-pool contention; a blocked event loop or the GIL; DNS, TLS handshakes or proxy retries (section 05.5); and occasional huge requests blocking small ones.</p></details>
+    <details><summary>Why run a soak test for hours instead of 10 minutes?</summary><p>Slow problems need time: memory or descriptor leaks ratcheting toward a limit, GC getting worse as the heap fills, fragmentation causing an out-of-memory error, thermal throttling, logs filling a disk, and anything periodic: token and certificate expiry and refresh, cache expiry, cron jobs, log rotation. Run longer than the longest such cycle (section 05.3).</p></details>
+    <details><summary>How do you know the load generator isn't the bottleneck?</summary><p>Watch the generator like a server: CPU under about 70%, memory, open file descriptors, ephemeral ports. Compare scheduled and started requests (k6 <span class="mono">dropped_iterations</span>), and check that adding a second generator doesn't change the result. Run it in the same network as real callers (section 06).</p></details>
+    <details><summary>How can one slow request kill a healthy pod?</summary><p>If the liveness probe is served by the same busy worker, it times out (1 s by default). After 3 failures the kubelet restarts the pod, its traffic shifts to the others, and they fail the same way (section 05.6).</p></details>
+    <details><summary>What changes when load testing a GPU or LLM endpoint?</summary><p>Measure TTFT, inter-token latency and goodput instead of one latency; use real prompt and output length distributions; watch KV cache usage, waiting requests and preemptions; don't trust nvidia-smi GPU-Util, use SM, tensor and DRAM activity; expect slow cold starts (model download, compilation, CUDA graph capture) and shape-driven recompilation (section 05.4 and section 09).</p></details>
+    <details><summary>Your p95 is fine on every pod. Is the service's p95 fine?</summary><p>Not necessarily. Percentiles can't be averaged or combined: a small pod with a slow tail barely moves the average of p95s but can dominate the merged distribution. Merge histograms, then compute the percentile (section 06).</p></details>
+    <details><summary>What utilization should a service run at, and why not 90%?</summary><p>At 90% the average wait is about 9 service times for a random queue and more with bursty traffic (section 03.2). Aim for 50–70% at peak so bursts, a lost zone and autoscaling lag all fit in the headroom (section 07.1 and section 07.2).</p></details>
+  </div>
+</section>
+
+<section id="x-glossary">
+  <div class="sh"><span class="n">X2</span><h2>Glossary</h2></div>
+  <dl class="gl-list">
+    <div class="gl-i" id="g-open"><dt>open model</dt><dd>Load generation where requests start on a schedule, independent of earlier responses. Matches independent users. Section 01.</dd></div>
+    <div class="gl-i" id="g-closed"><dt>closed model</dt><dd>A fixed number of virtual users, each waiting for its response before sending again. The send rate falls when the server slows. Section 01.</dd></div>
+    <div class="gl-i" id="g-co"><dt>coordinated omission</dt><dd>A measurement error where the load tool stops sending while the server stalls, so the delayed requests are never recorded and tail latency looks far better than users experience. Section 01.</dd></div>
+    <div class="gl-i" id="g-poisson"><dt>Poisson arrivals</dt><dd>Requests arriving independently at a constant average rate; gaps between them are exponentially distributed. Section 02.</dd></div>
+    <div class="gl-i" id="g-pct"><dt>p99 (percentile)</dt><dd>The latency that 99% of requests beat. p50 is the median. Percentiles of different groups cannot be averaged. Section 03.3 and section 06.</dd></div>
+    <div class="gl-i" id="g-little"><dt>Little's Law</dt><dd>L = λW: average requests in the system = arrival rate × average time in the system. Section 03.1.</dd></div>
+    <div class="gl-i" id="g-util"><dt>utilization (ρ)</dt><dd>The fraction of time a server is busy: arrival rate ÷ service rate. Waiting grows as ρ/(1−ρ). Section 03.2.</dd></div>
+    <div class="gl-i" id="g-rsla"><dt>R<sub>sla</sub></dt><dd>The highest request rate one pod sustains while latency stays inside its target with zero errors, measured with realistic arrivals. Section 07.</dd></div>
+    <div class="gl-i" id="g-cfs"><dt>CFS quota</dt><dd>How Linux enforces a container CPU limit: a budget of CPU time per 100 ms period; when spent, the container waits for the next period. Section 05.2.</dd></div>
+    <div class="gl-i" id="g-hpa"><dt>HPA</dt><dd>Kubernetes Horizontal Pod Autoscaler: changes the replica count to keep a metric near a target. Section 07.2.</dd></div>
+    <div class="gl-i" id="g-goodput"><dt>goodput</dt><dd>The highest request rate at which a chosen share of requests (say 90%) meet their latency targets, such as TTFT and ITL for an LLM. Unlike throughput, late requests do not count. Section 08 and section 09.</dd></div>
+    <div class="gl-i" id="g-ttft"><dt>TTFT / ITL</dt><dd>Time to first token (queue + prefill) and inter-token latency (time between streamed tokens) of an LLM response. Section 09.</dd></div>
+  </dl>
+</section>
+
+<section id="sources">
+  <div class="sh"><span class="n">X3</span><h2>Sources, and what was corrected</h2></div>
+  <p class="cap"><b>Common claims this page corrects:</b> the utilization curve is hyperbolic (ρ/(1−ρ)), not exponential, and 50% → 70% already more than doubles the wait; coordinated omission is a measurement error of the load tool, not of closed models as such, and can be fixed by measuring from the intended send time; Poisson is not a worst case, real traffic is often burstier; nvidia-smi GPU-Util measures time with any kernel running, not SM utilization; retry amplification across layers is multiplicative (4³ = 64); the HTTP/2 imbalance applies to existing long-lived connections through an L4 Service; and soak duration should exceed the longest periodic cycle (token or certificate lifetime, cache expiry, cron), not a fixed number of minutes.</p>
+  <ul class="cap rows">
+    <li><a href="https://www.usenix.org/conference/nsdi-06/open-versus-closed-cautionary-tale">Schroeder, Wierman, Harchol-Balter, "Open Versus Closed: A Cautionary Tale", NSDI 2006</a></li>
+    <li><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/">Grafana k6: open and closed models</a> and <a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/">dropped iterations</a></li>
+    <li><a href="https://redhatperf.github.io/post/coordinated-omission">Red Hat Performance: coordinated omission</a></li>
+    <li><a href="https://docs.nvidia.com/aiperf/latest/tutorials/load-patterns-scheduling/arrival-patterns-simulating-realistic-traffic">NVIDIA AIPerf: arrival patterns (constant, Poisson, gamma; vLLM burstiness)</a></li>
+    <li><a href="https://en.wikipedia.org/wiki/Kingman%27s_formula">Kingman's formula (G/G/1 waiting time)</a></li>
+    <li><a href="https://research.google/pubs/pub40801/">Dean and Barroso, "The Tail at Scale", CACM 2013</a></li>
+    <li><a href="https://clickhouse.com/resources/engineering/percentiles-vs-averages">ClickHouse: why percentiles cannot be averaged</a>; <a href="https://opentelemetry.io/blog/2023/histograms-vs-summaries/">OpenTelemetry: histograms vs summaries</a></li>
+    <li><a href="https://aws.amazon.com/blogs/containers/using-prometheus-to-avoid-disasters-with-kubernetes-cpu-limits">AWS: Kubernetes CPU limits and CFS throttling</a></li>
+    <li><a href="https://spacelift.io/blog/oomkilled-exit-code-137">Exit code 137 and OOMKilled</a></li>
+    <li><a href="https://arthurchiao.art/blog/understanding-gpu-performance">Understanding NVIDIA GPU utilization vs saturation</a>; <a href="https://docs.nvidia.com/datacenter/dcgm/latest/learn/modules/profiling.html">NVIDIA DCGM profiling metrics</a></li>
+    <li><a href="https://kubernetes.io/blog/2018/11/07/grpc-load-balancing-on-kubernetes-without-tears/">Kubernetes blog: gRPC load balancing</a>; <a href="https://www.learnk8s.io/kubernetes-long-lived-connections">learnk8s: long-lived connections</a></li>
+    <li><a href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/kube-dns">GKE: kube-dns, search domains and ndots:5</a></li>
+    <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/">Kubernetes: liveness, readiness and startup probes</a></li>
+    <li><a href="https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/">Kubernetes: Horizontal Pod Autoscaling</a></li>
+    <li><a href="https://sre.google/sre-book/handling-overload/">Google SRE book: Handling Overload</a> and <a href="https://sre.google/sre-book/addressing-cascading-failures/">Addressing Cascading Failures</a></li>
+    <li><a href="https://hao-ai-lab.github.io/blogs/distserve">DistServe: goodput for LLM serving</a>; <a href="https://docs.vllm.ai/en/stable/usage/metrics/">vLLM production metrics</a></li>
+  </ul>
+  <p class="cap">Simulations on this page use simple models (one FIFO server, fixed service times unless stated) to show the shape of each effect; real systems add their own variability. Numbers labelled illustrative are not measurements.</p>
+</section>
+
+<section id="next">
+  <div class="sh"><span class="n">→</span><h2>Companion pages</h2></div>
+  <nav class="parts" aria-label="Companion pages" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/"><span>COMPANION PAGE</span><b>LLM Inference, Visualized</b><small>What happens inside the server you are load testing: prefill and decode, KV cache, batching, the scheduler, preemption.</small></a>
+    <a href="https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/"><span>COMPANION PAGE</span><b>The GPU Stack, Visualized</b><small>Kernels, SMs, memory bandwidth and the roofline: what GPU metrics are actually measuring.</small></a>
+  </nav>
+</section>
+
+</main>
+</div>
+
+<footer>Built as a teaching page in <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>. Simulations are deterministic (seeded) and run in your browser. Sources and corrections: section X3.</footer>
+
+<script>
+
+let SPEED=1;const _st=setTimeout,_ct=clearTimeout,_ci=clearInterval;
+window.setInterval=(f,ms)=>{const hd={x:0};const run=()=>{hd.t=_st(()=>{if(hd.x)return;f();if(!hd.x)run();},ms/SPEED);};run();return hd;};
+window.clearInterval=hd=>{if(hd&&typeof hd==='object'){hd.x=1;_ct(hd.t);}else _ci(hd);};
+const rateAll=()=>document.getAnimations().forEach(a=>{a.playbackRate=SPEED;});
+['animationstart','transitionrun'].forEach(ev=>document.addEventListener(ev,e=>{e.target.getAnimations().forEach(a=>{a.playbackRate=SPEED;});},true));
+document.addEventListener('DOMContentLoaded',()=>{const SP=[0.5,1,2,3];const all=[...document.querySelectorAll('.spd')];
+  all.forEach(sp=>SP.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v+'×';b.dataset.v=v;b.setAttribute('aria-pressed',String(v===1));
+    b.onclick=()=>{SPEED=v;all.forEach(s=>s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===v))));rateAll();};sp.appendChild(b);}));});
+
+const NS="http://www.w3.org/2000/svg";
+const $=q=>document.querySelector(q);
+function S(tag,a,p){const e=document.createElementNS(NS,tag);if(a)for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function T(p,x,y,str,a){const t=S('text',Object.assign({x,y},a||{}),p);t.textContent=str;return t;}
+function R(p,x,y,w,h,style,extra){return S('rect',Object.assign({x,y,width:Math.max(0,w),height:Math.max(0,h),style},extra||{}),p);}
+function clear(e){while(e.firstChild)e.removeChild(e.firstChild);}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=i=>`var(--g${i})`;
+const PAL=i=>`hsl(${(i*47+205)%360} 78% 76%)`;
+function seg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
+const GLT=[["coordinated omission","co"],["open model","open"],["closed model","closed"],["Little's Law","little"],["goodput","goodput"],["TTFT","ttft"],["R_sla","rsla"],["Poisson","poisson"]];
+function secLink(s){return String(s).replace(/(<a\b[\s\S]*?<\/a>)|\b([Ss]ection|Extras) ((?:0\d|1\d|A\d|X\d)(?:\.\d)?)\b/g,(m,a,w,n)=>{if(a)return a;const id=SECID[n];return id?`<a class="xref" href="#${id}">${w} ${n}</a>`:m;});}
+const SECID={};document.querySelectorAll('section[id] .sh .n').forEach(n=>{SECID[n.textContent.trim()]=n.closest('section').id;});
+function glink(s){return secLink(glink0(s));}
+function glink0(s){s=String(s);const used=new Set();return s.split(/(<a\b[\s\S]*?<\/a>|<[^>]+>)/).map(part=>{if(part.startsWith('<'))return part;for(const [t,k] of GLT){if(used.has(k))continue;const esc=t.replace(/[-]/g,'\\-');const re=new RegExp('(^|[^A-Za-z-])('+esc+')(?![A-Za-z])',t===t.toUpperCase()?'':'i');const m=part.match(re);if(m){used.add(k);const i=m.index+m[1].length;part=part.slice(0,i)+'\u0000'+k+'\u0001'+m[2]+'\u0002'+part.slice(i+m[2].length);}}return part.replace(/\u0000([^\u0001]+)\u0001([^\u0002]+)\u0002/g,'<a class="gl" href="#g-$1">$2</a>');}).join('');}
+function stats(box,arr){box.innerHTML=arr.map(s=>`<div class="stat ${s.c||''}"><b>${s.v}</b><span>${glink(s.l)}</span></div>`).join('');}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+function fmt(n,d){return n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+
+/* ---------- shared helpers for this page ---------- */
+const L=(p,x1,y1,x2,y2,st)=>S('line',{x1,y1,x2,y2,style:st||'stroke:var(--muted);stroke-width:1'},p);
+const P=(p,d,st)=>S('path',{d,style:st},p);
+const C=(p,cx,cy,r,st)=>S('circle',{cx,cy,r,style:st},p);
+const ms=v=>v>=1000?(v/1000).toFixed(v>=10000?0:1)+' s':(v>=10?Math.round(v):v.toFixed(1))+' ms';
+const pct=(arr,q)=>{if(!arr.length)return 0;const a=[...arr].sort((x,y)=>x-y);return a[Math.min(a.length-1,Math.floor(q*a.length))];};
+const A=d=>RM?'':`animation:pdIn .55s cubic-bezier(.2,.8,.2,1) ${d}s both;transform-box:fill-box;transform-origin:center;`;
+function axes(svg,x0,y0,x1,y1){L(svg,x0,y1,x1,y1,'stroke:var(--line);stroke-width:1.2');L(svg,x0,y0,x0,y1,'stroke:var(--line);stroke-width:1.2');}
+function randn(rng){let u=0,v=0;while(!u)u=rng();while(!v)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function gamma(rng,k){if(k<1){return gamma(rng,k+1)*Math.pow(rng(),1/k);}const d=k-1/3,c=1/Math.sqrt(9*d);for(;;){let x,v;do{x=randn(rng);v=1+c*x;}while(v<=0);v=v*v*v;const u=rng();if(u<1-0.0331*x*x*x*x)return d*v;if(Math.log(u)<0.5*x*x+d*(1-v+Math.log(v)))return d*v;}}
+
+/* ---------- 01 open vs closed, coordinated omission ---------- */
+(function(){
+  const svg=$('#co-svg');let mode='closed';
+  const ST0=2,ST1=3,SV=0.005,GAP=0.01,DUR=5;
+  const serve=st=>{if(st>=ST0&&st<ST1)st=ST1;let f=st+SV;if(st<ST0&&f>ST0)f+=ST1-ST0;return f;};
+  function sim(m){const out=[];
+    if(m==='closed'){let t=0;while(t<DUR){const f=serve(t);out.push([t,(f-t)*1000]);t=f+(GAP-SV);}}
+    else if(m==='open'){let free=0;for(let i=0;i*GAP<DUR;i++){const a=i*GAP,s=Math.max(a,free),f=serve(s);free=f;out.push([a,(f-a)*1000]);}}
+    else{let prev=0;for(let i=0;i*GAP<DUR;i++){const it=i*GAP,sent=Math.max(it,prev),f=serve(sent);prev=f;out.push([sent,(f-it)*1000,it]);}}
+    return out;}
+  const DATA={closed:sim('closed'),open:sim('open'),corr:sim('corr')};
+  function render(){clear(svg);const d=DATA[mode],x0=70,x1=740,X=t=>x0+t/DUR*(x1-x0);
+    const ly=v=>{const lo=Math.log10(3),hi=Math.log10(2000);return 310-(Math.log10(Math.max(3,v))-lo)/(hi-lo)*200;};
+    R(svg,X(ST0),24,X(ST1)-X(ST0),292,'fill:url(#hatchBad);opacity:.35');T(svg,(X(ST0)+X(ST1))/2,18,'server frozen 1 s',{'text-anchor':'middle',style:'font-size:11.5px;font-weight:700;fill:var(--bad)'});
+    T(svg,10,44,'REQUESTS',{class:'lbl'});T(svg,10,58,'SENT',{class:'lbl'});R(svg,x0,32,x1-x0,34,'fill:var(--surface-2)',{rx:6});
+    d.forEach(([t])=>L(svg,X(t),36,X(t),62,`stroke:${mode==='closed'?'var(--g0)':'var(--accent)'};stroke-width:1;opacity:.75`));
+    T(svg,10,100,'MEASURED LATENCY (log scale)',{class:'lbl'});axes(svg,x0,108,x1,310);
+    [[5,'5 ms'],[100,'100 ms'],[1000,'1 s']].forEach(([v,l])=>{L(svg,x0,ly(v),x1,ly(v),'stroke:var(--line);stroke-dasharray:3 4');T(svg,x0-6,ly(v)+4,l,{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});});
+    for(let s=0;s<=DUR;s++){T(svg,X(s),328,s+' s',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});}
+    const col=mode==='closed'?'var(--g0)':'var(--accent)';
+    d.forEach(([t,v])=>C(svg,X(t),ly(v),v>100?3.6:2.2,`fill:${col};opacity:${v>100?.95:.55}`));
+    if(mode==='closed'){const big=d.find(([,v])=>v>500);if(big){T(svg,X(big[0])+10,ly(big[1])+4,'one sample for the whole stall',{style:'font-size:12px;font-weight:700;fill:var(--bad)'});}}
+    else{T(svg,X(ST1)+8,ly(700),'every request in the stall waited',{style:'font-size:12px;font-weight:700;fill:var(--bad)'});}
+    const lat=d.map(x=>x[1]),inStall=d.filter(x=>{const t=x.length>2?x[2]:x[0];return t>=ST0&&t<ST1;}).length;
+    stats($('#co-stats'),[{v:lat.length,l:'requests measured'},{v:inStall,l:mode==='closed'?'sent during the stall':'meant to be sent during the stall',c:mode==='closed'?'warn':''},{v:ms(pct(lat,.5)),l:'p50'},{v:ms(pct(lat,.99)),l:'p99',c:pct(lat,.99)>100?'warn':'good'},{v:ms(Math.max(...lat)),l:'max'}]);
+    const slow=lat.filter(v=>v>100).length;
+    $('#co-note').innerHTML={closed:`The closed tool's one virtual user was stuck waiting on the frozen server, so it sent <b>nothing</b> for a second. It recorded ${lat.length} requests, only ${slow} of them slow, and reports p99 = ${ms(pct(lat,.99))}. That is coordinated omission: the tool coordinated with the stall and omitted the requests users would have sent.`,
+      open:`The open tool kept sending 100 requests per second. Every request that arrived during the stall queued behind it, and the backlog took about another second to drain, so ${slow} samples are over 100 ms and p99 = ${ms(pct(lat,.99))}. This is what users experienced.`,
+      corr:`Same closed tool, but each latency is measured from when the request <i>should</i> have been sent (what wrk2 and HdrHistogram's correction do). The delayed requests now count: ${slow} slow samples, p99 = ${ms(pct(lat,.99))}, the same picture as the open model.`}[mode];}
+  seg($('#co-seg'),[{l:'Closed model (what the tool reports)',v:'closed'},{l:'Open model (what users see)',v:'open'},{l:'Closed + corrected',v:'corr'}],mode,v=>{mode=v;render();});
+  render();
+})();
+
+/* ---------- 02 arrival patterns ---------- */
+(function(){
+  const svg=$('#ar-svg'),sl=$('#ar-u');let mode='poisson';
+  const PAT={constant:{l:'Constant',k:Infinity,c:'var(--g3)'},poisson:{l:'Poisson',k:1,c:'var(--accent)'},bursty:{l:'Bursty (gamma, CV = 2)',k:0.25,c:'var(--g0)'}};
+  const SVC=10;/* ms */
+  function gaps(k,rate,n,seed){const rng=mulberry32(seed),m=1000/rate,out=[];for(let i=0;i<n;i++)out.push(k===Infinity?m:gamma(rng,k)*m/k);return out;}
+  function sim(k,u){const rate=u/SVC*1000,g=gaps(k,rate,20000,7);let t=0,free=0;const waits=[],q=[];const deps=[];
+    g.forEach(x=>{t+=x;const s=Math.max(t,free);waits.push(s-t);free=s+SVC;deps.push(free);});
+    /* queue length samples over first 2000 ms */
+    let ti=0;const arr=[];t=0;g.forEach(x=>{t+=x;arr.push(t);});
+    for(let s=0;s<=2000;s+=10){let a=0,dd=0;while(a<arr.length&&arr[a]<=s)a++;while(dd<deps.length&&deps[dd]<=s)dd++;q.push(Math.max(0,a-dd));}
+    return {waits,q,arr};}
+  function render(){clear(svg);const u=+sl.value/100;$('#ar-uv').textContent=Math.round(u*100)+'%';
+    const res={};Object.keys(PAT).forEach(p=>res[p]=sim(PAT[p].k,u));
+    const x0=110,x1=740;T(svg,10,16,'ARRIVALS IN THE SAME 500 ms (same average rate)',{class:'lbl'});
+    Object.keys(PAT).forEach((p,i)=>{const y=28+i*34,on=p===mode;R(svg,x0,y,x1-x0,24,`fill:var(--surface-2);${on?'stroke:var(--ink);stroke-width:1.5':''}`,{rx:5});
+      T(svg,x0-8,y+16,PAT[p].l.split(' (')[0],{'text-anchor':'end',style:`font-size:12px;font-weight:${on?800:500}`});
+      res[p].arr.filter(t=>t<500).forEach(t=>L(svg,x0+t/500*(x1-x0),y+3,x0+t/500*(x1-x0),y+21,`stroke:${PAT[p].c};stroke-width:2`));});
+    const qy0=150,qy1=290,Q=res[mode].q,qmax=Math.max(4,...Q);T(svg,10,qy0-8,`QUEUE LENGTH OVER 2 s: ${PAT[mode].l}`,{class:'lbl'});axes(svg,x0,qy0,x1,qy1);
+    T(svg,x0-8,qy0+8,String(qmax),{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});T(svg,x0-8,qy1,'0',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});
+    let dpath='';Q.forEach((v,i)=>{const x=x0+i/(Q.length-1)*(x1-x0),y=qy1-v/qmax*(qy1-qy0);dpath+=(i?'L':'M')+x.toFixed(1)+','+y.toFixed(1)+(i<Q.length-1?'H'+(x0+(i+1)/(Q.length-1)*(x1-x0)).toFixed(1):'');});
+    P(svg,dpath+`V${qy1}H${x0}Z`,`fill:${PAT[mode].c};opacity:.35`);P(svg,dpath,`fill:none;stroke:${PAT[mode].c};stroke-width:1.8`);
+    T(svg,x0,qy1+16,'0 s',{style:'font-size:11px;fill:var(--muted)'});T(svg,x1,qy1+16,'2 s',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});
+    /* p99 wait bars for all three */
+    const by=322;T(svg,10,by-8+4,'p99 WAIT',{class:'lbl'});const p99={};Object.keys(PAT).forEach(p=>p99[p]=pct(res[p].waits,.99));const mx=Math.max(...Object.values(p99),1);
+    Object.keys(PAT).forEach((p,i)=>{const bx=x0+i*210,w=Math.max(2,p99[p]/mx*80);R(svg,bx,by,w,22,`fill:${PAT[p].c}`,{rx:4});T(svg,bx+w+6,by+15,`${PAT[p].l.split(' (')[0]}: ${ms(p99[p])}`,{style:`font-size:12px;font-weight:${p===mode?800:500}`});});
+    const w=res[mode].waits;stats($('#ar-stats'),[{v:ms(SVC),l:'service time'},{v:Math.round(u/SVC*1000)+'/s',l:'average arrival rate'},{v:ms(w.reduce((a,b)=>a+b,0)/w.length),l:'mean wait'},{v:ms(pct(w,.99)),l:'p99 wait',c:pct(w,.99)>SVC*5?'warn':''}]);
+    $('#ar-note').innerHTML={constant:'Perfect spacing: a request never arrives while another is being served, so there is no queue at all until utilization reaches 100%. A test with constant arrivals reports capacity no real traffic will reach.',
+      poisson:'Random gaps: sometimes two or three requests land within a few milliseconds and must wait. The queue appears well below 100% utilization. This is the usual default for sizing.',
+      bursty:'Clusters with quiet gaps (coefficient of variation 2, four times the variance of Poisson). Same average rate, far longer waits. If your real traffic has retries, fan-out or cron jobs, test with something like this or with replayed traces.'}[mode];}
+  seg($('#ar-seg'),Object.keys(PAT).map(p=>({l:PAT[p].l,v:p})),mode,v=>{mode=v;render();});sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 03.1 Little's law ---------- */
+(function(){
+  const svg=$('#ll-svg'),l=$('#ll-l'),w=$('#ll-w'),m=$('#ll-m');
+  function render(){clear(svg);const lam=+l.value,W=+w.value/1000,mem=+m.value,Lv=lam*W;$('#ll-lv').textContent=lam+' req/s';$('#ll-wv').textContent=ms(W*1000);$('#ll-mv').textContent=mem+' MB';
+    /* pipe */
+    const x0=40,x1=470,y=70;T(svg,x0,22,'λ requests/s enter →',{style:'font-size:12px;fill:var(--muted)'});T(svg,x1,22,'→ leave after W',{'text-anchor':'end',style:'font-size:12px;fill:var(--muted)'});
+    R(svg,x0,34,x1-x0,200,'fill:var(--surface-2);stroke:var(--line)',{rx:14});
+    const n=Math.max(1,Math.round(Lv)),per=n>240?Math.ceil(n/240):1,show=Math.ceil(n/per),W0=x1-x0-24,H0=176,cols=Math.max(1,Math.ceil(Math.sqrt(show*W0/H0))),rows=Math.ceil(show/cols),cell=Math.min(W0/cols,H0/rows,46);
+    for(let i=0;i<show;i++){const c=i%cols,r=Math.floor(i/cols);C(svg,x0+12+cell*(c+.5),46+cell*(r+.5),cell*.38,`fill:var(--accent);opacity:.85;${A(Math.min(i,120)*0.004)}`);}
+    T(svg,(x0+x1)/2,254,per>1?`each dot = ${per} requests in flight`:'each dot = 1 request in flight',{'text-anchor':'middle',style:'font-size:11.5px;fill:var(--muted)'});
+    /* formula */
+    const fx=500;T(svg,fx,70,'L = λ × W',{style:'font-size:22px;font-weight:800'});
+    T(svg,fx,98,`${lam} × ${W.toFixed(3)} s`,{style:'font-size:15px;fill:var(--muted)'});
+    T(svg,fx,154,Lv>=100?Math.round(Lv).toLocaleString():Lv.toFixed(1),{style:'font-size:44px;font-weight:800;fill:var(--accent)'});
+    T(svg,fx,174,'requests in flight on average',{style:'font-size:12px;fill:var(--muted)'});
+    T(svg,fx,214,`× ${mem} MB each = ${Lv*mem>=1024?(Lv*mem/1024).toFixed(1)+' GB':Math.round(Lv*mem)+' MB'}`,{style:'font-size:15px;font-weight:700'});
+    T(svg,fx,236,'held in memory at once',{style:'font-size:12px;fill:var(--muted)'});
+    stats($('#ll-stats'),[{v:Lv.toFixed(1),l:'in flight (L)'},{v:(lam*W*3).toFixed(1),l:'in flight if latency triples'},{v:Math.ceil(Lv)+'',l:'threads or connections needed if each holds one'}]);}
+  [l,w,m].forEach(e=>e.addEventListener('input',render));render();
+})();
+
+/* ---------- 03.2 utilization curve ---------- */
+(function(){
+  const svg=$('#uc-svg'),sl=$('#uc-r');
+  const CUR=[{l:'uniform service (c_s = 0)',f:r=>r/(1-r)*0.5,c:'var(--g3)'},{l:'random (M/M/1)',f:r=>r/(1-r),c:'var(--accent)'},{l:'bursty arrivals (c_a = 2, c_s = 1)',f:r=>r/(1-r)*2.5,c:'var(--g0)'}];
+  function render(){clear(svg);const rho=+sl.value/100;$('#uc-rv').textContent=Math.round(rho*100)+'%';
+    const x0=50,x1=600,y0=26,y1=290,YM=20,X=r=>x0+r*(x1-x0),Y=v=>y1-Math.min(v,YM)/YM*(y1-y0);
+    axes(svg,x0,y0,x1,y1);[0,5,10,15,20].forEach(v=>{L(svg,x0,Y(v),x1,Y(v),'stroke:var(--line);stroke-dasharray:3 4');T(svg,x0-6,Y(v)+4,String(v),{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});});
+    [0,.25,.5,.7,.8,.9,1].forEach(r=>T(svg,X(r),y1+16,Math.round(r*100)+'%',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'}));
+    T(svg,x0,y0-8,'AVERAGE WAIT, IN SERVICE TIMES',{class:'lbl'});T(svg,x1,y1+30,'utilization ρ →',{'text-anchor':'end',class:'lbl'});
+    R(svg,X(.5),y0,X(.7)-X(.5),y1-y0,'fill:var(--ok);opacity:.08');T(svg,(X(.5)+X(.7))/2,y0+14,'target band',{'text-anchor':'middle',style:'font-size:11px;fill:var(--ok);font-weight:700'});
+    CUR.forEach(c=>{let d='';for(let r=0;r<=0.985;r+=0.005){const v=c.f(r);if(v>YM){d+=`L${X(r).toFixed(1)},${Y(YM)}`;break;}d+=(d?'L':'M')+X(r).toFixed(1)+','+Y(v).toFixed(1);}P(svg,d,`fill:none;stroke:${c.c};stroke-width:2.6`);});
+    L(svg,X(rho),y0,X(rho),y1,'stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 3');
+    CUR.forEach((c,i)=>{const v=c.f(rho);if(v<=YM)C(svg,X(rho),Y(v),5,`fill:${c.c};stroke:var(--surface);stroke-width:2`);
+      const ly=40+i*62;R(svg,620,ly,14,14,`fill:${c.c}`,{rx:3});T(svg,640,ly+12,c.l.split(' (')[0],{style:'font-size:12px;font-weight:700'});T(svg,640,ly+28,'('+c.l.split(' (')[1],{style:'font-size:11px;fill:var(--muted)'});
+      T(svg,640,ly+48,`wait ${v>99?'>99':v.toFixed(1)}×`,{style:`font-size:15px;font-weight:800;fill:${c.c}`});});
+    const mm=rho/(1-rho);stats($('#uc-stats'),[{v:Math.round(rho*100)+'%',l:'utilization'},{v:mm.toFixed(1)+'×',l:'M/M/1 wait (service times)'},{v:(1+mm).toFixed(1)+'×',l:'response time vs idle',c:mm>4?'warn':'good'},{v:rho+.05>=1?'unstable':(1+(rho+.05)/(1-rho-.05)).toFixed(1)+'×',l:'response time if load grows 5 more points'}]);}
+  sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 03.3 fan-out tail amplification ---------- */
+(function(){
+  const svg=$('#fo-svg'),sl=$('#fo-n');let q=0.01;
+  function render(){clear(svg);const N=+sl.value;$('#fo-nv').textContent=N;const P1=1-Math.pow(1-q,N);
+    const x0=60,x1=400,y0=24,y1=250,X=n=>x0+(n-1)/199*(x1-x0),Y=p=>y1-p*(y1-y0);axes(svg,x0,y0,x1,y1);
+    [0,.25,.5,.75,1].forEach(p=>{L(svg,x0,Y(p),x1,Y(p),'stroke:var(--line);stroke-dasharray:3 4');T(svg,x0-6,Y(p)+4,Math.round(p*100)+'%',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});});
+    [1,50,100,150,200].forEach(n=>T(svg,X(n),y1+16,String(n),{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'}));
+    T(svg,x0,14,'P(user request is slow)',{class:'lbl'});T(svg,x1,y1+32,'parallel calls N →',{'text-anchor':'end',class:'lbl'});
+    [[0.01,'p99','var(--accent)'],[0.001,'p99.9','var(--g3)']].forEach(([qq,l,c])=>{let d='';for(let n=1;n<=200;n++)d+=(n>1?'L':'M')+X(n).toFixed(1)+','+Y(1-Math.pow(1-qq,n)).toFixed(1);P(svg,d,`fill:none;stroke:${c};stroke-width:${qq===q?3:1.5};opacity:${qq===q?1:.5}`);T(svg,X(200)-4,Y(1-Math.pow(1-qq,200))-8,l+' slow',{'text-anchor':'end',style:`font-size:11px;fill:${c};font-weight:700`});});
+    C(svg,X(N),Y(P1),6,'fill:var(--bad);stroke:var(--surface);stroke-width:2');T(svg,X(N)+10,Y(P1)+4,(P1*100).toFixed(1)+'%',{style:'font-size:13px;font-weight:800;fill:var(--bad)'});
+    /* 100 user requests grid */
+    const gx=450,gy=30,slow=Math.round(P1*100);T(svg,gx,18,`100 USER REQUESTS: ${slow} hit a slow call`,{class:'lbl'});
+    for(let i=0;i<100;i++){const c=i%10,r=Math.floor(i/10);R(svg,gx+c*28,gy+r*22,24,18,i<slow?'fill:var(--bad)':'fill:var(--g3);opacity:.6',{rx:4});}
+    stats($('#fo-stats'),[{v:N,l:'calls per user request'},{v:(q*100)+'%',l:'chance one call is slow'},{v:(P1*100).toFixed(1)+'%',l:'user requests that are slow',c:P1>.1?'warn':''}]);}
+  seg($('#fo-seg'),[{l:'slow = backend p99',v:0.01},{l:'slow = backend p99.9',v:0.001}],q,v=>{q=v;render();});sl.addEventListener('input',render);render();
+})();
+
+/* ---------- 04 the six test types ---------- */
+(function(){
+  const svg=$('#tt-svg');let mode='stepped';
+  const TY={
+    smoke:{l:'1 Smoke',dur:'30–60 s',arr:'constant, low rate',q:'Do routing, DNS, TLS, auth, serialization and health checks work, with zero errors?',pass:'0 errors; every endpoint answers'},
+    baseline:{l:'2 Baseline',dur:'100–500 requests',arr:'one at a time',q:'What is the floor: the latency with no queue at all? Every later number is compared with this.',pass:'record p50/p99 per endpoint and payload size'},
+    stepped:{l:'3 Stepped / breakpoint',dur:'2–5 min per step, after warm-up',arr:'open model; run constant AND Poisson or bursty',q:'At what rate does p95 leave the target (R_sla)? Where is the cliff, and does it fail gracefully (fast 429/503) or fall over?',pass:'R_sla = highest step with p95 inside target and 0 errors'},
+    spike:{l:'4 Ramp + spike',dur:'15–30 min',arr:'Poisson or bursty in every phase',q:'Does a sudden 2–5× surge cause out-of-memory kills or probe restarts? How fast does autoscaling react, and does latency recover once traffic drops?',pass:'no restarts; p95 back inside target within N minutes of the spike'},
+    soak:{l:'5 Soak',dur:'hours; longer than the longest periodic cycle',arr:'Poisson at 50–70% of R_sla',q:'Leaks (memory, file descriptors, sockets), GC getting worse, fragmentation, thermal throttling, disk filling, and token or certificate refresh crossing expiry.',pass:'flat memory floor; no drift in p99; no error bursts at expiry'},
+    payload:{l:'6 Payload sweep',dur:'1–2 min per size',arr:'sequential, then short Poisson per size',q:'How do latency and memory scale with input size (min, p50, p95, max)? Do big requests block small ones?',pass:'latency and memory grow as expected; small requests unaffected'}};
+  function render(){clear(svg);const t=TY[mode],x0=60,x1=740,y0=24,y1=250;axes(svg,x0,y0,x1,y1);
+    T(svg,10,16,mode==='payload'?'LATENCY BY PAYLOAD SIZE':mode==='baseline'?'REQUESTS IN FLIGHT':'OFFERED LOAD (requests/s)',{class:'lbl'});
+    const Y=v=>y1-v*(y1-y0),pts=[];let xlab='time →';
+    if(mode==='smoke'){pts.push([0,.08],[1,.08]);xlab='≈ 1 minute';}
+    if(mode==='baseline'){for(let i=0;i<12;i++){R(svg,x0+10+i*55,Y(.18),44,Y(0)-Y(.18),'fill:var(--g3)',{rx:3,style:'fill:var(--g3);'+A(i*.03)});}T(svg,x0+12,Y(.18)-8,'one request at a time: zero queueing',{style:'font-size:12px;font-weight:700'});xlab='sequential requests →';}
+    if(mode==='stepped'){const steps=[.1,.2,.3,.45,.6,.75,.9];steps.forEach((v,i)=>{pts.push([i/7,v],[(i+1)/7,v]);});
+      /* p95 overlay */let d='',lastOk=0;steps.forEach((v,i)=>{const lat=.12+.05*v/(1-v*.98);const x=x0+(i+.5)/7*(x1-x0);if(Math.min(.95,lat*1.3)<=.42)lastOk=i;d+=(i?'L':'M')+x+','+Y(Math.min(.95,lat*1.3));C(svg,x,Y(Math.min(.95,lat*1.3)),4,'fill:var(--bad)');});P(svg,d,'fill:none;stroke:var(--bad);stroke-width:2');
+      L(svg,x0,Y(.42),x1,Y(.42),'stroke:var(--bad);stroke-dasharray:5 4');T(svg,x1-4,Y(.42)-6,'p95 target',{'text-anchor':'end',style:'font-size:11px;fill:var(--bad);font-weight:700'});
+      const xr=x0+(lastOk+.5)/7*(x1-x0);L(svg,xr,y0,xr,y1,'stroke:var(--ok);stroke-width:1.5;stroke-dasharray:3 3');T(svg,xr-4,y0+12,'R_sla',{'text-anchor':'end',style:'font-size:12px;font-weight:800;fill:var(--ok)'});
+      T(svg,x0+8,y0+12,'red = p95 at each step',{style:'font-size:11px;fill:var(--bad)'});}
+    if(mode==='spike'){pts.push([0,.2],[.15,.2],[.3,.45],[.45,.45],[.47,.95],[.57,.95],[.59,.45],[.75,.45],[.9,.1],[1,.1]);
+      let d='';[[0,.3],[.47,.3],[.53,.3],[.6,.8],[.75,.8],[.9,.8],[1,.5]].forEach(([x,v],i)=>{d+=(i?'L':'M')+(x0+x*(x1-x0))+','+Y(v);});P(svg,d,'fill:none;stroke:var(--g3);stroke-width:2.5;stroke-dasharray:6 4');
+      T(svg,x0+.62*(x1-x0),Y(.84),'capacity (replicas), arriving late',{style:'font-size:11.5px;fill:var(--ok);font-weight:700'});
+      R(svg,x0+.47*(x1-x0),Y(.95),.13*(x1-x0),Y(.3)-Y(.95),'fill:url(#hatchBad);opacity:.4');T(svg,x0+.47*(x1-x0),Y(.99),'2–5× spike: load > capacity',{style:'font-size:11.5px;fill:var(--bad);font-weight:700'});}
+    if(mode==='soak'){pts.push([0,.55],[1,.55]);for(let h=1;h<=4;h++){const x=x0+h/4.2*(x1-x0);L(svg,x,y0+20,x,y1,'stroke:var(--line)');T(svg,x,y1+16,h+' h',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});}
+      const xt=x0+1/4.2*(x1-x0);L(svg,xt,y0,xt,y1,'stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3');T(svg,xt+6,y0+12,'token/cert expiry + refresh',{style:'font-size:11.5px;fill:var(--accent);font-weight:700'});
+      T(svg,x0+8,Y(.62),'flat Poisson load at 50–70% of R_sla',{style:'font-size:12px;font-weight:700'});xlab='hours →';}
+    if(mode==='payload'){const B=[['min',.08],['p50',.16],['p95',.42],['max',.86]];B.forEach(([l,v],i)=>{const bx=x0+40+i*165;R(svg,bx,Y(v),110,Y(0)-Y(v),'fill:var(--g1)',{rx:5,style:'fill:var(--g1);'+A(i*.06)});T(svg,bx+55,y1+16,l+' size',{'text-anchor':'middle',style:'font-size:12px;font-weight:700'});});
+      T(svg,x0+40+3*165+55,Y(.86)-8,'also: memory, batch padding',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});xlab='';}
+    if(pts.length){let d='';pts.forEach(([x,v],i)=>{d+=(i?'L':'M')+(x0+x*(x1-x0)).toFixed(1)+','+Y(v).toFixed(1);});P(svg,d+`L${x1},${y1}L${x0},${y1}Z`,'fill:var(--accent);opacity:.15');P(svg,d,'fill:none;stroke:var(--accent);stroke-width:2.8');}
+    if(xlab)T(svg,x1,y1+32,xlab,{'text-anchor':'end',class:'lbl'});
+    $('#tt-note').innerHTML=`<b>Answers:</b> ${t.q}<br><b>Duration:</b> ${t.dur} · <b>Arrivals:</b> ${t.arr}<br><b>Pass when:</b> ${t.pass}`;$('#tt-stats').innerHTML='';}
+  seg($('#tt-seg'),Object.keys(TY).map(k=>({l:TY[k].l,v:k})),mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 05.1 latency breakdown + counters ---------- */
+(function(){
+  const svg=$('#lb-svg');let mode='low';
+  const ST=[['client pool wait','var(--idle)'],['network + LB + mesh','var(--g2)'],['server queue','var(--bad)'],['pre-processing','var(--g1)'],['real work','var(--g3)'],['serialize + write','var(--accent)']];
+  const MD={low:{v:[0.2,2,0.5,3,12,1.5],c:[1000,1000,1000,1000],t:'Low load: the real work dominates and the queue is empty. This is the number people quote.'},
+    near:{v:[1.5,2.5,38,3.5,13,1.8],c:[1000,1000,1000,998],t:'Near capacity: the real work barely changed (12 → 13 ms), but requests now wait 38 ms in the server queue. Without a separate queue-time measurement this looks like "the code got slower".'},
+    over:{v:[45,3,420,4,14,2],c:[1000,930,860,610],t:'Overload: queues everywhere, including in the client\'s connection pool before the request even leaves. 7% were never started (generator or pool limits), and timeouts plus errors cut successes to 61%. Judge pass/fail on all 1000 scheduled, not on the 610 that succeeded.'}};
+  function render(){clear(svg);const m=MD[mode],tot=m.v.reduce((a,b)=>a+b,0),x0=40,x1=720,sc=(x1-x0)/Math.max(tot,30);
+    T(svg,x0,18,`ONE REQUEST, END TO END: ${ms(tot)}`,{class:'lbl'});let x=x0;
+    m.v.forEach((v,i)=>{const w=v*sc;R(svg,x,28,Math.max(w,1.5),40,`fill:${ST[i][1]};${A(i*.05)}`,{rx:3});x+=w;});
+    ST.forEach(([l,c],i)=>{const lx=x0+(i%3)*230,ly=92+Math.floor(i/3)*22;R(svg,lx,ly-10,12,12,`fill:${c}`,{rx:3});T(svg,lx+18,ly,`${l}: ${ms(m.v[i])}`,{style:`font-size:12px;${i===2&&mode!=='low'?'font-weight:800;fill:var(--bad)':''}`});});
+    /* funnel */T(svg,x0,160,'FOUR COUNTERS (of 1000 scheduled)',{class:'lbl'});
+    const names=['scheduled','started','completed','succeeded'],vals=[1000,...m.c.slice(1)];
+    names.forEach((n,i)=>{const y=172+i*36,w=vals[i]/1000*380;R(svg,x0+110,y,w,26,`fill:${i===3?'var(--ok)':'var(--accent)'};opacity:${1-i*.15}`,{rx:5});T(svg,x0+100,y+18,n,{'text-anchor':'end',style:'font-size:12.5px;font-weight:700'});
+      T(svg,x0+116+w,y+18,String(vals[i]),{style:'font-size:12.5px;font-weight:800'});
+      if(i&&vals[i]<vals[i-1])T(svg,x0+548,y+18,`−${vals[i-1]-vals[i]} ${['','not started (dropped)','timeouts / resets','errors (4xx/5xx)'][i]}`,{style:'font-size:11px;fill:var(--bad);font-weight:700'});});
+    $('#lb-note').innerHTML=m.t;}
+  seg($('#lb-seg'),[{l:'Low load',v:'low'},{l:'Near capacity',v:'near'},{l:'Overload',v:'over'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 05.2 CFS throttling ---------- */
+(function(){
+  const svg=$('#cf-svg'),lim=$('#cf-l'),th=$('#cf-t'),wk=$('#cf-w');
+  function render(){clear(svg);const Lc=+lim.value/2,Tn=+th.value,W=+wk.value;$('#cf-lv').textContent=Lc+' CPU';$('#cf-tv').textContent=Tn;$('#cf-wv').textContent=W+' ms of CPU';
+    const PER=100,quota=Lc*PER,rate=Tn;/* cpu-ms consumed per wall ms while running */
+    const segs=[];let left=W,t=0,thr=0,per=0;
+    while(left>1e-9&&per<40){const run=Math.min(quota/rate,left/rate,PER);segs.push([t,t+run,'run']);left-=run*rate;if(left>1e-9){if(run<PER){segs.push([t+run,t+PER,'thr']);thr++;}t+=PER;}else t+=run;per++;}
+    const wall=t,ideal=W/Tn,x0=60,x1=740,maxT=Math.max(200,Math.ceil(wall/PER)*PER),X=v=>x0+v/maxT*(x1-x0);
+    T(svg,10,18,`CONTAINER TIMELINE: quota ${quota} ms of CPU per 100 ms period, request uses ${Tn} thread${Tn>1?'s':''}`,{class:'lbl'});
+    for(let p=0;p<=maxT;p+=PER){L(svg,X(p),30,X(p),150,'stroke:var(--line);stroke-dasharray:3 3');T(svg,X(p),166,p+' ms',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});}
+    for(let k=0;k<Tn;k++){const y=34+k*(110/Tn);segs.forEach(([a,b,ty])=>{R(svg,X(a),y,Math.max(1,X(b)-X(a)),Math.max(4,110/Tn-3),ty==='run'?'fill:var(--g3)':'fill:url(#hatchBad)',{rx:2});});}
+    T(svg,x0-6,95,'threads',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});
+    /* comparison bars */const by=196;T(svg,10,by-6,'REQUEST LATENCY',{class:'lbl'});const mx=Math.max(wall,ideal);
+    [[`no limit: ${ms(ideal)}`,ideal,'var(--g3)'],[`with this limit: ${ms(wall)}`,wall,thr?'var(--bad)':'var(--g3)']].forEach(([l,v,c],i)=>{R(svg,x0+110,by+i*34,v/mx*360,24,`fill:${c}`,{rx:4});T(svg,x0+100,by+i*34+17,i?'throttled':'ideal',{'text-anchor':'end',style:'font-size:12px;font-weight:700'});T(svg,x0+116+v/mx*360,by+i*34+17,l,{style:'font-size:12px;font-weight:700'});});
+    const avg=W/Math.max(wall,1000)*1000/1000;
+    stats($('#cf-stats'),[{v:ms(wall),l:'request latency',c:thr?'warn':'good'},{v:thr+' of '+Math.ceil(wall/PER),l:'periods throttled'},{v:(W/1000/Lc*100).toFixed(0)+'%',l:'CPU use over 1 s, as a dashboard shows it (1 request/s)'},{v:'+'+ms(wall-ideal),l:'added by the quota',c:thr?'warn':''}]);}
+  [lim,th,wk].forEach(e=>e.addEventListener('input',render));render();
+})();
+
+/* ---------- 05.3 memory and GC ---------- */
+(function(){
+  const svg=$('#mg-svg');let mode='leak';
+  function render(){clear(svg);const x0=60,x1=740,y0=24,y1=250,X=h=>x0+h/4*(x1-x0);axes(svg,x0,y0,x1,y1);
+    for(let h=0;h<=4;h++)T(svg,X(h),y1+16,h+' h',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});
+    if(mode==='gc'){const Y=v=>y1-v/400*(y1-y0);T(svg,10,16,'p99 LATENCY OVER THE SOAK (ms)',{class:'lbl'});[100,200,300,400].forEach(v=>T(svg,x0-6,Y(v)+4,String(v),{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'}));
+      const rng=mulberry32(3);let d='';for(let i=0;i<=400;i++){const h=i/100;let v=40+rng()*12;const gcAt=(i%37===0&&i>0);if(gcAt){v=240+rng()*120;L(svg,X(h),y0,X(h),y1,'stroke:var(--accent);stroke-width:1;opacity:.35');}d+=(i?'L':'M')+X(h).toFixed(1)+','+Y(v).toFixed(1);}
+      P(svg,d,'fill:none;stroke:var(--bad);stroke-width:1.5');T(svg,X(.4),y0+14,'purple lines = major GC (stop-the-world)',{style:'font-size:12px;fill:var(--accent);font-weight:700'});
+      $('#mg-note').innerHTML='Every p99 spike lines up with a major garbage collection. Lower the allocation rate (reuse buffers, avoid per-request copies), tune the collector (G1/ZGC pause targets, Go GOGC/GOMEMLIMIT), or give the heap more room.';return;}
+    const Y=v=>y1-v/1.15*(y1-y0),lim=1;T(svg,10,16,'CONTAINER MEMORY (fraction of limit)',{class:'lbl'});
+    L(svg,x0,Y(lim),x1,Y(lim),'stroke:var(--bad);stroke-width:1.5;stroke-dasharray:6 4');T(svg,x1-4,Y(lim)-6,'memory limit',{'text-anchor':'end',style:'font-size:11.5px;fill:var(--bad);font-weight:700'});
+    let heap='',rss='',kills=[],t0=0;
+    for(let i=0;i<=480;i++){const h=i/120,hh=h-t0,saw=(i%20)/20;let hp,rs;
+      if(mode==='healthy'){hp=.35+.25*saw;rs=.72+.02*Math.sin(i/9);}
+      else if(mode==='leak'){hp=.35+.17*hh+.25*saw;rs=hp+.12;}
+      else{hp=.35+.25*saw;rs=.62+.13*hh;}
+      if(mode!=='healthy'&&rs>=lim){kills.push(h);t0=h+.06;hp=.08;rs=.12;}
+      else if(kills.length&&h<kills[kills.length-1]+.06){hp=.08;rs=.12;}
+      heap+=(i?'L':'M')+X(h).toFixed(1)+','+Y(hp).toFixed(1);rss+=(i?'L':'M')+X(h).toFixed(1)+','+Y(Math.min(rs,lim)).toFixed(1);}
+    const kill=kills[0];
+    P(svg,rss,'fill:none;stroke:var(--accent);stroke-width:2.2');P(svg,heap,'fill:none;stroke:var(--g3);stroke-width:1.6');
+    R(svg,x0+10,y0+6,12,12,'fill:var(--accent)',{rx:3});T(svg,x0+28,y0+16,'RSS (what the kernel counts)',{style:'font-size:11.5px'});R(svg,x0+250,y0+6,12,12,'fill:var(--g3)',{rx:3});T(svg,x0+268,y0+16,'language heap',{style:'font-size:11.5px'});
+    kills.forEach((k,j)=>{const x=X(k);L(svg,x,y0+30,x,y1,'stroke:var(--bad);stroke-width:2');T(svg,x>600?x-6:x+6,y1-40,j?'killed again':'OOMKilled, exit 137',{'text-anchor':x>600?'end':'start',style:'font-size:12.5px;fill:var(--bad);font-weight:800'});if(!j)T(svg,x>520?x-6:x+6,y1-24,'restart: cold caches, dropped requests',{'text-anchor':x>520?'end':'start',style:'font-size:11px;fill:var(--bad)'});});
+    $('#mg-note').innerHTML={healthy:'Sawtooth with a flat floor: memory is allocated and collected at the same rate. RSS sits steady below the limit. This is a pass.',
+      leak:'The floor after each collection creeps up: something keeps references (a cache without a bound, a growing list, listeners never removed). In a 10-minute test this looks like normal noise. After a few hours the container crosses its limit and is killed.',
+      native:'The heap is perfectly healthy, yet RSS climbs: the leak is outside the heap (C extensions, tensors, direct buffers, allocator fragmentation). A dashboard showing only heap would never catch it.'}[mode];}
+  seg($('#mg-seg'),[{l:'Healthy',v:'healthy'},{l:'Heap leak',v:'leak'},{l:'Native leak',v:'native'},{l:'GC pauses vs p99',v:'gc'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 05.4 GPU metrics ---------- */
+(function(){
+  const svg=$('#gm-svg');let mode='tiny';
+  const MD={
+    healthy:{k:[[0,100,132]],m:{util:100,sm:92,tensor:68,dram:45},t:'Large batched matrix multiplies keep almost every SM busy and the tensor cores working. Here GPU-Util and the profiling metrics agree.'},
+    tiny:{k:[[0,100,1]],m:{util:100,sm:1,tensor:0,dram:1},t:'One small kernel occupying 1 of 132 SMs, back to back: nvidia-smi says 100% because <i>a</i> kernel is always running. SM Active shows the truth: about 1% of the GPU is in use.'},
+    decode:{k:[[0,100,132]],m:{util:100,sm:85,tensor:12,dram:88},t:'LLM decode at small batch: every SM is busy, but mostly waiting for weights to stream from memory. DRAM Active is high and Tensor Active low: memory-bound. Bigger batches, quantized weights or speculative decoding help; more compute does not.'},
+    starved:{k:[[0,14,132],[30,44,132],[60,74,132],[90,100,132]],m:{util:46,sm:42,tensor:30,dram:20},t:'Kernels run in short bursts with gaps between them: the GPU waits for the CPU (tokenizing, decoding images, parsing JSON, a single-threaded loop, synchronous host-to-device copies). Fix the input pipeline, not the model.'}};
+  function render(){clear(svg);const m=MD[mode],x0=60,x1=740;
+    T(svg,10,16,'KERNEL ACTIVITY OVER 100 ms',{class:'lbl'});R(svg,x0,26,x1-x0,40,'fill:var(--surface-2)',{rx:6});
+    m.k.forEach(([a,b,sms])=>{R(svg,x0+a/100*(x1-x0),26,(b-a)/100*(x1-x0),40,`fill:var(--accent);opacity:${sms>1?.85:.5}`,{rx:5});});
+    T(svg,x0,84,'0 ms',{style:'font-size:11px;fill:var(--muted)'});T(svg,x1,84,'100 ms',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});
+    T(svg,10,110,'STREAMING MULTIPROCESSORS (132 on an H100)',{class:'lbl'});const busy=Math.round(m.m.sm/100*132);
+    for(let i=0;i<132;i++){const c=i%33,r=Math.floor(i/33);R(svg,x0+c*20.6,120+r*20,17,16,i<busy?(mode==='decode'?'fill:var(--g1)':'fill:var(--accent)'):'fill:var(--idle)',{rx:3});}
+    const B=[['GPU-Util (nvidia-smi)',m.m.util,'var(--muted)'],['SM Active',m.m.sm,'var(--accent)'],['Tensor Active',m.m.tensor,'var(--g3)'],['DRAM Active',m.m.dram,'var(--g1)']];
+    B.forEach(([l,v,c],i)=>{const y=212+i*26;T(svg,x0+150,y+14,l,{'text-anchor':'end',style:'font-size:12px;font-weight:700'});R(svg,x0+160,y,500,18,'fill:var(--surface-2)',{rx:4});R(svg,x0+160,y,v/100*500,18,`fill:${c}`,{rx:4});T(svg,x0+666,y+14,v+'%',{style:'font-size:12px;font-weight:800'});});
+    $('#gm-note').innerHTML=m.t+' <span style="color:var(--muted)">(Percentages illustrative.)</span>';}
+  seg($('#gm-seg'),[{l:'Healthy large batch',v:'healthy'},{l:'Tiny kernel',v:'tiny'},{l:'Memory-bound decode',v:'decode'},{l:'CPU-starved',v:'starved'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 05.5 connections and DNS ---------- */
+(function(){
+  const svg=$('#nw-svg');let mode='l4';
+  function render(){clear(svg);
+    if(mode==='dns'){T(svg,10,18,'ONE LOOKUP OF api.example.com FROM A POD (ndots:5, 3 cluster search domains)',{class:'lbl'});
+      const dom=['prod.svc.cluster.local','svc.cluster.local','cluster.local'];let y=36;
+      dom.forEach(d=>['A','AAAA'].forEach(t=>{R(svg,30,y,560,22,'fill:color-mix(in srgb,var(--bad) 14%,var(--surface))',{rx:4});T(svg,40,y+15,`${t.padEnd(4)}  api.example.com.${d}`,{style:'font-size:12px'});T(svg,600,y+15,'NXDOMAIN',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});y+=27;}));
+      ['A','AAAA'].forEach(t=>{R(svg,30,y,560,22,'fill:color-mix(in srgb,var(--ok) 18%,var(--surface))',{rx:4});T(svg,40,y+15,`${t.padEnd(4)}  api.example.com.`,{style:'font-size:12px;font-weight:700'});T(svg,600,y+15,'answer',{style:'font-size:12px;font-weight:800;fill:var(--ok)'});y+=27;});
+      T(svg,30,y+18,'"api.example.com" has 2 dots, fewer than 5, so every search domain',{style:'font-size:12px;font-weight:700'});T(svg,30,y+36,'is tried first: 6 wasted queries, then the real one.',{style:'font-size:12px;font-weight:700'});
+      $('#nw-note').innerHTML='Under load this multiplies DNS traffic and adds latency to every uncached lookup (some resolvers send A and AAAA in parallel, so it is fewer round trips, but the same number of queries). Fix with a trailing dot (<span class="mono">api.example.com.</span>), a lower ndots in the pod\'s dnsConfig, or a DNS cache; check musl-based images (Alpine) after changing ndots.';return;}
+    const cl=[0,1,2,3],pods=4,x0=40,xp=430;T(svg,x0,18,'CLIENTS',{class:'lbl'});T(svg,xp,18,'PODS (pod 4 just added by autoscaling)',{class:'lbl'});
+    const map={l4:[0,0,1,2],l7:null,age:[3,0,1,2]}[mode];const load=[0,0,0,0];
+    if(mode==='l7'){cl.forEach(c=>{for(let p=0;p<pods;p++){L(svg,x0+110,48+c*62,xp,48+p*62,'stroke:var(--accent);stroke-width:1.4;opacity:.45');load[p]+=25;}});}
+    else cl.forEach(c=>{const p=map[c];P(svg,`M${x0+110},${48+c*62}C${(x0+110+xp)/2},${48+c*62} ${(x0+110+xp)/2},${48+p*62} ${xp},${48+p*62}`,'fill:none;stroke:var(--accent);stroke-width:3');load[p]+=100;});
+    T(svg,(x0+110+xp)/2,300,mode==='l7'?'proxy spreads each request':mode==='age'?'connections recycled every few minutes':'one long-lived HTTP/2 connection per client',{'text-anchor':'middle',style:'font-size:12px;font-weight:700;fill:var(--muted)'});
+    cl.forEach(c=>{R(svg,x0,34+c*62,110,28,'fill:var(--surface-2);stroke:var(--line)',{rx:6});T(svg,x0+55,52+c*62,`client ${c+1}`,{'text-anchor':'middle',style:'font-size:12px;font-weight:700'});});
+    for(let p=0;p<pods;p++){const y=34+p*62,mx=200;R(svg,xp,y,90,28,p===3?'fill:var(--accent-soft);stroke:var(--accent)':'fill:var(--surface-2);stroke:var(--line)',{rx:6});T(svg,xp+45,y+18,`pod ${p+1}`,{'text-anchor':'middle',style:'font-size:12px;font-weight:700'});
+      R(svg,xp+100,y+4,load[p]/mx*120,20,`fill:${load[p]>=200?'var(--bad)':load[p]===0?'var(--idle)':'var(--g3)'}`,{rx:4});T(svg,xp+106+load[p]/mx*120,y+19,load[p]?load[p]+'%':'0%: idle',{style:`font-size:11.5px;font-weight:800;${load[p]===0?'fill:var(--bad)':''}`});}
+    $('#nw-note').innerHTML={l4:'kube-proxy picks a pod once per connection. Clients 1 and 2 happened to land on pod 1 (200% of its share, queueing), pod 4 gets nothing. Autoscaling added capacity nobody uses, and p99 stays bad.',
+      l7:'A layer-7 proxy or mesh (Envoy, Linkerd, Istio) or client-side load balancing spreads individual requests, so every pod, including the new one, gets an even share.',
+      age:'Setting a maximum connection age on the server (for example gRPC MaxConnectionAge) makes clients reconnect periodically; each reconnect is a new chance to land on the new pod. Simple, but rebalancing is only as fast as the age.'}[mode];}
+  seg($('#nw-seg'),[{l:'HTTP/2 through a ClusterIP (L4)',v:'l4'},{l:'L7 proxy, per request',v:'l7'},{l:'Max connection age',v:'age'},{l:'DNS ndots:5',v:'dns'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 05.6 probes ---------- */
+(function(){
+  const svg=$('#pb-svg');let mode='shared';
+  function render(){clear(svg);const x0=112,x1=740,X=s=>x0+s/60*(x1-x0),sep=mode==='sep';
+    for(let s=0;s<=60;s+=10){L(svg,X(s),24,X(s),262,'stroke:var(--line);stroke-dasharray:3 3');T(svg,X(s),280,s+' s',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});}
+    T(svg,10,18,'POD A',{class:'lbl'});T(svg,x0-8,48,'worker',{'text-anchor':'end',style:'font-size:12px;font-weight:700'});
+    const busy=[[3,52]];busy.forEach(([a,b])=>R(svg,X(a),34,X(b)-X(a),24,'fill:var(--g1)',{rx:4}));T(svg,X(4),50,'burst of long requests keeps the single worker busy',{style:'font-size:11.5px;font-weight:700'});
+    T(svg,x0-8,92,'liveness',{'text-anchor':'end',style:'font-size:12px;font-weight:700'});let fails=0,killed=null;
+    for(let s=10;s<=60;s+=10){if(killed!==null&&s>killed)break;const inBusy=s>3&&s<52&&!sep;if(inBusy)fails++;else fails=0;const x=X(s);
+      C(svg,x,88,9,inBusy?'fill:var(--bad)':'fill:var(--ok)');T(svg,x,92,inBusy?'✗':'✓',{'text-anchor':'middle',style:'font-size:11px;font-weight:800;fill:#fff'});if(inBusy)T(svg,x,112,`fail ${fails}/3`,{'text-anchor':'middle',style:'font-size:11px;fill:var(--bad);font-weight:700'});
+      if(fails===3){killed=s;}}
+    if(killed){R(svg,X(killed),126,X(60)-X(killed),24,'fill:color-mix(in srgb,var(--bad) 16%,var(--surface));stroke:var(--bad)',{rx:4});T(svg,X(killed)+6,142,'restart: requests dropped',{style:'font-size:11.5px;font-weight:800;fill:var(--bad)'});
+      T(svg,10,178,'PODS B, C',{class:'lbl'});R(svg,X(0),188,X(killed)-X(0),22,'fill:var(--g3)',{rx:4});R(svg,X(killed),188,X(60)-X(killed),22,'fill:var(--bad)',{rx:4});T(svg,X(killed)+6,203,'take A\'s load → probes fail',{style:'font-size:11.5px;font-weight:800;fill:#fff'});
+      T(svg,x0,236,'A pod that was only busy was killed, and the load it',{style:'font-size:12.5px;font-weight:700'});T(svg,x0,254,'shed knocks over the rest: a cascade.',{style:'font-size:12.5px;font-weight:700'});}
+    else{T(svg,x0-8,140,'health thread',{'text-anchor':'end',style:'font-size:12px;font-weight:700'});R(svg,X(0),128,X(60)-X(0),20,'fill:var(--g3);opacity:.5',{rx:4});T(svg,X(1),142,'separate thread answers in < 1 ms, whatever the worker is doing',{style:'font-size:11.5px;font-weight:700'});
+      T(svg,x0-8,190,'readiness',{'text-anchor':'end',style:'font-size:12px;font-weight:700'});R(svg,X(20),178,X(45)-X(20),20,'fill:var(--g1);opacity:.7',{rx:4});T(svg,X(20)+6,192,'queue too deep → not ready: traffic goes elsewhere, pod kept',{style:'font-size:11.5px;font-weight:700'});
+      T(svg,x0,240,'The pod stays alive, sheds new traffic while saturated, and recovers on its own.',{style:'font-size:12.5px;font-weight:700'});}
+    $('#pb-note').innerHTML=sep?'Liveness answers "is the process stuck?", not "is it busy?". Busy is readiness\'s job: it removes the pod from load balancing without restarting it.':'Defaults: probe every 10 s, 1 s timeout, 3 failures in a row → restart. With <span class="mono">/healthz</span> on the same single worker, 30 seconds of busy is enough to kill the pod.';}
+  seg($('#pb-seg'),[{l:'Probe on the busy worker',v:'shared'},{l:'Separate health thread + readiness',v:'sep'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 06 pitfalls ---------- */
+(function(){
+  const svg=$('#pf-svg');let mode='avg';
+  const rng=mulberry32(11);
+  const podA=[...Array(1000)].map(()=>20+rng()*25),podB=[...Array(1000)].map(()=>rng()<.12?600+rng()*300:25+rng()*25);
+  const okLat=[...Array(1000)].map(()=>80+Math.pow(rng(),2)*240);
+  function hist(vals,x0,y0,w,h,maxV,col,lab){const bins=40,cnt=new Array(bins).fill(0);vals.forEach(v=>cnt[Math.min(bins-1,Math.floor(v/maxV*bins))]++);const mc=Math.max(...cnt);
+    cnt.forEach((c,i)=>{if(c){const hh=Math.max(3,Math.sqrt(c/mc)*h);R(svg,x0+i*w/bins,y0+h-hh,w/bins-1,hh,`fill:${col}`,{rx:1});}});L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line)');T(svg,x0,y0-6,lab,{style:'font-size:12px;font-weight:700'});}
+  function render(){clear(svg);
+    if(mode==='avg'){const a=pct(podA,.95),b=pct(podB,.95),all=pct(podA.concat(podB),.95),av=(a+b)/2,x0=40,w=660,maxV=900,X=v=>x0+v/maxV*w;
+      hist(podA,x0,40,w,60,maxV,'var(--g3)',`pod A: 1000 requests, p95 ${ms(a)}`);hist(podB,x0,140,w,60,maxV,'var(--g1)',`pod B (noisy neighbour, 12% slow): 1000 requests, p95 ${ms(b)}`);hist(podA.concat(podB),x0,240,w,60,maxV,'var(--accent)',`merged: 2000 requests, true p95 ${ms(all)}`);
+      [[av,'avg of p95s','var(--bad)'],[all,'true p95','var(--accent)']].forEach(([v,l,c],i)=>{L(svg,X(v),228,X(v),304,`stroke:${c};stroke-width:2.2;stroke-dasharray:${i?'0':'5 3'}`);T(svg,i?X(v)+6:X(v)-6,i?262:276,l+' '+ms(v),{'text-anchor':i?'start':'end',style:`font-size:12px;font-weight:800;fill:${c}`});});
+      stats($('#pf-stats'),[{v:ms(av),l:'average of the two p95s',c:'warn'},{v:ms(all),l:'p95 of all requests'},{v:Math.round((1-av/all)*100)+'% low',l:'the average understates by'}]);
+      $('#pf-note').innerHTML=`Pod B's slow 12% puts its p95 at ${ms(b)}; pod A's is ${ms(a)}. Their average, ${ms(av)}, is not the p95 of anything: across all requests 6% are slow, so the real p95 is ${ms(all)}. With other mixes the average overstates instead. The only safe method: merge the raw data or histograms first, then take the percentile.`;return;}
+    if(mode==='fail'){const errs=[...Array(430)].map(()=>2+rng()*2),mix=okLat.concat(errs),x0=40,w=660,maxV=340,X=v=>x0+v/maxV*w;
+      hist(okLat,x0,50,w,80,maxV,'var(--g3)',`healthy run: 1000 successes, p50 ${ms(pct(okLat,.5))}`);hist(mix,x0,190,w,80,maxV,'var(--bad)',`failing run: same successes + 430 instant 503 errors, p50 ${ms(pct(mix,.5))}`);
+      [[pct(okLat,.5),50,130],[pct(mix,.5),190,270]].forEach(([v,a,b])=>{L(svg,X(v),a,X(v),b+4,'stroke:var(--ink);stroke-width:2');T(svg,X(v)+5,a+12,'p50',{style:'font-size:12px;font-weight:800'});});
+      stats($('#pf-stats'),[{v:ms(pct(okLat,.5)),l:'p50, healthy'},{v:ms(pct(mix,.5)),l:'p50, 30% errors',c:'warn'},{v:'30%',l:'error rate the latency chart hides'}]);
+      $('#pf-note').innerHTML='A server that rejects requests instantly looks <i>faster</i>: the fast failures pull the median down. Always chart latency per status, put error rate beside it, and fail the run on errors, not only on latency.';return;}
+    if(mode==='gen'){const x0=70,x1=720,y0=30,y1=270,X=v=>x0+v/2000*(x1-x0),Y=v=>y1-v/2000*(y1-y0);axes(svg,x0,y0,x1,y1);
+      [0,500,1000,1500,2000].forEach(v=>{T(svg,X(v),y1+16,String(v),{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});T(svg,x0-6,Y(v)+4,String(v),{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});});
+      T(svg,x1,y1+32,'target rate (req/s) →',{'text-anchor':'end',class:'lbl'});T(svg,10,y0-10,'ACHIEVED RATE',{class:'lbl'});
+      let d1='',d2='',d3='';for(let v=0;v<=2000;v+=20){const ach=v<900?v:900+120*(1-Math.exp(-(v-900)/300));const cpu=Math.min(100,v/9);d1+=(v?'L':'M')+X(v)+','+Y(ach);d2+=(v?'L':'M')+X(v)+','+Y(v);d3+=(v?'L':'M')+X(v)+','+(y1-cpu/100*(y1-y0));}
+      P(svg,d2,'fill:none;stroke:var(--muted);stroke-dasharray:5 4;stroke-width:1.5');P(svg,d1,'fill:none;stroke:var(--accent);stroke-width:3');P(svg,d3,'fill:none;stroke:var(--bad);stroke-width:2');
+      T(svg,X(1500),Y(1560),'what you asked for',{style:'font-size:12px;fill:var(--muted)'});T(svg,X(1250),Y(1080),'what the tool managed to send',{style:'font-size:12px;fill:var(--accent);font-weight:700'});T(svg,X(940),y0+14,'generator CPU hits 100%',{style:'font-size:12px;fill:var(--bad);font-weight:700'});
+      R(svg,X(900),y0,X(2000)-X(900),y1-y0,'fill:var(--bad);opacity:.06');
+      stats($('#pf-stats'),[{v:'~900/s',l:'the tool\'s own ceiling'},{v:'< 70%',l:'keep generator CPU below'},{v:'dropped_iterations',l:'k6 metric to alert on'}]);
+      $('#pf-note').innerHTML='Past about 900 requests/s the generator itself is out of CPU. The server looks like it "plateaued", but it was never offered more. Watch the generator\'s CPU and its scheduled-vs-sent gap, and add generators until the result stops changing.';return;}
+    if(mode==='cache'){const x0=60;T(svg,10,18,'CACHE HIT RATE AND p95',{class:'lbl'});
+      const rows=[['5 repeated test inputs',99.9,ms(18),'var(--g3)'],['realistic mix (long tail of rare inputs)',62,ms(140),'var(--bad)']];
+      rows.forEach(([l,h,p,c],i)=>{const y=40+i*110;T(svg,x0,y+14,l,{style:'font-size:13px;font-weight:800'});R(svg,x0,y+24,560,30,'fill:var(--surface-2)',{rx:6});R(svg,x0,y+24,h/100*560,30,`fill:${c}`,{rx:6});T(svg,x0+10,y+44,`hit rate ${h}%`,{style:'font-size:12.5px;font-weight:800'});T(svg,x0,y+78,`p95 ${p}`,{style:`font-size:15px;font-weight:800;fill:${c}`});});
+      T(svg,x0,280,'Same server, same rate. Only the inputs changed. (Illustrative.)',{style:'font-size:12px;fill:var(--muted)'});
+      stats($('#pf-stats'),[{v:'sample real inputs',l:'or replay anonymized traffic'},{v:'vary sizes',l:'min, p50, p95, max payloads'}]);
+      $('#pf-note').innerHTML='A handful of repeated inputs hits every cache: CDN, application, database buffer pool, LLM prefix cache. Users send a long tail of different inputs; the misses are what your latency target has to survive.';}}
+  seg($('#pf-seg'),[{l:'Averaging percentiles',v:'avg'},{l:'Fast failures',v:'fail'},{l:'Saturated generator',v:'gen'},{l:'Cache illusion',v:'cache'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 07.1 replicas ---------- */
+(function(){
+  const svg=$('#rp-svg'),p=$('#rp-p'),r=$('#rp-r'),u=$('#rp-u'),z=$('#rp-z');
+  function render(){clear(svg);const peak=+p.value,R1=+r.value,U=+u.value/100,Z=+z.value;$('#rp-pv').textContent=peak+' req/s';$('#rp-rv').textContent=R1+' req/s';$('#rp-uv').textContent=Math.round(U*100)+'%';$('#rp-zv').textContent=Z;
+    const n1=Math.ceil(peak/(U*R1)),n2=Z>1?Math.ceil(peak/R1*Z/(Z-1)):0;let N=Math.max(n1,n2);N=Math.ceil(N/Z)*Z;const per=N/Z,load=peak/N,lost=Z>1?peak/(N-per):Infinity;
+    const zw=(720-(Z-1)*14)/Z,zh=170;T(svg,20,18,`${N} PODS ACROSS ${Z} ZONE${Z>1?'S':''}: colour = load as a share of R_sla`,{class:'lbl'});
+    for(let k=0;k<Z;k++){const zx=20+k*(zw+14);R(svg,zx,28,zw,zh,`fill:var(--surface-2);stroke:${k===Z-1&&Z>1?'var(--bad)':'var(--line)'};stroke-dasharray:${k===Z-1&&Z>1?'5 4':'0'}`,{rx:10});
+      T(svg,zx+10,46,`zone ${String.fromCharCode(97+k)}`+(k===Z-1&&Z>1?'  (if lost)':''),{style:'font-size:12px;font-weight:700'});
+      const W0=zw-20,H0=zh-44,show=Math.min(per,120),cols=Math.max(1,Math.ceil(Math.sqrt(show*W0/H0))),rows=Math.ceil(show/cols),cs=Math.min(W0/cols,H0/rows,64);const f=load/R1;
+      for(let i=0;i<show;i++){const cx=zx+10+(i%cols)*cs,cy=56+Math.floor(i/cols)*cs;R(svg,cx,cy,cs-5,cs-5,`fill:${f>1?'var(--bad)':f>.75?'var(--g1)':'var(--g3)'}`,{rx:Math.min(6,cs/5)});}
+      if(per>show)T(svg,zx+10,zh+22,`+${per-show} more`,{style:'font-size:11px;fill:var(--muted)'});}
+    T(svg,20,236,`Normal: ${load.toFixed(0)} req/s per pod = ${Math.round(load/R1*100)}% of R_sla.`,{style:'font-size:13px;font-weight:700'});
+    if(Z>1)T(svg,20,258,`One zone down: ${lost.toFixed(0)} req/s per remaining pod = ${Math.round(lost/R1*100)}% of R_sla${lost>R1?': breach':''}.`,{style:`font-size:13px;font-weight:700;fill:${lost>R1?'var(--bad)':'var(--ok)'}`});
+    stats($('#rp-stats'),[{v:n1,l:'pods for the utilization target'},{v:Z>1?n2:'–',l:'pods to survive a zone loss'},{v:N,l:'replicas (rounded to zones)',c:'good'},{v:n2>n1?'zone loss':'utilization',l:'which rule decided'}]);}
+  [p,r,u,z].forEach(e=>e.addEventListener('input',render));render();
+})();
+
+/* ---------- 07.2 autoscaling lag ---------- */
+(function(){
+  const svg=$('#hp-svg'),g=$('#hp-g'),tr=$('#hp-t'),cs=$('#hp-c');let node=0;
+  function sim(){const growth=+g.value/100/60,trig=+tr.value/100,cold=+cs.value,R1=100,T0=Math.round(trig*0.85*R1*6);/* start just under the trigger with 6 pods */
+    let pods=6,pending=[],out=[],metric=[],lastEval=-15;const lag=30;
+    for(let t=0;t<=900;t+=5){const traffic=T0*(1+growth*t);pending=pending.filter(([ready,n])=>{if(t>=ready){pods+=n;return false;}return true;});
+      const util=traffic/(pods*R1);metric.push([t,util]);const seen=(metric.find(([tt])=>tt>=t-lag)||[0,util])[1];
+      if(t-lastEval>=15){lastEval=t;const want=Math.ceil(pods*seen/trig),inflight=pending.reduce((a,[,n])=>a+n,0);if(want>pods+inflight)pending.push([t+node+cold,want-pods-inflight]);}
+      out.push([t,traffic,pods*R1,util]);}
+    return out;}
+  function render(){clear(svg);$('#hp-gv').textContent=g.value+'% per min';$('#hp-tv').textContent=tr.value+'%';$('#hp-cv').textContent=cs.value+' s';
+    const d=sim(),x0=60,x1=740,y0=24,y1=250,X=t=>x0+t/900*(x1-x0),U=v=>y1-Math.min(v,1.6)/1.6*(y1-y0);axes(svg,x0,y0,x1,y1);
+    [0,.5,1,1.5].forEach(v=>{L(svg,x0,U(v),x1,U(v),'stroke:var(--line);stroke-dasharray:3 4');T(svg,x0-6,U(v)+4,Math.round(v*100)+'%',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});});
+    for(let m=0;m<=15;m+=3)T(svg,X(m*60),y1+16,m+' min',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'});
+    L(svg,x0,U(1),x1,U(1),'stroke:var(--bad);stroke-width:1.5');T(svg,x1-4,U(1)-6,'100% of R_sla: latency target breached above',{'text-anchor':'end',style:'font-size:11px;fill:var(--bad);font-weight:700'});
+    L(svg,x0,U(+tr.value/100),x1,U(+tr.value/100),'stroke:var(--accent);stroke-dasharray:6 4');T(svg,x1-4,U(+tr.value/100)+15,'scale-out trigger',{'text-anchor':'end',style:'font-size:11px;fill:var(--accent);font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:4'});
+    let du='',over=0,peak=0;d.forEach(([t,,,u],i)=>{du+=(i?'L':'M')+X(t).toFixed(1)+','+U(u).toFixed(1);if(u>1)over+=5;peak=Math.max(peak,u);});
+    d.forEach(([t,,,u],i)=>{if(u>1&&i)R(svg,X(t-5),U(Math.min(u,1.6)),X(t)-X(t-5),U(1)-U(Math.min(u,1.6)),'fill:var(--bad);opacity:.25');});
+    P(svg,du,'fill:none;stroke:var(--ink);stroke-width:2.4');T(svg,10,16,'UTILIZATION OF CURRENT CAPACITY',{class:'lbl'});
+    let prev=d[0][2];d.forEach(([t,,cap])=>{if(cap>prev){L(svg,X(t),y1,X(t),y1-14,'stroke:var(--ok);stroke-width:2.5');prev=cap;}});T(svg,x1-4,y1-18,'green ticks = new pods ready',{'text-anchor':'end',style:'font-size:11px;fill:var(--ok);font-weight:700'});
+    stats($('#hp-stats'),[{v:Math.round(peak*100)+'%',l:'peak utilization',c:peak>1?'warn':'good'},{v:over?Math.round(over)+' s':'0 s',l:'time over target'},{v:(30+15+node+ +cs.value)+' s',l:'delay: metric + eval + node + cold start'}]);
+    $('#hp-note').innerHTML=peak>1?'The trigger fired, but by the time the new pods were ready the traffic had already outgrown them. Lower the trigger, cut the cold start (smaller images, cached models, pre-pulled nodes), keep spare nodes, or scale on a leading signal such as queue depth.':'Headroom covers the delay: new pods arrive before utilization reaches 100%. Try a slower cold start or faster growth to see where this breaks.';}
+  seg($('#hp-seg'),[{l:'spare node ready',v:0},{l:'needs a new node (+90 s)',v:90}],node,v=>{node=v;render();});
+  [g,tr,cs].forEach(e=>e.addEventListener('input',render));render();
+})();
+
+/* ---------- 08 guardrails ---------- */
+(function(){
+  const svg=$('#gr-svg'),la=$('#gr-l'),at=$('#gr-a');let mode='retry';
+  function render(){clear(svg);$('#gr-ctl').style.display=mode==='retry'?'contents':'none';
+    if(mode==='retry'){const Ly=+la.value,Ay=+at.value;$('#gr-lv').textContent=Ly;$('#gr-av').textContent=Ay;
+      T(svg,10,18,'ONE USER REQUEST, BOTTOM SERVICE FAILING: calls reaching each layer',{class:'lbl'});
+      const names=['gateway','service A','service B','service C','service D','database'];let calls=1;
+      for(let i=0;i<=Ly;i++){const y=34+i*(250/(Ly+1)),n=Math.pow(Ay,i),w=Math.min(470,Math.log10(n+1)/Math.log10(Math.pow(5,5)+1)*440+30);
+        R(svg,170,y,w,Math.min(34,250/(Ly+1)-8),`fill:${i===Ly?'var(--bad)':'var(--accent)'};opacity:${.45+.5*i/Math.max(1,Ly)}`,{rx:5});
+        T(svg,160,y+Math.min(34,250/(Ly+1)-8)/2+5,i===Ly?names[5]:names[i],{'text-anchor':'end',style:'font-size:12px;font-weight:700'});T(svg,178+w,y+Math.min(34,250/(Ly+1)-8)/2+5,n.toLocaleString()+' call'+(n>1?'s':''),{style:'font-size:12.5px;font-weight:800'});}
+      const tot=Math.pow(Ay,Ly),bud=Math.pow(Math.min(Ay,1.1),Ly);T(svg,20,298,`${Array(Ly).fill(Ay).join(' × ')} = ${tot.toLocaleString()}× load on the failing service.`,{style:'font-size:12.5px;font-weight:800'});T(svg,20,316,`With a 10% retry budget per layer: at most ${bud.toFixed(2)}×.`,{style:'font-size:12.5px;font-weight:800;fill:var(--ok)'});
+      $('#gr-note').innerHTML='Each layer retries the whole subtree below it, so attempts multiply. The service that is already failing receives the most extra load, which keeps it down. Retry in one place, back off exponentially with jitter, and stop when the retry budget is spent.';return;}
+    if(mode==='shed'){const x0=70,x1=720,y0=30,y1=260,X=v=>x0+v/2*(x1-x0),Y=v=>y1-v/1.2*(y1-y0);axes(svg,x0,y0,x1,y1);
+      [0,.5,1,1.5,2].forEach(v=>T(svg,X(v),y1+16,Math.round(v*100)+'%',{'text-anchor':'middle',style:'font-size:11px;fill:var(--muted)'}));[0,.5,1].forEach(v=>T(svg,x0-6,Y(v)+4,Math.round(v*100)+'%',{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'}));
+      T(svg,x1,y1+32,'offered load (share of capacity) →',{'text-anchor':'end',class:'lbl'});T(svg,10,y0-12,'GOODPUT (requests that succeed within their deadline)',{class:'lbl'});
+      let a='',b='';for(let v=0;v<=2;v+=.02){const no=v<=1?v:Math.max(0,1-(v-1)*2.2),sh=Math.min(v,0.97);a+=(v?'L':'M')+X(v).toFixed(1)+','+Y(no).toFixed(1);b+=(v?'L':'M')+X(v).toFixed(1)+','+Y(sh).toFixed(1);}
+      P(svg,b,'fill:none;stroke:var(--ok);stroke-width:3');P(svg,a,'fill:none;stroke:var(--bad);stroke-width:3');L(svg,X(1),y0,X(1),y1,'stroke:var(--muted);stroke-dasharray:4 3');
+      T(svg,X(1.05),Y(1.03),'load shedding: excess rejected fast',{style:'font-size:12px;font-weight:800;fill:var(--ok)'});T(svg,X(1.2),Y(.25),'unbounded queue: everything late',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});
+      $('#gr-note').innerHTML='Without shedding, every request queues; once queueing exceeds the callers\' timeouts, the server spends its capacity on requests nobody is waiting for, and goodput falls toward zero. Rejecting the excess immediately keeps goodput at capacity and gives clients a clear signal to back off. (Curves illustrative.)';return;}
+    /* timeouts */T(svg,10,18,'TIMEOUTS MUST SHRINK INWARD',{class:'lbl'});
+    const L4=[['browser / client',10,'var(--g3)'],['API gateway',8,'var(--accent)'],['service',5,'var(--g1)'],['database call',2,'var(--g0)']];
+    L4.forEach(([l,s,c],i)=>{const y=34+i*44;R(svg,190,y,s/10*520,30,`fill:${c}`,{rx:5});T(svg,180,y+20,l,{'text-anchor':'end',style:'font-size:12.5px;font-weight:700'});T(svg,198,y+20,s+' s',{style:'font-size:12.5px;font-weight:800'});});
+    R(svg,190,220,4/10*520,30,'fill:url(#hatchBad)',{rx:5});T(svg,180,240,'inverted: service 4 s,',{'text-anchor':'end',style:'font-size:12px;font-weight:700;fill:var(--bad)'});T(svg,180,256,'gateway gave up at 3 s',{'text-anchor':'end',style:'font-size:12px;font-weight:700;fill:var(--bad)'});
+    L(svg,190+3/10*520,214,190+3/10*520,256,'stroke:var(--bad);stroke-width:2.5');T(svg,198+4/10*520,240,'1 s of work nobody will read (zombie work)',{style:'font-size:12px;font-weight:800;fill:var(--bad)'});
+    T(svg,20,292,'Better than fixed numbers: pass the remaining deadline down',{style:'font-size:12.5px;font-weight:700'});T(svg,20,310,'with each request (gRPC deadlines do this).',{style:'font-size:12.5px;font-weight:700'});
+    $('#gr-note').innerHTML='Each layer\'s timeout covers the layers below it plus its own work. When an inner timeout is longer than the caller\'s, the inner service keeps working after the caller has gone, wasting exactly the capacity an overloaded system needs.';}
+  seg($('#gr-seg'),[{l:'Retry amplification',v:'retry'},{l:'Goodput and load shedding',v:'shed'},{l:'Timeout nesting',v:'to'}],mode,v=>{mode=v;render();});[la,at].forEach(e=>e.addEventListener('input',render));render();
+})();
+
+/* ---------- 09 LLM serving ---------- */
+(function(){
+  const svg=$('#lm-svg');let mode='near';
+  const SLO={ttft:1000,itl:50};
+  function sim(m){const rng=mulberry32(m==='low'?1:m==='near'?2:3),n=8,rows=[];
+    const q=m==='low'?[0,0,0,0,0,0,0,0]:m==='near'?[60,0,250,120,400,0,980,300]:[900,1400,2600,1800,3300,2200,4100,2900];
+    const itl=m==='low'?22:m==='near'?38:64;
+    for(let i=0;i<n;i++){const arr=i*450+rng()*200,pin=200+Math.floor(rng()*3800),out=40+Math.floor(rng()*160),pre=pin*0.09+20;
+      const st=arr+q[i],ttft=q[i]+pre,toks=[];let t=st+pre;const pre_empt=m==='over'&&(i===2||i===5)?[t+out*itl*.4,1500]:null;
+      for(let k=0;k<out;k++){t+=itl*(0.8+rng()*.5);if(pre_empt&&t>pre_empt[0]&&!pre_empt.done){t+=pre_empt[1];pre_empt.done=1;}toks.push(t);}
+      rows.push({arr,q:q[i],pre,ttft,toks,pin,out,pe:pre_empt});}
+    return rows;}
+  function render(){clear(svg);const rows=sim(mode),x0=80,x1=740,tmax=Math.max(...rows.map(r=>r.toks[r.toks.length-1])),X=t=>x0+t/tmax*(x1-x0);
+    T(svg,10,16,'8 STREAMED REQUESTS',{class:'lbl'});
+    rows.forEach((r,i)=>{const y=28+i*30;T(svg,x0-8,y+15,`${r.pin} in`,{'text-anchor':'end',style:'font-size:11px;fill:var(--muted)'});
+      if(r.q>0)R(svg,X(r.arr),y+3,X(r.arr+r.q)-X(r.arr),16,'fill:var(--idle)',{rx:3});
+      R(svg,X(r.arr+r.q),y+3,Math.max(2,X(r.arr+r.q+r.pre)-X(r.arr+r.q)),16,'fill:var(--g0)',{rx:3});
+      r.toks.forEach((t,k)=>{if(k%3===0)L(svg,X(t),y+5,X(t),y+17,'stroke:var(--g3);stroke-width:1.6');});
+      if(r.pe)R(svg,X(r.pe[0]),y+3,X(r.pe[0]+r.pe[1])-X(r.pe[0]),16,'fill:url(#hatchBad)',{rx:3});
+      const ok=r.ttft<=SLO.ttft&&(r.toks[r.toks.length-1]-r.toks[0])/(r.toks.length-1)<=SLO.itl;T(svg,X(r.toks[r.toks.length-1])+6,y+15,ok?'✓':'✗',{style:`font-size:13px;font-weight:800;fill:${ok?'var(--ok)':'var(--bad)'}`});});
+    const ly=280;[['queued','var(--idle)'],['prefill (sets TTFT)','var(--g0)'],['decode: one tick per 3 tokens','var(--g3)'],['preempted (KV cache full)','url(#hatchBad)']].forEach(([l,c],i)=>{const lx=20+[0,100,270,510][i];R(svg,lx,ly,14,14,`fill:${c}`,{rx:3});T(svg,lx+20,ly+12,l,{style:'font-size:11.5px'});});
+    T(svg,20,ly+36,`✓ = TTFT ≤ ${ms(SLO.ttft)} and mean ITL ≤ ${ms(SLO.itl)}. Left: prompt tokens. Illustrative timings.`,{style:'font-size:11.5px;fill:var(--muted)'});
+    const ttft=rows.map(r=>r.ttft),itl=rows.map(r=>(r.toks[r.toks.length-1]-r.toks[0])/(r.toks.length-1)),good=rows.filter((r,i)=>r.ttft<=SLO.ttft&&itl[i]<=SLO.itl).length;
+    stats($('#lm-stats'),[{v:ms(pct(ttft,.5)),l:'TTFT p50'},{v:ms(Math.max(...ttft)),l:'TTFT worst',c:Math.max(...ttft)>SLO.ttft?'warn':''},{v:ms(pct(itl,.5)),l:'ITL p50'},{v:good+' / 8',l:'met the targets (goodput share)',c:good<8?'warn':'good'}]);
+    $('#lm-note').innerHTML={low:'Light load: no queue, TTFT is just prefill (longer prompts take longer), tokens stream evenly. Every request meets both targets.',
+      near:'Near capacity: requests wait for a slot or token budget before prefill, so TTFT grows and becomes uneven; more sequences share each decode step, so ITL rises. Tokens per second is at its highest here, but some requests already miss the TTFT target.',
+      over:'Overloaded: queues of seconds, ITL past its target, and the KV cache fills so the scheduler preempts requests mid-stream (hatched), which then recompute. Throughput still looks high; goodput has collapsed.'}[mode];}
+  seg($('#lm-seg'),[{l:'Low load',v:'low'},{l:'Near capacity',v:'near'},{l:'Overloaded',v:'over'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* layout: split each figure section into a text column and a figure column */
+document.querySelectorAll('main section').forEach(sec=>{if(!sec.querySelector(':scope > .fig'))return;
+  const t=document.createElement('div'),f=document.createElement('div');t.className='col-text';f.className='col-fig';
+  [...sec.children].forEach(ch=>{(ch.classList.contains('fig')?f:t).appendChild(ch);});sec.append(t,f);sec.classList.add('split');});
+/* nav highlight */
+(function(){const links=[...document.querySelectorAll('nav.rail a')],secs=[...document.querySelectorAll('main section[id]')],rail=document.querySelector('nav.rail');let cur=null,tick=0;
+  function upd(){tick=0;const line=innerHeight*0.3;let act=null;for(const s of secs){if(s.getBoundingClientRect().top<=line)act=s;else break;}
+    if(secs.length&&secs[0].getBoundingClientRect().top>line)act=null;if(act===cur)return;cur=act;
+    links.forEach(l=>l.classList.toggle('on',!!act&&l.getAttribute('href')==='#'+act.id));
+    const on=links.find(l=>l.classList.contains('on'));if(on&&rail){const r=on.getBoundingClientRect(),rr=rail.getBoundingClientRect();if(r.top<rr.top+40||r.bottom>rr.bottom-40)rail.scrollTo({top:rail.scrollTop+(r.top-rr.top)-rr.height/2,behavior:RM?'auto':'smooth'});}}
+  addEventListener('scroll',()=>{if(!tick)tick=requestAnimationFrame(upd);},{passive:true});addEventListener('resize',upd);
+  links.forEach(l=>l.addEventListener('click',()=>{const s=document.querySelector(l.getAttribute('href'));setTimeout(()=>{cur=s;links.forEach(x=>x.classList.toggle('on',x===l));},RM?0:700);}));upd();})();
+
+(function(){
+  const skip=el=>el.closest('a,svg,script,style,nav,button,.formula');
+  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/([Ss]ection|Extras) (0\d|1\d|A\d|X\d)/.test(n.nodeValue)&&!skip(n.parentElement)?1:2});
+  const list=[];while(walk.nextNode())list.push(walk.currentNode);
+  list.forEach(n=>{const span=document.createElement('span');span.innerHTML=secLink(n.nodeValue.replace(/&/g,'&amp;').replace(/</g,'&lt;'));n.replaceWith(...span.childNodes);});
+  const back=document.createElement('button');back.type='button';back.className='backbtn';back.textContent='← back';back.hidden=true;document.body.appendChild(back);
+  let ret=null;
+  document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||a.closest('nav'))return;ret=window.scrollY;back.hidden=false;},true);
+  back.onclick=()=>{if(ret!==null)window.scrollTo({top:ret,behavior:'smooth'});ret=null;back.hidden=true;};
+})();
+
+/* contrast guard: after any SVG redraw, re-colour labels that are too faint on what sits behind them */
+(function(){
+  const rgb=s=>{const m=String(s).match(/rgba?\(([^)]+)\)/);if(!m)return null;const v=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);return {r:v[0],g:v[1],b:v[2],a:v.length>3?v[3]:1};};
+  const lum=c=>{const f=x=>{x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4);};return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b);};
+  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const mix=(f,b,a)=>({r:f.r*a+b.r*(1-a),g:f.g*a+b.g*(1-a),b:f.b*a+b.b*(1-a)});
+  const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+  const col=v=>{probe.style.color=`var(${v})`;return rgb(getComputedStyle(probe).color);};
+  function bgOf(el){while(el&&el!==document.documentElement){const c=rgb(getComputedStyle(el).backgroundColor);if(c&&c.a>0.5)return c;el=el.parentElement;}return col('--bg');}
+  function fix(svg){if(!svg.isConnected)return;const sr=svg.getBoundingClientRect();if(!sr.width)return;
+    const ink=col('--ink'),onf=col('--on-fill'),page=bgOf(svg);
+    const shapes=[...svg.querySelectorAll('rect,circle,ellipse,polygon,path')];
+    const boxes=shapes.map(s=>{const cs=getComputedStyle(s),f=rgb(cs.fill);if(!f||f.a===0)return null;const own=parseFloat((s.getAttribute('style')||'').match(/(?:^|;)\s*opacity\s*:\s*([\d.]+)/)?.[1]??'1');const op=own*(+cs.fillOpacity||1)*f.a;if(op<0.3)return null;const r=s.getBoundingClientRect();if(r.width<4||r.height<4)return null;return {s,r,c:mix(f,page,Math.min(op,1))};});
+    svg.querySelectorAll('text').forEach(t=>{if(t.dataset.of===undefined)t.dataset.of=t.style.fill||'';t.style.fill=t.dataset.of;const r=t.getBoundingClientRect();if(!r.width)return;const cx=r.left+r.width/2,cy=r.top+r.height/2;
+      let bg=page;for(let i=boxes.length-1;i>=0;i--){const b=boxes[i];if(!b)continue;if(!(b.s.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING))continue;if(cx>=b.r.left&&cx<=b.r.right&&cy>=b.r.top&&cy<=b.r.bottom){let inside=true;try{const m=b.s.getScreenCTM();if(m&&b.s.isPointInFill){const q=new DOMPoint(cx,cy).matrixTransform(m.inverse());inside=b.s.isPointInFill(q);}}catch(e){}if(inside){bg=b.c;break;}}}
+      const tc=rgb(getComputedStyle(t).fill);if(!tc)return;const vb=svg.viewBox&&svg.viewBox.baseVal,sc=vb&&vb.width?sr.width/vb.width:1;const need=parseFloat(getComputedStyle(t).fontSize)*sc<14?4.5:3;if(cr(mix(tc,bg,tc.a),bg)>=need)return;
+      const cands=[['var(--ink)',ink],['var(--on-fill)',onf],['#ffffff',{r:255,g:255,b:255}],['#16141f',{r:22,g:20,b:31}]];let best=null,bc=cr(mix(tc,bg,tc.a),bg);for(const [v,c] of cands){const x=cr(c,bg);if(x>bc+0.05){bc=x;best=v;}}if(best)t.style.fill=best;});}
+  const pend=new Set();let raf=0;
+  const queue=svg=>{pend.add(svg);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const a=[...pend];pend.clear();a.forEach(fix);});};
+  document.querySelectorAll('main svg').forEach(svg=>{new MutationObserver(()=>queue(svg)).observe(svg,{childList:true,subtree:true});queue(svg);['animationend','transitionend'].forEach(ev=>svg.addEventListener(ev,()=>queue(svg),true));});
+  addEventListener('resize',()=>document.querySelectorAll('main svg').forEach(queue));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>document.querySelectorAll('main svg').forEach(queue));
+  new MutationObserver(()=>document.querySelectorAll('main svg').forEach(queue)).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+})();
+</script>
+</body>
+</html>

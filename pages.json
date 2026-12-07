@@ -1,5 +1,18 @@
 [
   {
+    "path": "load-testing-visualized/",
+    "title": "Load Testing, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-07",
+    "tags": [
+      "load testing",
+      "serving",
+      "kubernetes",
+      "inference"
+    ],
+    "desc": "Open vs closed load and coordinated omission, arrival patterns, queueing laws, the six test types, what to watch (CPU throttling, GC, GPU metrics, probes), sizing, autoscaling lag, guardrails and LLM serving, as live simulations."
+  },
+  {
     "path": "llm-inference-visualized/",
     "title": "LLM Inference, Visualized",
     "kind": "interactive",
