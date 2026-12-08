@@ -1,5 +1,18 @@
 [
   {
+    "path": "llm-training-visualized/",
+    "title": "LLM Training, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-08",
+    "tags": [
+      "training",
+      "post-training",
+      "distributed",
+      "infrastructure"
+    ],
+    "desc": "Pretraining, SFT, annotation, RLHF, DPO, GRPO, memory math, multi-GPU strategies, and running jobs on Slurm, Kubernetes and Ray."
+  },
+  {
     "path": "number-formats-visualized/",
     "title": "Number Formats, Visualized",
     "kind": "interactive",

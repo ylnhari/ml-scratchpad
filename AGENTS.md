@@ -92,6 +92,7 @@ entry of `pages.json`. **When a page is added, renamed or removed, update `pages
 | https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/ | `gpu-stack-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/load-testing-visualized/ | `load-testing-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/number-formats-visualized/ | `number-formats-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
+| https://ylnhari.github.io/ml-scratchpad/llm-training-visualized/ | `llm-training-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 
 ## Subfolders
 
@@ -110,6 +111,7 @@ entry of `pages.json`. **When a page is added, renamed or removed, update `pages
 | gpu-stack-visualized/ | The GPU stack from code to silicon (training + inference): framework → kernels, kernel libraries, CUDA grid/blocks/warps, PTX/SASS, streams, H100 SMs, warp scheduling, memory hierarchy, HBM/L2 coalescing + bank conflicts, tiled GEMM, roofline, kernel optimization ladder, fusion, NVLink/NVSwitch server, ring All-Reduce, NVL72 rack + cluster, CUDA graphs, DDP overlap | index.html (interactive page) | none |
 | load-testing-visualized/ | Production load testing: open vs closed load, coordinated omission, arrival patterns, Little's Law, utilization curve, tail amplification, six test types, telemetry (latency stages, CFS throttling, memory/GC, GPU metrics, HTTP/2 + DNS, probes), pitfalls, replica sizing, autoscaling lag, guardrails, LLM serving (TTFT/ITL/goodput) | index.html (interactive page with live simulations) | none |
 | number-formats-visualized/ | Number formats from scratch: decimal/binary/hex, binary fractions, scientific notation, two's complement, FP4 by hand, float anatomy, step-by-step encoder, range vs precision and number density, format zoo (FP32/TF32/BF16/FP16/FP8/FP4), overflow/underflow/NaN, rounding and swamping, casting, INT8/INT4 quantization, MXFP4/NVFP4, loss scaling, TFLOPS, converter | index.html (interactive page; encoder verified against numpy/ml_dtypes) | none |
+| llm-training-visualized/ | LLM training end to end: pipeline stages, pretraining loss and compute (6ND, Chinchilla), data filtering, SFT loss masking and packing, annotation and Cohen's kappa, RLHF/PPO and DPO, GRPO advantages, method choice, memory math (ZeRO, LoRA/QLoRA, activation checkpointing), DDP/FSDP/TP/PP, environment + torchrun, frameworks, Slurm vs Kubeflow Trainer vs KubeRay, gang scheduling, checkpoint interval (Young), monitoring, evaluation | index.html (interactive page) | none |
 
 ## Running
 
