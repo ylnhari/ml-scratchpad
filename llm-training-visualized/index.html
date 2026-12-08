@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Training, Visualized</title>
+<meta name="description" content="Interactive guide to LLM training: pretraining, SFT, data annotation, RLHF, DPO and GRPO, memory math, multi-GPU parallelism, environment setup, frameworks, Slurm, Kubernetes and Ray, checkpoints, monitoring and evaluation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  
+/* layout: sticky left rail + one wide column of live figures; text is captions only */
+  --bg:#f6f5f9; --surface:#ffffff; --surface-2:#efedf5; --ink:#1c1a2b; --muted:#66637d; --line:#e2dfeb;
+  --accent:#6a4fd0; --accent-soft:#ece6ff; --on-accent:#ffffff; --on-fill:#1c1a2b;
+  --g0:#ffaa9c; --g1:#ffd073; --g2:#f5a3d6; --g3:#86dbbf;
+  --ok:#1f7d52; --bad:#c9302c; --idle:#d9d6e3;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+    --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+    --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+    --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+  --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+  --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+  --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+a{color:var(--accent)}
+
+h1{font:800 clamp(34px,5vw,58px)/1.02 var(--f-display);margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.dek{color:var(--muted);max-width:70ch;margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font:500 13px var(--f-mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wrap{max-width:1640px;margin:0 auto;padding:0 24px 60px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px}
+nav.rail{position:sticky;top:16px;align-self:start;font-size:13.5px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+nav.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.rail a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--muted)}
+nav.rail a b{font:600 12px var(--f-mono);color:var(--accent);min-width:20px}
+nav.rail a:hover,nav.rail a.on{background:var(--surface);color:var(--ink)}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}nav.rail{display:none}}
+@media (max-width:700px){.svgbox::before{content:'swipe sideways to see the whole figure →';display:block;position:sticky;left:0;font:600 11px var(--f-mono);color:var(--muted);margin:0 0 4px}}
+.wrap>*{min-width:0}
+section{padding:30px 0 10px;scroll-margin-top:10px}
+.sh{display:block}
+.sh .n{display:block;margin-bottom:4px}
+.sh .n{font:700 13px var(--f-mono);color:var(--accent)}
+h2{font:700 26px/1.15 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.cap{color:var(--muted);margin:6px 0 0;max-width:80ch}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.fig svg{width:100%;height:auto;display:block}
+.svgbox{overflow-x:auto}
+.svgbox svg{min-width:640px}
+.e2cfg{display:inline-flex;align-items:center;gap:6px}.e2cfg>.mono{font-size:11.5px;color:var(--muted)}.e2cfg .seg .btn{font-size:12px;padding:3px 8px}
+.backbtn{position:fixed;right:18px;bottom:18px;z-index:50;font:600 12px var(--f-mono,monospace);padding:6px 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}a.xref{color:var(--accent);text-decoration:underline dotted;text-underline-offset:3px}
+.spd{display:inline-flex;align-items:center;gap:2px;font:500 11px var(--f-mono,monospace);color:var(--muted)}.spd button{font:600 11px var(--f-mono,monospace);padding:2px 5px;border-radius:6px;border:1px solid var(--surface-2);background:transparent;color:var(--muted);cursor:pointer}.spd button[aria-pressed=true]{background:var(--accent);color:var(--on-fill);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:3px;border-radius:10px}
+.btn{font:500 13.5px var(--f-body);padding:6px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.btn.solid{background:var(--surface-2);border-color:var(--line)}
+.btn:hover{border-color:var(--line)}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.glossc{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font:400 12px/1.5 var(--f-body);color:var(--muted)}.glossc b{font:600 12px var(--f-mono);color:var(--ink);margin-right:6px}
+.gl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 22px;margin:16px 0 0}.gl-i{padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);scroll-margin-top:20px}.gl-i:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.gl-i dt{font-weight:700;margin-bottom:3px}.gl-i dd{margin:0;color:var(--muted);font-size:14px;line-height:1.5}a.gl{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stat{background:var(--surface-2);border-radius:10px;padding:7px 12px;min-width:120px}
+.stat b{display:block;font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.good b{color:var(--ok)} .stat.warn b{color:var(--bad)}
+.note{font:500 13.5px var(--f-body);color:var(--ink);background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-top:10px}
+label.ctl{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+select,input[type=range]{font:500 13px var(--f-body);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{padding:0;accent-color:var(--accent);width:170px}
+.mono{font-family:var(--f-mono)}
+.fgl{float:right;margin:0 0 4px 16px;padding:4px 10px;border-left:2px solid var(--accent);font:500 12px/1.5 var(--f-display);color:var(--muted)}.fgl b{color:var(--ink)}
+.formula{font:500 13.5px/1.6 var(--f-mono);background:var(--surface-2);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;margin-top:10px}
+.formula b{color:var(--accent)}
+svg text{font-family:var(--f-mono);fill:var(--ink);font-size:12px}
+svg .lbl{font-size:10.5px;fill:var(--muted);letter-spacing:.06em}
+svg .big{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font:500 11.5px var(--f-mono);padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{outline:2px solid var(--ink)}
+.chip.q{color:var(--muted);border-style:dashed}
+.spec{display:grid;gap:10px}
+.spec-row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center}
+.spec-k{font:600 12px var(--f-mono);color:var(--muted);letter-spacing:.05em}
+.pills{display:flex;flex-wrap:wrap;gap:6px;min-height:32px}
+.pill{font:600 14px var(--f-mono);padding:5px 10px;border-radius:8px;background:var(--surface-2);border:1.5px solid var(--line)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);border-color:var(--ok)}
+.pill.no{background:color-mix(in srgb,var(--bad) 15%,transparent);border-color:var(--bad);text-decoration:line-through}
+.pill.fix{border-style:dashed;border-color:var(--accent);background:var(--accent-soft)}
+.pill.draft{border-color:var(--g1)}
+.pill.ver{border-color:var(--g0)}
+@media (max-width:560px){.spec-row{grid-template-columns:1fr}}
+@keyframes pdIn{from{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.08)}to{opacity:1;transform:none}}
+.part{margin-top:30px;padding-top:18px;border-top:2px solid var(--ink)}
+.part span{font:700 12px var(--f-mono);color:var(--accent);letter-spacing:.14em}
+.part h3{font:800 32px/1.1 var(--f-display);margin:2px 0 0;letter-spacing:-.01em}
+nav.rail li.grp{font:700 10.5px var(--f-mono);color:var(--muted);letter-spacing:.12em;padding:12px 8px 3px}
+nav.rail a.sub{padding:3px 8px 3px 22px;font-size:12.5px}
+table.sum{width:100%;min-width:640px;border-collapse:collapse;font-size:13.5px}
+table.sum th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sum td.k{font-weight:700}
+table.sum td.ok{color:var(--ok);font-weight:600}
+table.sum td.no{color:var(--bad);font-weight:600}
+/* wide screens: text column (sticky) beside the figure column */
+@media (min-width:1280px){
+  section.split{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:44px;align-items:start}
+}
+@media (min-width:1280px) and (max-width:1439px){
+  section.split{grid-template-columns:290px minmax(0,1fr);gap:32px}
+}
+@media (min-width:1280px){
+  section.split .svgbox svg{min-width:0}
+  section.split table.sum{min-width:0}
+  section.split>.col-text{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  section.split>.col-fig{min-width:0}
+  section.split>.col-fig>.fig:first-child{margin-top:0}
+  section.split .col-text .note{margin-top:14px}
+  .dek{max-width:90ch}
+}
+.col-text .cap{max-width:none}
+/* text column is the reading column: larger type on wide screens, where the figure leaves room */
+@media (min-width:1280px){body{font-size:16px}.note{font-size:15px;line-height:1.55}nav.rail a{font-size:14px}.col-text .cap,.col-text li,.col-text .note{font-size:17px;line-height:1.6}.col-text h2{font-size:30px}.notation .cap,.notation dd,.part .cap{font-size:17px}.nota-h{font-size:20px}}
+@media (min-width:1900px){.col-text .cap,.col-text li,.col-text .note{font-size:18.5px}.notation .cap,.notation dd,.part .cap{font-size:18px}}
+ul.cap{padding-left:20px}
+header.top{padding:40px 0 8px}
+.wrap{padding-top:0}
+nav.rail{margin-top:44px;max-height:calc(100vh - 60px)}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.parts a{display:block;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,transform .15s}
+.parts a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.parts span{font:700 11px var(--f-mono);letter-spacing:.12em;color:var(--accent)}
+.parts b{display:block;font:700 18px var(--f-display);margin:2px 0 4px}
+.parts small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+@media (max-width:700px){.parts{grid-template-columns:1fr}}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 6px);border:1px solid var(--muted)}
+.legend .lk{color:var(--muted);font-family:var(--f-body)}
+.notation{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:center;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+.notation svg{width:100%;height:auto}
+.nota-h{font:700 17px var(--f-display);margin:0 0 4px}
+.notation dl{display:grid;grid-template-columns:28px 1fr;gap:6px 10px;margin:0}
+.notation dt{font:800 18px var(--f-mono);color:var(--accent)}
+.notation dd{margin:0;color:var(--ink)}
+@media (max-width:760px){.notation{grid-template-columns:1fr}}
+ul.rows{margin:6px 0;padding-left:20px}
+ul.rows li{margin:2px 0}
+footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+.sub-h{font-size:18px;margin:22px 0 4px;font-weight:800}
+.to{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:4px 0 8px;font:500 13px/1.45 var(--f-body);color:var(--ink);max-width:90ch}.to span{white-space:normal}.to .g{color:var(--ok)}.to .c{color:var(--bad)}.to .u,.to .x{color:var(--muted)}.v{font:800 10.5px var(--f-mono);letter-spacing:.04em;padding:2px 7px;border-radius:5px;color:#fff}.v-d{background:#1f7d52}.v-t{background:#5b3fc4}.v-c{background:#9a5a06}
+.qa{display:grid;gap:8px;margin-top:14px;max-width:110ch}
+.qa details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.qa details[open]{border-color:var(--accent)}
+.qa summary{cursor:pointer;font-weight:600;list-style:none}
+.qa summary::before{content:'+';display:inline-block;width:18px;font:700 15px var(--f-mono);color:var(--accent)}
+.qa details[open] summary::before{content:'−'}
+.qa p{margin:8px 0 2px 18px;color:var(--ink)}
+.cap .mono{overflow-wrap:anywhere}
+svg text{font-variant-ligatures:none}
+pre.code{font:500 12.5px/1.55 var(--f-mono);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0 0;overflow-x:auto;white-space:pre}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--muted);stroke-width:1.6;opacity:.55"/></pattern>
+    <pattern id="hatchBad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--bad);stroke-width:2"/></pattern>
+    <pattern id="part0" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g0);stroke-width:4"/></pattern>
+    <pattern id="part1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g1);stroke-width:4"/></pattern>
+  </defs>
+</svg>
+
+
+
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <ol>
+    <li class="grp">FROM TEXT TO ASSISTANT</li>
+    <li><a href="#pipeline"><b>01</b>The training pipeline</a></li>
+    <li><a href="#pretrain"><b>02</b>Pretraining</a></li>
+    <li><a href="#data"><b>03</b>Data pipeline</a></li>
+    <li class="grp">POST-TRAINING</li>
+    <li><a href="#sft"><b>04</b>Supervised fine-tuning</a></li>
+    <li><a href="#annotation"><b>05</b>Data annotation</a></li>
+    <li><a href="#preference"><b>06</b>RLHF and DPO</a></li>
+    <li><a href="#grpo"><b>07</b>RL with verifiable rewards</a></li>
+    <li><a href="#methods"><b>08</b>Which method when</a></li>
+    <li class="grp">FITTING IT ON GPUS</li>
+    <li><a href="#memory"><b>09</b>Memory math</a></li>
+    <li><a href="#parallel"><b>10</b>Multi-GPU strategies</a></li>
+    <li class="grp">RUNNING IT</li>
+    <li><a href="#env"><b>11</b>Environment setup</a></li>
+    <li><a href="#frameworks"><b>12</b>Frameworks</a></li>
+    <li><a href="#orchestration"><b>13</b>Slurm, Kubernetes, Ray</a></li>
+    <li><a href="#faults"><b>14</b>Failures and checkpoints</a></li>
+    <li><a href="#monitor"><b>15</b>Watching a run</a></li>
+    <li><a href="#eval"><b>16</b>Evaluation</a></li>
+    <li class="grp">EXTRAS</li>
+    <li><a href="#interview"><b>X1</b>Interview questions</a></li>
+    <li><a href="#x-glossary"><b>X2</b>Glossary</a></li>
+    <li><a href="#sources"><b>X3</b>Sources</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="top-in">
+    <h1>LLM Training, Visualized</h1>
+    <p class="dek">How a pile of text becomes a helpful model, and what it takes to run that on many GPUs. Pretraining, supervised fine-tuning, preference tuning (RLHF, DPO) and reinforcement learning (GRPO); where the data and labels come from; how much GPU memory training needs and how to split it across GPUs; and how real runs are set up, launched on Slurm, Kubernetes or Ray, kept alive through failures, and watched. Companion to <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/">LLM Inference, Visualized</a>.</p>
+    <nav class="parts" aria-label="Parts">
+      <a href="#pipeline"><span>PART I</span><b>From text to assistant</b><small>The stages of training, the next-token objective, compute budgets, and the data pipeline.</small></a>
+      <a href="#sft"><span>PART II</span><b>Post-training</b><small>SFT and loss masking, annotation and agreement, RLHF vs DPO, GRPO, and which method to pick.</small></a>
+      <a href="#memory"><span>PART III</span><b>Fitting it on GPUs</b><small>Bytes per parameter, LoRA and QLoRA, ZeRO and FSDP, tensor and pipeline parallelism.</small></a>
+      <a href="#env"><span>PART IV</span><b>Running it</b><small>Environment, frameworks, Slurm vs Kubernetes vs Ray, gang scheduling, checkpoints, monitoring, evals.</small></a>
+    </nav>
+  </div>
+</header>
+
+<div class="part"><span>PART I</span><h3>From text to assistant</h3><p class="cap">A chat model is built in stages. The first stage teaches language and knowledge from trillions of tokens; the later stages teach behaviour from far less, carefully chosen data.</p></div>
+
+<section id="pipeline">
+  <div class="sh"><span class="n">01</span><h2>The training pipeline, stage by stage</h2></div>
+  <ul class="cap">
+    <li><b>Pretraining:</b> predict the next token on trillions of tokens of web, code, books and papers. The model learns language, facts and reasoning patterns, but not how to be an assistant. This is almost all of the compute.</li>
+    <li><b>Mid-training</b> (continued pretraining): more next-token training on targeted data: long documents, code, math, a new language or domain.</li>
+    <li><b>Supervised fine-tuning (SFT):</b> train on example conversations so the model answers in the right format and style.</li>
+    <li><b>Preference tuning:</b> teach it which of two answers people prefer (RLHF or DPO). <b>RL with verifiable rewards:</b> let it practise on problems whose answers can be checked (math, code) and reward correct ones.</li>
+    <li>Every stage is followed by <b>evaluation</b>; the result is a <b>base model</b> after pretraining and an <b>instruct</b> or chat model after post-training.</li>
+  </ul>
+  <div class="fig">
+    <div class="svgbox"><svg id="pl-svg" viewBox="0 0 760 390" role="img" aria-label="Training stages with their data, objective and scale"></svg></div>
+    <div class="note" id="pl-note"></div>
+  </div>
+</section>
+
+<section id="pretrain">
+  <div class="sh"><span class="n">02</span><h2>Pretraining: next-token prediction, and the compute it costs</h2></div>
+  <ul class="cap">
+    <li>At every position the model outputs a probability for each token in its vocabulary. The <b>loss</b> at that position is −log(probability it gave the true next token): 0 if it was certain and right, large if it was confident and wrong. Training lowers the average loss over all positions.</li>
+    <li>Every token in the text is a training example, so no labels are needed: this is <b>self-supervised</b> learning, and why pretraining can use the whole web.</li>
+    <li><b>Compute:</b> training costs about <b>6 × parameters × tokens</b> FLOPs (2 for the forward pass, 4 for the backward). The Chinchilla study found the compute-optimal amount of data is about <b>20 tokens per parameter</b>; modern models train far past that (Llama 3 8B saw 15 trillion tokens, about 1,900 per parameter) because a smaller, longer-trained model is cheaper to serve.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="pt-seg"></div><span id="pt-c1" style="display:contents"><label class="ctl">training progress <span class="mono" id="pt-qv"></span><input type="range" id="pt-q" min="0" max="100" step="5" value="40"></label></span><span id="pt-c2" style="display:contents"><label class="ctl">parameters <span class="mono" id="pt-nv"></span><input type="range" id="pt-n" min="0" max="6" step="1" value="2"></label><label class="ctl">tokens per parameter <span class="mono" id="pt-tv"></span><input type="range" id="pt-t" min="1" max="4" step="0.1" value="2.3"></label><label class="ctl">GPUs <span class="mono" id="pt-gv"></span><input type="range" id="pt-g" min="3" max="14" step="1" value="10"></label></span></div>
+    <div class="svgbox"><svg id="pt-svg" viewBox="0 0 760 366" role="img" aria-label="Next-token loss or training compute"></svg></div>
+    <div class="note" id="pt-note"></div>
+    <div class="stats" id="pt-stats"></div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="sh"><span class="n">03</span><h2>The data pipeline: from crawl to training tokens</h2></div>
+  <ul class="cap">
+    <li>Raw web crawls are mostly unusable: boilerplate, spam, machine-generated pages, duplicates. Each stage below removes some of it; quality filtering and deduplication remove the most.</li>
+    <li><b>Deduplication</b> matters because repeated text is memorized instead of learned from, and wastes compute. Exact duplicates are found by hashing; near-duplicates with MinHash (comparing sets of short word sequences).</li>
+    <li><b>Quality filters</b> range from rules (length, symbol ratio, repeated lines) to small classifiers trained to recognise "educational" or reference-like text.</li>
+    <li>The final <b>mixture</b> (how much web, code, math, books, other languages) is a major design choice, usually tuned with small proxy models. Evaluation benchmarks are removed (<b>decontamination</b>) so scores stay honest.</li>
+  </ul>
+  <div class="fig">
+    <div class="svgbox"><svg id="dt-svg" viewBox="0 0 760 380" role="img" aria-label="Data filtering funnel"></svg></div>
+    <div class="note" id="dt-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART II</span><h3>Post-training</h3><p class="cap">Post-training uses thousands to millions of examples instead of trillions of tokens. The data is chosen or written on purpose, so how it is made (section 05) matters as much as the algorithm.</p></div>
+
+<section id="sft">
+  <div class="sh"><span class="n">04</span><h2>Supervised fine-tuning: chat templates, loss masking, packing</h2></div>
+  <ul class="cap">
+    <li>A conversation is flattened into one token sequence with a <b>chat template</b>: special tokens mark where the system prompt, the user and the assistant speak. The same template must be used at inference, or the model sees an unfamiliar format.</li>
+    <li><b>Loss masking:</b> the model is still trained on next-token prediction, but only the assistant's tokens count toward the loss. The prompt is context to read, not text to imitate.</li>
+    <li><b>Packing:</b> short examples are concatenated to fill the context window so no compute is wasted on padding; ideally attention is limited to each example's own tokens (block-diagonal masking), otherwise examples leak into each other.</li>
+    <li>Quality beats quantity: the LIMA study fine-tuned on just 1,000 carefully chosen examples (for 15 epochs: tiny datasets tolerate more passes). Typical larger SFT runs use a small learning rate and 1–3 passes; watch validation loss for overfitting (section 15).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="sf-seg"></div></div>
+    <div class="svgbox"><svg id="sf-svg" viewBox="0 0 760 340" role="img" aria-label="An SFT example as tokens with its loss mask"></svg></div>
+    <div class="note" id="sf-note"></div>
+  </div>
+</section>
+
+<section id="annotation">
+  <div class="sh"><span class="n">05</span><h2>Data annotation: who writes the examples, and how to trust them</h2></div>
+  <ul class="cap">
+    <li><b>Three kinds of labels:</b> <b>demonstrations</b> (a person writes the ideal answer, for SFT), <b>preferences</b> (a person picks the better of two model answers, for RLHF/DPO), and <b>ratings</b> against a rubric (helpfulness, correctness, safety on a 1–5 scale).</li>
+    <li><b>The process:</b> write guidelines with examples, run a pilot, measure how often annotators agree, fix the guidelines where they disagree, then scale up with spot checks and expert review of disagreements.</li>
+    <li><b>Agreement</b> is measured with <b>Cohen's kappa</b>, which subtracts the agreement two annotators would reach by chance. 90% raw agreement can mean only moderate agreement (κ ≈ 0.44 in the figure) when most items are "fine", because annotators who say "fine" to nearly everything agree mostly by chance.</li>
+    <li><b>Synthetic data</b> is now common: a strong model drafts answers or comparisons, and another model (<b>LLM-as-judge</b>), rules or people filter them. Humans remain the reference for checking the judge.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">items both call "good" <span class="mono" id="an-av"></span><input type="range" id="an-a" min="0" max="100" step="1" value="85"></label><label class="ctl">items both call "bad" <span class="mono" id="an-dv"></span><input type="range" id="an-d" min="0" max="100" step="1" value="5"></label></div>
+    <div class="svgbox"><svg id="an-svg" viewBox="0 0 760 360" role="img" aria-label="Two annotators' agreement table and Cohen's kappa"></svg></div>
+    <div class="note" id="an-note"></div>
+    <div class="stats" id="an-stats"></div>
+  </div>
+</section>
+
+<section id="preference">
+  <div class="sh"><span class="n">06</span><h2>Preference tuning: RLHF with PPO, and DPO</h2></div>
+  <ul class="cap">
+    <li><b>RLHF</b> (InstructGPT recipe): (1) train a <b>reward model</b> on preference pairs to score answers; (2) let the model generate answers, score them, and update it with the <b>PPO</b> reinforcement-learning algorithm to raise the score; (3) a <b>KL penalty</b> keeps it close to the SFT model so it doesn't drift into nonsense that fools the reward model (<b>reward hacking</b>).</li>
+    <li>PPO needs four models in memory: the policy being trained, a frozen reference copy, the reward model and a value model (critic). That is the main cost.</li>
+    <li><b>DPO</b> (direct preference optimization) skips the reward model and the sampling: it trains directly on pairs, raising the probability of the chosen answer relative to the rejected one, measured against the reference model. Two models in memory, ordinary supervised training.</li>
+    <li>Trade-off: DPO is simpler and stable but only learns from fixed pairs; online methods (PPO, GRPO) learn from the model's own fresh answers and usually go further on hard tasks.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="pr-seg"></div><span id="pr-c" style="display:contents"><label class="ctl">β (how strongly to stay near the reference) <span class="mono" id="pr-bv"></span><input type="range" id="pr-b" min="0.05" max="1" step="0.05" value="0.1"></label></span></div>
+    <div class="svgbox"><svg id="pr-svg" viewBox="0 0 760 360" role="img" aria-label="RLHF loop or DPO loss"></svg></div>
+    <div class="note" id="pr-note"></div>
+  </div>
+</section>
+
+<section id="grpo">
+  <div class="sh"><span class="n">07</span><h2>RL with verifiable rewards: GRPO</h2></div>
+  <ul class="cap">
+    <li>For math, code and other checkable tasks, the reward can come from a program: is the final answer right, do the unit tests pass. No reward model to fool. This is <b>RLVR</b> (reinforcement learning with verifiable rewards), the method behind reasoning models such as DeepSeek-R1.</li>
+    <li><b>GRPO</b> (group relative policy optimization) samples a <b>group</b> of answers to the same prompt and scores each. An answer's <b>advantage</b> is how much better it did than the group: (reward − group mean) ÷ group standard deviation. Above-average answers are made more likely, below-average ones less.</li>
+    <li>The group replaces PPO's value model, which saves a whole model's worth of memory.</li>
+    <li>If every answer in a group gets the same reward (all right or all wrong), every advantage is 0 and that prompt teaches nothing. Prompts must be hard enough to fail sometimes and easy enough to succeed sometimes.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">correct answers in the group of 8 <span class="mono" id="gr-kv"></span><input type="range" id="gr-k" min="0" max="8" step="1" value="3"></label></div>
+    <div class="svgbox"><svg id="gr-svg" viewBox="0 0 760 340" role="img" aria-label="A group of sampled answers, their rewards and advantages"></svg></div>
+    <div class="note" id="gr-note"></div>
+  </div>
+</section>
+
+<section id="methods">
+  <div class="sh"><span class="n">08</span><h2>Which method when</h2></div>
+  <ul class="cap">
+    <li>Start from what you want to change. New knowledge comes from (continued) pretraining-style data; behaviour and format from SFT; taste from preferences; checkable skills from RL.</li>
+    <li><b>LoRA</b> trains small add-on matrices instead of all weights (details on the <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#lora-shapes">inference page</a>); <b>QLoRA</b> does the same on a 4-bit base model. Both fit fine-tuning on one GPU.</li>
+    <li><b>Distillation</b> trains a small model on a large model's outputs (or its probabilities): the usual way to make a cheap model good at one job.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="me-seg"></div></div>
+    <div class="svgbox"><svg id="me-svg" viewBox="0 0 760 380" role="img" aria-label="Training methods matched to goals"></svg></div>
+    <div class="note" id="me-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART III</span><h3>Fitting it on GPUs</h3><p class="cap">Training needs far more memory than inference: besides the weights, every parameter has a gradient and optimizer state, and every layer's activations are kept for the backward pass.</p></div>
+
+<section id="memory">
+  <div class="sh"><span class="n">09</span><h2>Memory math: why an 8B model needs more than one GPU to train</h2></div>
+  <ul class="cap">
+    <li><b>Full fine-tuning with mixed-precision Adam</b> costs about <b>16 bytes per parameter</b>: 2 for the BF16 weights, 2 for the gradients, and 12 for the optimizer (an FP32 master copy, plus Adam's two running averages, momentum and variance). An 8B model: 128 GB before activations.</li>
+    <li><b>Activations</b> (each layer's outputs, kept for backprop) grow with sequence length and batch size. <b>Activation checkpointing</b> keeps only each layer's input and recomputes the rest during the backward pass: far less memory for about 30% more compute.</li>
+    <li><b>LoRA</b> freezes the base weights (2 bytes each, no gradient or optimizer state) and trains only small adapters. <b>QLoRA</b> stores the frozen weights in 4 bits (about 0.5 bytes each).</li>
+    <li><b>ZeRO</b> splits these copies across the data-parallel GPUs: stage 1 splits the optimizer state, stage 2 also the gradients, stage 3 (= FSDP) also the weights. Section 10 shows how.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="mm-size"></div><div class="seg" id="mm-meth"></div><div class="seg" id="mm-zero"></div><label class="ctl">GPUs <span class="mono" id="mm-gv"></span><input type="range" id="mm-g" min="0" max="6" step="1" value="3"></label><div class="seg" id="mm-ckpt"></div></div>
+    <div class="svgbox"><svg id="mm-svg" viewBox="0 0 760 330" role="img" aria-label="Per-GPU memory breakdown"></svg></div>
+    <div class="note" id="mm-note"></div>
+    <div class="stats" id="mm-stats"></div>
+  </div>
+</section>
+
+<section id="parallel">
+  <div class="sh"><span class="n">10</span><h2>Multi-GPU strategies: what each GPU holds and what moves between them</h2></div>
+  <ul class="cap">
+    <li><b>Data parallel (DDP):</b> every GPU holds the full model and a different slice of the batch; gradients are averaged with an all-reduce after the backward pass. Simple, but each GPU needs the full 16 bytes per parameter.</li>
+    <li><b>ZeRO / FSDP:</b> still data parallel, but each GPU keeps only its shard of optimizer state, gradients and (at stage 3) weights, gathering full weights layer by layer just in time. The default for fine-tuning up to tens of billions of parameters.</li>
+    <li><b>Tensor parallel (TP):</b> split each matrix multiply across GPUs; needs very fast links, so stays inside one 8-GPU node. <b>Pipeline parallel (PP):</b> give each GPU a range of layers and stream micro-batches through. <b>Context parallel</b> splits very long sequences; <b>expert parallel</b> spreads a mixture-of-experts model's experts.</li>
+    <li>Large runs combine them: GPUs = DP × TP × PP (× CP). The <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#par-dp">inference page</a> animates each split's tensor shapes.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="pa-seg"></div></div>
+    <div class="svgbox"><svg id="pa-svg" viewBox="0 0 760 360" role="img" aria-label="What each of four GPUs holds under a strategy"></svg></div>
+    <div class="note" id="pa-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART IV</span><h3>Running it</h3><p class="cap">Most failed training runs fail on infrastructure, not on algorithms: mismatched versions, slow networking, a scheduler that strands GPUs, a dead node at hour 40 with no recent checkpoint.</p></div>
+
+<section id="env">
+  <div class="sh"><span class="n">11</span><h2>Environment setup: the stack under a training script</h2></div>
+  <ul class="cap">
+    <li>Each layer must match the ones around it: the <b>NVIDIA driver</b> must support the <b>CUDA</b> version PyTorch was built with; <b>NCCL</b> (the library that moves gradients between GPUs) must see the fast network; the framework must match the PyTorch version.</li>
+    <li>Pin everything in a <b>container image</b> (for example NVIDIA's PyTorch container) and use the same image on every node. Most "works on one node, hangs on two" bugs are a version or network mismatch.</li>
+    <li><b>Multi-node</b> adds InfiniBand or RoCE networking between nodes, a shared filesystem or object store for data and checkpoints, and a launcher that starts one process per GPU and tells each its rank.</li>
+    <li>Before a long run: test NCCL bandwidth (nccl-tests), run a few hundred steps at full scale, and confirm a checkpoint can be saved and resumed.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">nodes <span class="mono" id="en-nv"></span><input type="range" id="en-n" min="1" max="16" step="1" value="2"></label><label class="ctl">GPUs per node <span class="mono" id="en-gv"></span><input type="range" id="en-g" min="1" max="8" step="1" value="8"></label></div>
+    <div class="svgbox"><svg id="en-svg" viewBox="0 0 760 346" role="img" aria-label="Software stack and process layout"></svg></div>
+    <pre class="code" id="en-code"></pre>
+  </div>
+</section>
+
+<section id="frameworks">
+  <div class="sh"><span class="n">12</span><h2>Frameworks: which one for which job</h2></div>
+  <ul class="cap">
+    <li><b>Fine-tuning on one node:</b> Hugging Face <b>TRL</b> (trainers for SFT, DPO, reward models, GRPO and more), and wrappers built on it or alongside it: <b>Axolotl</b> and <b>LLaMA-Factory</b> (config-file driven), <b>Unsloth</b> (fast single-GPU LoRA/QLoRA, including continued pretraining).</li>
+    <li><b>Scaling out:</b> PyTorch <b>FSDP</b> or <b>DeepSpeed ZeRO</b> underneath, often via Hugging Face Accelerate.</li>
+    <li><b>Pretraining at scale:</b> <b>Megatron-LM / NeMo</b> (NVIDIA; tensor, pipeline, context and expert parallelism), <b>torchtitan</b> (PyTorch-native reference).</li>
+    <li><b>RL at scale:</b> <b>verl</b>, <b>OpenRLHF</b> and similar: they pair a training engine with a fast inference engine (vLLM, SGLang) for generating rollouts, usually coordinated with Ray.</li>
+  </ul>
+  <div class="fig">
+    <div class="svgbox"><svg id="fw-svg" viewBox="0 0 760 380" role="img" aria-label="Frameworks placed by scale and training stage"></svg></div>
+    <div class="note" id="fw-note"></div>
+  </div>
+</section>
+
+<section id="orchestration">
+  <div class="sh"><span class="n">13</span><h2>Slurm, Kubernetes, Ray: getting the GPUs and starting the job</h2></div>
+  <ul class="cap">
+    <li><b>Slurm</b> (HPC clusters): <span class="mono">sbatch</span> a script asking for N nodes; Slurm starts it on all of them at once. Simple and gang-scheduled by design.</li>
+    <li><b>Kubernetes</b>: pods, not nodes. <b>Kubeflow Trainer</b> v2's <b>TrainJob</b> (replacing the older PyTorchJob) creates one pod per node, sets up torchrun's environment, and runs them as a JobSet. <b>Kueue</b> or <b>Volcano</b> add queues, quotas and <b>gang scheduling</b>.</li>
+    <li><b>Ray on Kubernetes</b> (<b>KubeRay</b>): a <b>RayJob</b> creates a <b>RayCluster</b> (a head pod plus GPU worker pods), runs your script, and can delete the cluster when done. Inside, <b>Ray Train</b>'s TorchTrainer starts one worker per GPU (ScalingConfig(num_workers, use_gpu=True)) and sets up PyTorch distributed. Ray shines when a job mixes roles, such as RL with separate generation and training workers.</li>
+    <li><b>Gang scheduling</b> means all of a job's pods start together or none do. Without it, two jobs can each grab part of the cluster and wait forever for the rest.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="or-seg"></div></div>
+    <div class="svgbox"><svg id="or-svg" viewBox="0 0 760 370" role="img" aria-label="Orchestration layers or gang scheduling"></svg></div>
+    <div class="note" id="or-note"></div>
+  </div>
+</section>
+
+<section id="faults">
+  <div class="sh"><span class="n">14</span><h2>Failures and checkpoints: how often to save</h2></div>
+  <ul class="cap">
+    <li>Training is synchronous: if one GPU fails, the whole job stops. Llama 3 405B, on 16,384 H100s, saw 419 unexpected interruptions in 54 days, about one every 3 hours, and still kept over 90% of the time training.</li>
+    <li>The more GPUs, the shorter the time between failures: job MTBF ≈ per-GPU MTBF ÷ number of GPUs.</li>
+    <li>After a failure you lose everything since the last <b>checkpoint</b>, plus the restart time. Saving often wastes time saving; saving rarely wastes time redoing. The best interval is about <b>√(2 × checkpoint time × job MTBF)</b> (Young's formula).</li>
+    <li><b>Asynchronous checkpointing</b> (copy to CPU memory, write to storage in the background) shrinks the save cost, so you can save more often.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><label class="ctl">GPUs <span class="mono" id="fa-gv"></span><input type="range" id="fa-g" min="3" max="15" step="1" value="12"></label><label class="ctl">time to save a checkpoint <span class="mono" id="fa-cv"></span><input type="range" id="fa-c" min="10" max="900" step="10" value="120"></label><label class="ctl">your save interval <span class="mono" id="fa-iv"></span><input type="range" id="fa-i" min="5" max="240" step="5" value="60"></label></div>
+    <div class="svgbox"><svg id="fa-svg" viewBox="0 0 760 330" role="img" aria-label="Failures, lost work and checkpoint interval"></svg></div>
+    <div class="note" id="fa-note"></div>
+    <div class="stats" id="fa-stats"></div>
+  </div>
+</section>
+
+<section id="monitor">
+  <div class="sh"><span class="n">15</span><h2>Watching a run: loss, learning rate, gradient norm</h2></div>
+  <ul class="cap">
+    <li>The <b>learning rate</b> usually warms up linearly from 0 over the first few hundred to few thousand steps, then decays (cosine, or held constant and dropped at the end). Too high and the loss spikes or diverges; too low and it learns slowly.</li>
+    <li><b>Gradient norm</b> (the size of the update) is the early-warning signal: it climbs before a loss spike. <b>Gradient clipping</b> (cap the norm, often at 1.0) prevents single bad batches from wrecking the run.</li>
+    <li>For fine-tuning, watch a <b>validation loss</b> on held-out data: when it rises while training loss keeps falling, the model is memorising (overfitting); stop or use the earlier checkpoint.</li>
+    <li>Also watch throughput (tokens per second, MFU), GPU memory, and data-loader wait time: a sudden throughput drop often means one slow node.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="mo-seg"></div></div>
+    <div class="svgbox"><svg id="mo-svg" viewBox="0 0 760 340" role="img" aria-label="Loss, learning rate and gradient norm curves"></svg></div>
+    <div class="note" id="mo-note"></div>
+  </div>
+</section>
+
+<section id="eval">
+  <div class="sh"><span class="n">16</span><h2>Evaluation: knowing whether training worked</h2></div>
+  <ul class="cap">
+    <li><b>Benchmarks</b> with known answers (knowledge, math, code, instruction following) give comparable numbers; check that their questions were not in the training data (<b>contamination</b>), or scores are inflated.</li>
+    <li><b>LLM-as-judge</b> compares two models' answers to open-ended prompts; validate the judge against human ratings and swap answer order to cancel position bias.</li>
+    <li>Your own <b>task evals</b>, built from real use cases, beat any public benchmark for deciding whether to ship. Run them on every checkpoint, not only the last.</li>
+    <li>Watch for <b>regressions</b>: fine-tuning for one skill can erase others (catastrophic forgetting); keep a broad eval set alongside the target one.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ev-seg"></div></div>
+    <div class="svgbox"><svg id="ev-svg" viewBox="0 0 760 300" role="img" aria-label="Eval scores across checkpoints"></svg></div>
+    <div class="note" id="ev-note"></div>
+  </div>
+</section>
+
+<section id="interview">
+  <div class="sh"><span class="n">X1</span><h2>Interview questions, with answers</h2></div>
+  <p class="cap">Click a question to open its answer.</p>
+  <div class="qa">
+    <details><summary>How much GPU memory does full fine-tuning of a 7B model need, and how would you fit it?</summary><p>About 16 bytes per parameter for weights, gradients and Adam states in mixed precision: 112 GB, plus activations. Fit it with ZeRO-3/FSDP across GPUs (8 × 80 GB leaves room), activation checkpointing, or switch to LoRA (about 14 GB of frozen BF16 weights) or QLoRA (about 4 GB) on one GPU (section 09).</p></details>
+    <details><summary>SFT vs DPO vs RLHF vs GRPO: when would you use each?</summary><p>SFT to teach format and behaviour from demonstrations. DPO for preferences when you have fixed preference pairs and want a simple, stable offline method. RLHF with PPO when you need online learning from a reward model and can afford four models. GRPO when rewards are checkable (math, code, tool use) or you want online RL without a value model (sections 04–08).</p></details>
+    <details><summary>Why does GRPO not need a value model, and when does it fail to learn?</summary><p>It uses the group of answers to the same prompt as its baseline: advantage = (reward − group mean) / group std. If all answers in a group score the same, all advantages are zero and the prompt gives no signal, so curricula keep prompts at a difficulty where the model sometimes succeeds (section 07).</p></details>
+    <details><summary>What is the difference between DDP, FSDP and tensor parallelism?</summary><p>DDP replicates the whole model and all-reduces gradients. FSDP (ZeRO-3) shards weights, gradients and optimizer state across data-parallel ranks and all-gathers each layer's weights when needed. Tensor parallelism splits individual matrix multiplies across GPUs and needs NVLink-class bandwidth, so it stays within a node (section 10).</p></details>
+    <details><summary>Your 64-node job sometimes hangs at start-up on Kubernetes. What do you check?</summary><p>Whether all pods were scheduled together (no gang scheduling means partial allocations wait forever; use Kueue or Volcano), NCCL connectivity between nodes (network interface, InfiniBand/RoCE settings, firewall), identical images and versions on all nodes, and rendezvous settings (master address, world size) (sections 11 and 13).</p></details>
+    <details><summary>How often should a 4,096-GPU job checkpoint?</summary><p>Estimate job MTBF = per-GPU MTBF / GPUs (from Llama 3's numbers, about 50,000 GPU-hours per failure, so about 12 hours for 4,096 GPUs), then use interval ≈ √(2 × save time × MTBF); with a 2-minute save that is about 54 minutes. Make saves asynchronous to push it lower (section 14).</p></details>
+    <details><summary>How do you measure annotation quality?</summary><p>Inter-annotator agreement corrected for chance (Cohen's kappa for two annotators, Fleiss' kappa for more), gold items with known answers mixed in, and expert adjudication of disagreements. Low agreement usually means the guidelines are ambiguous, not that annotators are careless (section 05).</p></details>
+    <details><summary>The loss spiked at step 40,000. What now?</summary><p>Check the gradient norm before the spike, the learning rate at that step, and the data batches involved. Common fixes: roll back to a checkpoint before the spike and skip those batches, lower the learning rate, tighten gradient clipping, check for bad data or numerical overflow (section 15).</p></details>
+  </div>
+</section>
+
+<section id="x-glossary">
+  <div class="sh"><span class="n">X2</span><h2>Glossary</h2></div>
+  <dl class="gl-list">
+    <div class="gl-i" id="g-loss"><dt>loss</dt><dd>The number training minimizes. For language models, the average of −log(probability of the true next token). Section 02.</dd></div>
+    <div class="gl-i" id="g-sft"><dt>SFT</dt><dd>Supervised fine-tuning: training on example conversations, with loss only on the assistant's tokens. Section 04.</dd></div>
+    <div class="gl-i" id="g-chat"><dt>chat template</dt><dd>The exact text format, with special tokens, that turns a conversation into one token sequence. Section 04.</dd></div>
+    <div class="gl-i" id="g-kappa"><dt>Cohen's kappa</dt><dd>Agreement between two annotators corrected for chance: (observed − chance) ÷ (1 − chance). 1 is perfect, 0 is no better than chance. Section 05.</dd></div>
+    <div class="gl-i" id="g-rm"><dt>reward model</dt><dd>A model trained on preference pairs to give each answer a score, used by RLHF. Section 06.</dd></div>
+    <div class="gl-i" id="g-ppo"><dt>PPO</dt><dd>Proximal policy optimization: an RL algorithm that limits how far each update moves the model; used in classic RLHF, with a value model as baseline. Section 06.</dd></div>
+    <div class="gl-i" id="g-kl"><dt>KL penalty</dt><dd>A cost for drifting away from the reference model's probabilities, measured by KL divergence. Sections 06 and 07.</dd></div>
+    <div class="gl-i" id="g-dpo"><dt>DPO</dt><dd>Direct preference optimization: trains on preference pairs directly, without a reward model or sampling. Section 06.</dd></div>
+    <div class="gl-i" id="g-grpo"><dt>GRPO</dt><dd>Group relative policy optimization: RL that scores a group of answers per prompt and uses the group's mean and spread as the baseline, with no value model. Section 07.</dd></div>
+    <div class="gl-i" id="g-adv"><dt>advantage</dt><dd>How much better an answer did than expected; positive advantages make an answer more likely. Section 07.</dd></div>
+    <div class="gl-i" id="g-lora"><dt>LoRA / QLoRA</dt><dd>Fine-tuning small low-rank adapter matrices while the base weights stay frozen; QLoRA keeps the base weights in 4 bits. Sections 08 and 09.</dd></div>
+    <div class="gl-i" id="g-zero"><dt>ZeRO / FSDP</dt><dd>Sharding optimizer state (stage 1), gradients (2) and weights (3) across data-parallel GPUs. FSDP is PyTorch's ZeRO-3. Sections 09 and 10.</dd></div>
+    <div class="gl-i" id="g-ckpt"><dt>activation checkpointing</dt><dd>Keeping only some activations during the forward pass and recomputing the rest during backprop: less memory, more compute. Section 09.</dd></div>
+    <div class="gl-i" id="g-nccl"><dt>NCCL</dt><dd>NVIDIA's library for collective communication (all-reduce, all-gather) between GPUs. Section 11.</dd></div>
+    <div class="gl-i" id="g-gang"><dt>gang scheduling</dt><dd>Starting all of a job's pods together or none, so partial allocations can't block each other. Section 13.</dd></div>
+    <div class="gl-i" id="g-mtbf"><dt>MTBF</dt><dd>Mean time between failures. A job's MTBF shrinks in proportion to the number of GPUs. Section 14.</dd></div>
+    <div class="gl-i" id="g-contam"><dt>contamination</dt><dd>Benchmark questions leaking into training data, inflating scores. Sections 03 and 16.</dd></div>
+  </dl>
+</section>
+
+<section id="sources">
+  <div class="sh"><span class="n">X3</span><h2>Sources</h2></div>
+  <ul class="cap rows">
+    <li><a href="https://arxiv.org/abs/2407.21783">The Llama 3 Herd of Models</a> (466 job interruptions in 54 days, 419 of them unexpected; &gt;90% effective training time)</li>
+    <li><a href="https://arxiv.org/abs/2203.15556">Hoffmann et al., Training Compute-Optimal LLMs (Chinchilla)</a>; <a href="https://arxiv.org/abs/2001.08361">Kaplan et al., Scaling Laws</a></li>
+    <li><a href="https://arxiv.org/abs/2305.11206">LIMA: Less Is More for Alignment</a>; <a href="https://arxiv.org/abs/2203.02155">Ouyang et al., InstructGPT (RLHF)</a></li>
+    <li><a href="https://arxiv.org/abs/2305.18290">Rafailov et al., Direct Preference Optimization</a>; <a href="https://arxiv.org/abs/2402.03300">DeepSeekMath (GRPO)</a>; <a href="https://arxiv.org/abs/2501.12948">DeepSeek-R1</a>; <a href="https://arxiv.org/abs/2504.12501">Lambert, Reinforcement Learning from Human Feedback (book)</a></li>
+    <li><a href="https://arxiv.org/abs/1910.02054">Rajbhandari et al., ZeRO</a>; <a href="https://arxiv.org/abs/2205.05198">Korthikanti et al., Reducing Activation Recomputation</a>; <a href="https://arxiv.org/abs/2106.09685">LoRA</a>; <a href="https://arxiv.org/abs/2305.14314">QLoRA</a></li>
+    <li><a href="https://huggingface.co/docs/trl/index">Hugging Face TRL trainers</a>; <a href="https://docs.ray.io/en/latest/train/overview.html">Ray Train overview</a>; <a href="https://docs.ray.io/en/latest/cluster/kubernetes/index.html">KubeRay</a>; <a href="https://kubeflow.org/docs/components/trainer/operator-guides/migration">Kubeflow Trainer v2 (TrainJob)</a>; <a href="https://kueue.sigs.k8s.io/docs/tasks/run/trainjobs/">Kueue with TrainJob</a></li>
+    <li><a href="https://dl.acm.org/doi/10.1145/361147.361115">Young, A first order approximation to the optimum checkpoint interval (1974)</a></li>
+    <li><a href="https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1">FineWeb: decanting the web for the finest text data</a> (filtering and deduplication pipeline)</li>
+  </ul>
+  <p class="cap">Curves, funnels and percentages marked illustrative show the shape of each effect, not measurements of a particular run.</p>
+</section>
+
+<section id="next">
+  <div class="sh"><span class="n">→</span><h2>Companion pages</h2></div>
+  <nav class="parts" aria-label="Companion pages" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/"><span>COMPANION</span><b>LLM Inference, Visualized</b><small>Forward and backward pass shapes, parallelism splits, LoRA, serving optimizations.</small></a>
+    <a href="https://ylnhari.github.io/ml-scratchpad/number-formats-visualized/"><span>COMPANION</span><b>Number Formats, Visualized</b><small>BF16, FP8, loss scaling and TFLOPS: the number side of mixed-precision training.</small></a>
+    <a href="https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/"><span>COMPANION</span><b>The GPU Stack, Visualized</b><small>NCCL, NVLink, All-Reduce and the hardware under a training job.</small></a>
+  </nav>
+</section>
+</main>
+</div>
+<footer>Built as a teaching page in <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>. Sources: section X3.</footer>
+
+<script>
+let SPEED=1;const _st=setTimeout,_ct=clearTimeout,_ci=clearInterval;
+window.setInterval=(f,ms)=>{const hd={x:0};const run=()=>{hd.t=_st(()=>{if(hd.x)return;f();if(!hd.x)run();},ms/SPEED);};run();return hd;};
+window.clearInterval=hd=>{if(hd&&typeof hd==='object'){hd.x=1;_ct(hd.t);}else _ci(hd);};
+const rateAll=()=>document.getAnimations().forEach(a=>{a.playbackRate=SPEED;});
+['animationstart','transitionrun'].forEach(ev=>document.addEventListener(ev,e=>{e.target.getAnimations().forEach(a=>{a.playbackRate=SPEED;});},true));
+document.addEventListener('DOMContentLoaded',()=>{const SP=[0.5,1,2,3];const all=[...document.querySelectorAll('.spd')];
+  all.forEach(sp=>SP.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v+'×';b.dataset.v=v;b.setAttribute('aria-pressed',String(v===1));
+    b.onclick=()=>{SPEED=v;all.forEach(s=>s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===v))));rateAll();};sp.appendChild(b);}));});
+
+const NS="http://www.w3.org/2000/svg";
+const $=q=>document.querySelector(q);
+function S(tag,a,p){const e=document.createElementNS(NS,tag);if(a)for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function T(p,x,y,str,a){const t=S('text',Object.assign({x,y},a||{}),p);t.textContent=str;return t;}
+function R(p,x,y,w,h,style,extra){return S('rect',Object.assign({x,y,width:Math.max(0,w),height:Math.max(0,h),style},extra||{}),p);}
+function clear(e){while(e.firstChild)e.removeChild(e.firstChild);}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=i=>`var(--g${i})`;
+const PAL=i=>`hsl(${(i*47+205)%360} 78% 76%)`;
+function seg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
+const GLT=[["supervised fine-tuning","sft"],["SFT","sft"],["chat template","chat"],["Cohen's kappa","kappa"],["reward model","rm"],["PPO","ppo"],["KL penalty","kl"],["DPO","dpo"],["GRPO","grpo"],["advantage","adv"],["QLoRA","lora"],["LoRA","lora"],["ZeRO-3","zero"],["FSDP","zero"],["activation checkpointing","ckpt"],["NCCL","nccl"],["gang scheduling","gang"],["MTBF","mtbf"],["contamination","contam"],["loss","loss"]];
+function secLink(s){return String(s).replace(/(<a\b[\s\S]*?<\/a>)|\b([Ss]ection|Extras) ((?:0\d|1\d|A\d|X\d)(?:\.\d)?)\b/g,(m,a,w,n)=>{if(a)return a;const id=SECID[n];return id?`<a class="xref" href="#${id}">${w} ${n}</a>`:m;});}
+const SECID={};document.querySelectorAll('section[id] .sh .n').forEach(n=>{SECID[n.textContent.trim()]=n.closest('section').id;});
+function glink(s){return secLink(glink0(s));}
+function glink0(s){s=String(s);const used=new Set();return s.split(/(<a\b[\s\S]*?<\/a>|<[^>]+>)/).map(part=>{if(part.startsWith('<'))return part;for(const [t,k] of GLT){if(used.has(k))continue;const esc=t.replace(/[-]/g,'\\-');const re=new RegExp('(^|[^A-Za-z-])('+esc+')(?![A-Za-z])',t===t.toUpperCase()?'':'i');const m=part.match(re);if(m){used.add(k);const i=m.index+m[1].length;part=part.slice(0,i)+'\u0000'+k+'\u0001'+m[2]+'\u0002'+part.slice(i+m[2].length);}}return part.replace(/\u0000([^\u0001]+)\u0001([^\u0002]+)\u0002/g,'<a class="gl" href="#g-$1">$2</a>');}).join('');}
+function stats(box,arr){box.innerHTML=arr.map(s=>`<div class="stat ${s.c||''}"><b>${s.v}</b><span>${glink(s.l)}</span></div>`).join('');}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+function fmt(n,d){return n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+
+/* ---------- shared helpers ---------- */
+const L=(p,x1,y1,x2,y2,st)=>S('line',{x1,y1,x2,y2,style:st||'stroke:var(--muted);stroke-width:1'},p);
+const P=(p,d,st)=>S('path',{d,style:st},p);
+const C=(p,cx,cy,r,st)=>S('circle',{cx,cy,r,style:st},p);
+const A=d=>RM?'':`animation:pdIn .5s cubic-bezier(.2,.8,.2,1) ${d}s both;transform-box:fill-box;transform-origin:center;`;
+const TX=(p,x,y,s,size,extra)=>T(p,x,y,s,{style:`font-size:${size||12}px;${extra||''}`});
+const TM=(p,x,y,s,size,extra)=>T(p,x,y,s,{'text-anchor':'middle',style:`font-size:${size||12}px;${extra||''}`});
+const ON='fill:var(--on-fill)';
+function arrow(p,x1,y1,x2,y2,col,dash){col=col||'var(--muted)';L(p,x1,y1,x2,y2,`stroke:${col};stroke-width:2;${dash?'stroke-dasharray:5 4':''}`);const a=Math.atan2(y2-y1,x2-x1),s=8;P(p,`M${x2},${y2} L${x2-s*Math.cos(a-.45)},${y2-s*Math.sin(a-.45)} L${x2-s*Math.cos(a+.45)},${y2-s*Math.sin(a+.45)} Z`,`fill:${col}`);}
+function box(p,x,y,w,h,fill,lines,opt){opt=opt||{};R(p,x,y,w,h,`fill:${fill};${opt.stroke?'stroke:'+opt.stroke+';stroke-width:'+(opt.sw||2):''};${opt.anim===false?'':A(opt.d||0)}`,{rx:opt.rx||9});
+  const n=lines.length,lh=opt.lh||16,y0=y+h/2-(n-1)*lh/2+5;lines.forEach((t,i)=>TM(p,x+w/2,y0+i*lh,t,i===0?(opt.fs||13):(opt.fs2||11),i===0?`font-weight:800;${opt.ink?'':ON}`:`${opt.ink?'fill:var(--muted)':ON+';opacity:.85'}`));}
+const fmtB=b=>b>=1e12?(b/1e12).toFixed(1)+' TB':b>=1e9?(b/1e9).toFixed(b>=1e11?0:1)+' GB':(b/1e6).toFixed(0)+' MB';
+const fmtN=n=>n>=1e12?(n/1e12).toFixed(n>=1e13?0:1)+'T':n>=1e9?(n/1e9).toFixed(n>=1e10?0:1)+'B':n>=1e6?(n/1e6).toFixed(0)+'M':String(Math.round(n));
+const fmtT=h=>h<1/60?Math.round(h*3600)+' s':h<1?Math.round(h*60)+' min':h<48?h.toFixed(1)+' h':h<24*400?(h/24).toFixed(0)+' days':(h/24/365).toFixed(1)+' years';
+
+/* ---------- 01 pipeline ---------- */
+(function(){
+  const svg=$('#pl-svg');let sel=0;
+  const ST=[
+    {n:'Pretraining',d:'web, code, books',o:'next token, all tokens',s:'trillions of tokens',c:'the vast majority',g:0,note:'Self-supervised next-token prediction over trillions of tokens. Llama 3 used about 15 trillion. The output is a <b>base model</b>: it continues text well but does not reliably follow instructions or stop when it should. Section 02.'},
+    {n:'Mid-training',d:'long docs, code, math',o:'next token',s:'billions–100s of billions',c:'a few %',g:1,note:'Same objective, targeted data: longer documents to extend the context window, more code or math, a new language or domain. Also called continued pretraining. Use it when the model must learn new <i>knowledge</i>; SFT alone mostly teaches format.'},
+    {n:'SFT',d:'demonstrations',o:'next token, answer only',s:'1K–millions of examples',c:'small',g:2,note:'Supervised fine-tuning on (prompt, ideal answer) conversations. Loss only on the answer tokens. Teaches the chat format, instruction following and style. Section 04.'},
+    {n:'Preference tuning',d:'chosen vs rejected pairs',o:'prefer the chosen answer',s:'10K–millions of pairs',c:'small',g:3,note:'Teaches which of two plausible answers people prefer: tone, helpfulness, safety. RLHF (reward model + PPO) or DPO (direct, no reward model). Section 06.'},
+    {n:'RL (verifiable)',d:'problems + checkers',o:'maximize reward',s:'thousands of prompts, many samples',c:'growing',g:0,note:'The model generates answers to checkable problems (math, code, tool use); a program scores them and GRPO-style RL reinforces the correct ones. This is how reasoning models learn to think longer. Section 07.'}];
+  function render(){clear(svg);const W=136,gap=10,x0=14;
+    TX(svg,14,18,'STAGE',10.5,'fill:var(--muted);letter-spacing:.06em');
+    ST.forEach((s,i)=>{const x=x0+i*(W+gap),on=i===sel;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{sel=i;render();};
+      R(g,x,28,W,58,`fill:${G(s.g)};${on?'stroke:var(--ink);stroke-width:3':''};${A(i*.06)}`,{rx:10});TM(g,x+W/2,62,s.n,12.5,'font-weight:800;'+ON);
+      if(i<ST.length-1)arrow(svg,x+W+1,57,x+W+gap-1,57,'var(--muted)');
+      [['DATA',s.d],['OBJECTIVE',s.o],['SCALE',s.s],['COMPUTE SHARE',s.c]].forEach(([k,v],j)=>{const y=118+j*48;if(i===0)TX(svg,14,y-8,k,10,'fill:var(--muted);letter-spacing:.06em');
+        R(svg,x,y,W,32,`fill:${on?'var(--accent-soft)':'var(--surface-2)'}`,{rx:7});const words=v.split(' ');let l1=v,l2='';if(v.length>19){let k2=0,acc='';for(;k2<words.length;k2++){if((acc+' '+words[k2]).trim().length>19)break;acc=(acc+' '+words[k2]).trim();}l1=acc;l2=words.slice(k2).join(' ');}
+        if(l2){TM(svg,x+W/2,y+13,l1,11);TM(svg,x+W/2,y+26,l2,11);}else TM(svg,x+W/2,y+20,l1,11.5);});});
+    /* base / instruct markers */
+    const bx=x0+(W+gap)*2-gap/2;L(svg,bx,316,bx,346,'stroke:var(--accent);stroke-width:2;stroke-dasharray:4 3');
+    TM(svg,x0+(W+gap)-gap/2,336,'→ base model',12,'font-weight:800;fill:var(--accent)');TM(svg,x0+(W+gap)*3.5-gap/2,336,'→ instruct / chat model',12,'font-weight:800;fill:var(--accent)');
+    TM(svg,x0+(W+gap)-gap/2,356,'PRETRAINING',10.5,'fill:var(--muted);letter-spacing:.06em');TM(svg,x0+(W+gap)*3.5-gap/2,356,'POST-TRAINING',10.5,'fill:var(--muted);letter-spacing:.06em');
+    TX(svg,14,382,'Click a stage. Evaluation (section 16) runs after every stage.',11,'fill:var(--muted)');
+    $('#pl-note').innerHTML=glink(`<b>${ST[sel].n}.</b> `+ST[sel].note);}
+  render();
+})();
+
+/* ---------- 02 pretraining ---------- */
+(function(){
+  const svg=$('#pt-svg');let view='loss';
+  const TOK=['The',' cat',' sat',' on',' the',' mat','.'];
+  const HARD=[.9,.55,.35,.15,.25,.1];/* how hard each next token is to guess (illustrative) */
+  const SIZES=[[1e9,'1B'],[3e9,'3B'],[8e9,'8B'],[70e9,'70B'],[405e9,'405B'],[1e12,'1T'],[2e12,'2T']];
+  function render(){clear(svg);$('#pt-c1').style.display=view==='loss'?'contents':'none';$('#pt-c2').style.display=view==='loss'?'none':'contents';
+    if(view==='loss'){const q=+$('#pt-q').value/100;$('#pt-qv').textContent=Math.round(q*100)+'%';
+      TX(svg,10,18,'AT EVERY POSITION THE MODEL PREDICTS THE NEXT TOKEN; LOSS = −log(probability given to the true next token)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      let sum=0;const cw=104;
+      for(let i=0;i<6;i++){const x=14+i*(cw+18);const Lf=.05+HARD[i]*2.4,loss=Lf+(Math.log(50000)-Lf)*Math.pow(1-q,3),pc=Math.exp(-loss);sum+=loss;
+        R(svg,x,30,cw,30,'fill:var(--surface-2)',{rx:7});TM(svg,x+cw/2,50,'after "'+TOK[i].trim()+'"',11.5);
+        arrow(svg,x+cw/2,62,x+cw/2,80,'var(--muted)');
+        R(svg,x,84,cw,30,'fill:var(--g2)',{rx:7});TM(svg,x+cw/2,104,'target: "'+TOK[i+1].trim()+'"',12,'font-weight:800;'+ON);
+        const bh=150;R(svg,x+cw/2-18,130,36,bh,'fill:var(--surface-2)',{rx:4});R(svg,x+cw/2-18,130+bh*(1-pc),36,bh*pc,`fill:var(--accent);${A(i*.04)}`,{rx:4});
+        TM(svg,x+cw/2,298,'p = '+(pc<.01?pc.toExponential(1):pc.toFixed(2)),12,'font-weight:700');TM(svg,x+cw/2,316,'loss '+loss.toFixed(2),12,`font-weight:800;fill:${loss>2?'var(--bad)':loss<.5?'var(--ok)':'var(--ink)'}`);}
+      TX(svg,14,340,`average loss over these 6 positions = ${(sum/6).toFixed(2)}`,13,'font-weight:800');TX(svg,14,356,'(uniform guessing over 50,000 tokens gives ln 50000 = 10.8)',11.5,'fill:var(--muted)');
+      $('#pt-note').innerHTML=glink(`Slide training progress: probabilities on the true next tokens rise and the loss falls. Easy continuations (the "." after "mat") end with high probability; the first word after "The" stays hard, since many words fit. Probabilities here are illustrative; the loss formula is exact. One sentence gives 6 training examples, so a 15-trillion-token corpus gives 15 trillion.`);
+      $('#pt-stats').innerHTML='';}
+    else{const N=SIZES[+$('#pt-n').value][0],tpp=Math.pow(10,+$('#pt-t').value),D=N*tpp,gp=Math.pow(2,+$('#pt-g').value);
+      $('#pt-nv').textContent=SIZES[+$('#pt-n').value][1];$('#pt-tv').textContent=Math.round(tpp).toLocaleString();$('#pt-gv').textContent=gp.toLocaleString();
+      const Cf=6*N*D,eff=989.4e12*0.4,hrs=Cf/(gp*eff)/3600;
+      TX(svg,10,18,'TRAINING COMPUTE ≈ 6 × PARAMETERS × TOKENS     (log scale, FLOPs)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const lx=v=>40+(Math.log10(v)-20)/(27-20)*680;
+      L(svg,40,150,720,150,'stroke:var(--line);stroke-width:2');for(let e=20;e<=27;e++){L(svg,lx(Math.pow(10,e)),144,lx(Math.pow(10,e)),156,'stroke:var(--muted)');TM(svg,lx(Math.pow(10,e)),174,'10'+String(e).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join(''),11.5,'fill:var(--muted)');}
+      const refs=[[6*8e9*15e12,'Llama 3 8B (15T tokens)'],[3.8e25,'Llama 3 405B (reported 3.8×10²⁵)']];
+      refs.forEach(([v,l],i)=>{const x=lx(v);L(svg,x,100,x,150,'stroke:var(--muted);stroke-dasharray:3 3');TM(svg,Math.min(Math.max(x,90),670),92-i*16,l,11,'fill:var(--muted)');});
+      const cx=Math.min(720,Math.max(40,lx(Cf)));C(svg,cx,150,9,'fill:var(--accent)');TM(svg,Math.min(Math.max(cx,130),600),130,'you: '+Cf.toExponential(1).replace(/e\+(\d+)/,(m,e)=>'×10'+e.split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join(''))+' FLOPs'+(Cf>1e27?' (off scale →)':''),12.5,'font-weight:800;fill:var(--accent)');
+      /* tokens per param bar */TX(svg,10,214,'TOKENS PER PARAMETER     (Chinchilla compute-optimal ≈ 20)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const tx=v=>40+Math.log10(v)/4*680;R(svg,40,226,680,24,'fill:var(--surface-2)',{rx:6});R(svg,40,226,tx(tpp)-40,24,`fill:${tpp<20?'var(--g3)':'var(--g1)'}`,{rx:6});
+      [1,10,100,1000,10000].forEach(v=>TM(svg,tx(v),268,v.toLocaleString(),11,'fill:var(--muted)'));L(svg,tx(20),220,tx(20),256,'stroke:var(--bad);stroke-width:2');TX(svg,tx(20)+6,246,'20',11.5,'font-weight:800;fill:var(--bad)');
+      TX(svg,10,302,`${fmtN(D)} tokens on ${gp.toLocaleString()} H100s SXM at 40% MFU (989 dense BF16 TFLOPS) ≈ ${fmtT(hrs)}`,13,'font-weight:700');
+      (tpp<20?['Below 20 tokens/param: for this compute, Chinchilla says','a smaller model trained on more data would score better.']:['Above 20 tokens/param: "over-trained" on purpose. More compute per','point of quality, but the smaller model is cheaper to serve.']).forEach((l,i)=>TX(svg,10,326+i*17,l,12,'fill:var(--muted)'));
+      $('#pt-note').innerHTML=glink(`Where 6 comes from: each token does about 2 FLOPs per parameter in the forward pass and about 4 in the backward pass (gradients for activations and for weights). 40% MFU (model FLOPs utilization, achieved ÷ peak) is a typical well-tuned large run; small or badly tuned runs get much less. Llama 3 8B: 6 × 8×10⁹ × 15×10¹² = 7.2×10²³ FLOPs.`);
+      stats($('#pt-stats'),[{v:Cf.toExponential(1),l:'training FLOPs'},{v:fmtN(D),l:'training tokens'},{v:fmtT(hrs),l:'wall-clock time'},{v:Math.round(hrs*gp).toLocaleString(),l:'GPU-hours'}]);}}
+  seg($('#pt-seg'),[{l:'Next-token loss',v:'loss'},{l:'Compute budget',v:'compute'}],view,v=>{view=v;render();});['#pt-q','#pt-n','#pt-t','#pt-g'].forEach(q=>$(q).addEventListener('input',render));render();
+})();
+
+/* ---------- 03 data pipeline ---------- */
+(function(){
+  const svg=$('#dt-svg');let sel=2;
+  const ST=[['Raw crawl',100,'HTML pages from Common Crawl and similar: billions of pages per snapshot.'],
+    ['Text extraction',88,'Strip HTML, menus, ads and boilerplate; keep the main text. A bad extractor quietly ruins everything after it.'],
+    ['Language + URL filters',58,'Keep the target languages (a fastText classifier per document); drop adult and spam domains from blocklists.'],
+    ['Heuristic quality rules',38,'Drop pages that are too short, mostly symbols, full of repeated lines, or lacking sentence punctuation (Gopher / C4 style rules).'],
+    ['Deduplication',20,'Exact hashes for identical documents, MinHash for near-duplicates (pages sharing most of their 5-word shingles). Removes templated and mirrored pages.'],
+    ['Model-based quality',9,'A small classifier, often trained on labels from a large LLM, scores how "educational" a page is; keep the top slice (FineWeb-Edu style).'],
+    ['PII + decontamination',8,'Mask emails, phone numbers and IP addresses; remove documents containing benchmark questions.'],
+    ['Mix + tokenize',8,'Blend with code, math, books and papers at chosen proportions; tokenize and shuffle into training shards.']];
+  function render(){clear(svg);TX(svg,10,18,'SHARE OF THE RAW CRAWL THAT SURVIVES EACH STAGE (illustrative)',10.5,'fill:var(--muted);letter-spacing:.04em');
+    ST.forEach(([n,p,d],i)=>{const y=30+i*42,w=Math.max(8,p/100*460),x=260+(460-w)/2,on=i===sel;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{sel=i;render();};
+      R(g,10,y,240,34,`fill:${on?'var(--accent-soft)':'transparent'}`,{rx:7});TX(g,20,y+22,`${i+1}. ${n}`,13,`font-weight:${on?800:600}`);
+      R(g,x,y,w,34,`fill:${G(i%4)};${on?'stroke:var(--ink);stroke-width:2.5':''};${A(i*.05)}`,{rx:6});TM(g,520,y+22,p+'%',13,'font-weight:800;'+(w>60?ON:'fill:var(--ink)'));});
+    $('#dt-note').innerHTML=glink(`<b>${ST[sel][0]}.</b> ${ST[sel][2]} Percentages are illustrative of typical pipelines (the final datasets keep a small fraction of the raw text); exact shares vary by crawl and threshold.`);}
+  render();
+})();
+
+/* ---------- 04 SFT ---------- */
+(function(){
+  const svg=$('#sf-svg');let view='mask';
+  const SEQ=[['<|system|>','sp'],['You',  's'],[' are',  's'],[' helpful','s'],['<|user|>','sp'],['What','u'],[' is',  'u'],[' 2+2','u'],['?','u'],['<|assistant|>','sp'],['2+2','a'],[' is','a'],[' 4','a'],['.','a'],['<|end|>','ae']];
+  const ROLE={sp:'special token',s:'system',u:'user',a:'assistant',ae:'assistant'};
+  function render(){clear(svg);
+    if(view==='mask'){TX(svg,10,18,'ONE CONVERSATION AFTER THE CHAT TEMPLATE: A SINGLE TOKEN SEQUENCE',10.5,'fill:var(--muted);letter-spacing:.04em');
+      let x=10,y=34;const cells=[];SEQ.forEach(([t,r],i)=>{const w=Math.max(44,t.length*8.2+14);if(x+w>750){x=10;y+=92;}cells.push([x,y,w,t,r]);x+=w+6;});
+      cells.forEach(([x,y,w,t,r],i)=>{const tr=r==='a'||r==='ae';const fill=r==='sp'?'var(--surface-2)':r==='s'?'var(--g3)':r==='u'?'var(--g1)':'var(--g2)';
+        R(svg,x,y,w,34,`fill:${fill};${r==='sp'?'stroke:var(--line);stroke-width:1.5':''};${A(i*.025)}`,{rx:6});TM(svg,x+w/2,y+22,t,12,`font-weight:700;${r==='sp'?'fill:var(--ink)':ON}`);
+        R(svg,x,y+42,w,24,`fill:${tr?'var(--ok)':'var(--surface-2)'};opacity:${tr?.9:1}`,{rx:5});TM(svg,x+w/2,y+58,tr?'loss ✓':'masked',10.5,`font-weight:700;${tr?ON:'fill:var(--muted)'}`);});
+      const ly=cells[cells.length-1][1]+92;
+      [['var(--g3)','system'],['var(--g1)','user'],['var(--g2)','assistant'],['var(--surface-2)','special token']].forEach(([c,l],i)=>{R(svg,10+i*170,ly,16,16,`fill:${c};stroke:var(--line)`,{rx:3});TX(svg,32+i*170,ly+13,l,12);});
+      TX(svg,10,ly+46,'Masked positions get label −100, which PyTorch\'s cross-entropy skips.',12.5,'font-weight:600');
+      TX(svg,10,ly+70,'The end-of-turn token is trained too: it is how the model learns to stop.',12.5,'fill:var(--muted)');
+      svg.setAttribute('viewBox',`0 0 760 ${ly+84}`);
+      $('#sf-note').innerHTML=glink(`Only the green-labelled positions add to the loss. Training on the prompt as well would teach the model to write user questions, wasting capacity. Special-token names differ per model family (Llama, Qwen and others each define their own chat template); TRL's SFTTrainer applies the tokenizer's template and can compute loss on completions only.`);}
+    else{TX(svg,10,18,'CONTEXT WINDOW OF 32 TOKENS, FOUR EXAMPLES OF DIFFERENT LENGTHS',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const ex=[11,6,9,5],cw=21.5;
+      TX(svg,10,48,'PADDING: one example per row, the rest is wasted',12,'font-weight:800');let wasted=0;
+      ex.forEach((n,r)=>{for(let c=0;c<32;c++){const y=58+r*22;R(svg,10+c*cw,y,cw-2,18,`fill:${c<n?G(r):'var(--surface-2)'}`,{rx:3});}wasted+=32-n;});
+      TX(svg,10,160+8,`${wasted} of 128 slots are padding (${Math.round(wasted/128*100)}% of compute wasted)`,12,'fill:var(--bad);font-weight:700');
+      TX(svg,10,204,'PACKING: concatenate examples into one row; each attends only to itself',12,'font-weight:800');
+      let c0=0;ex.forEach((n,r)=>{for(let c=0;c<n;c++)R(svg,10+(c0+c)*cw,214,cw-2,26,`fill:${G(r)};${A((c0+c)*.01)}`,{rx:3});TM(svg,10+(c0+n/2)*cw,232,'ex '+(r+1),11,'font-weight:800;'+ON);c0+=n;});
+      for(let c=c0;c<32;c++)R(svg,10+c*cw,214,cw-2,26,'fill:var(--surface-2)',{rx:3});
+      TX(svg,10,268,`${32-c0} of 32 slots unused: ${Math.round((32-c0)/32*100)}% waste. Position IDs restart at each example and attention`,12,'fill:var(--ok);font-weight:700');
+      TX(svg,10,286,'is masked per example (block-diagonal), so example 2 never sees example 1.',12,'fill:var(--ok);font-weight:700');
+      TX(svg,10,316,'Without that masking, packed examples leak into each other ("cross-contamination").',12,'fill:var(--muted)');
+      svg.setAttribute('viewBox','0 0 760 330');
+      $('#sf-note').innerHTML=glink(`Real SFT data mixes 20-token answers with 4,000-token ones, so padding can waste most of the batch. Packing fills every slot; FlashAttention's variable-length kernels make the per-example masking cheap.`);}}
+  seg($('#sf-seg'),[{l:'Loss masking',v:'mask'},{l:'Padding vs packing',v:'pack'}],view,v=>{view=v;render();});render();
+})();
+
+/* ---------- 05 annotation ---------- */
+(function(){
+  const svg=$('#an-svg');
+  function render(){let a=+$('#an-a').value,d=+$('#an-d').value;if(a+d>100){d=100-a;$('#an-d').value=d;}
+    const dis=100-a-d,b=Math.ceil(dis/2),c=dis-b;$('#an-av').textContent=a;$('#an-dv').textContent=d;
+    const po=(a+d)/100,pA1=(a+b)/100,pB1=(a+c)/100,pe=pA1*pB1+(1-pA1)*(1-pB1),k=pe>=1?1:(po-pe)/(1-pe);
+    clear(svg);TX(svg,10,18,'100 ITEMS LABELLED BY TWO ANNOTATORS: "GOOD" OR "BAD" ANSWER',10.5,'fill:var(--muted);letter-spacing:.04em');
+    const x0=150,y0=70,cs=110;TM(svg,x0+cs,52,'Annotator B',12.5,'font-weight:800');T(svg,40,y0+cs,'Annotator A',{'text-anchor':'middle',transform:`rotate(-90 40 ${y0+cs})`,style:'font-size:12.5px;font-weight:800'});
+    TM(svg,x0+cs/2,y0-4,'good',11.5,'fill:var(--muted)');TM(svg,x0+cs*1.5,y0-4,'bad',11.5,'fill:var(--muted)');TX(svg,x0-44,y0+cs/2+4,'good',11.5,'fill:var(--muted)');TX(svg,x0-36,y0+cs*1.5+4,'bad',11.5,'fill:var(--muted)');
+    [[a,0,0,'var(--ok)'],[b,1,0,'var(--bad)'],[c,0,1,'var(--bad)'],[d,1,1,'var(--ok)']].forEach(([v,i,j,col])=>{R(svg,x0+i*cs,y0+j*cs,cs-4,cs-4,`fill:${col};opacity:${.25+.75*v/100}`,{rx:8});TM(svg,x0+i*cs+cs/2-2,y0+j*cs+cs/2+8,String(v),26,'font-weight:800;'+ON);});
+    TM(svg,x0+cs,y0+2*cs+20,'green diagonal = agree, red = disagree',11.5,'fill:var(--muted)');
+    const rx=400;TX(svg,rx,70,'OBSERVED AGREEMENT',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,rx,96,`p_o = (${a} + ${d}) / 100 = ${po.toFixed(2)}`,15,'font-weight:800');
+    TX(svg,rx,134,'AGREEMENT EXPECTED BY CHANCE',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,rx,158,`A says good ${Math.round(pA1*100)}%, B says good ${Math.round(pB1*100)}%`,12);
+    TX(svg,rx,180,`p_e = ${pA1.toFixed(2)}·${pB1.toFixed(2)} + ${(1-pA1).toFixed(2)}·${(1-pB1).toFixed(2)} = ${pe.toFixed(2)}`,14,'font-weight:700');
+    TX(svg,rx,218,'COHEN\'S KAPPA',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,rx,248,`κ = (p_o − p_e)/(1 − p_e) = ${pe>=1?'undefined':k.toFixed(2)}`,15,`font-weight:800;fill:${k>.6?'var(--ok)':k>.2?'var(--ink)':'var(--bad)'}`);
+    const bx=rx,bw=300;R(svg,bx,266,bw,14,'fill:var(--surface-2)',{rx:4});const kk=Math.max(-.2,Math.min(1,k));R(svg,bx+bw*.1667,266,Math.max(0,(kk)*bw*.8333),14,`fill:${k>.6?'var(--ok)':'var(--g3)'}`,{rx:4});
+    [[-0.2,'−0.2'],[0,'0'],[.4,'0.4'],[.6,'0.6'],[.8,'0.8'],[1,'1']].forEach(([v,l])=>TM(svg,bx+(v+.2)/1.2*bw,296,l,10.5,'fill:var(--muted)'));
+    TX(svg,rx,322,pe>=1?'Undefined: every item has the same label.':k<0?'Worse than chance: check the guideline.':k<=.2?'Slight: fix the guideline.':k<=.4?'Fair: clarify the ambiguous cases.':k<=.6?'Moderate: clarify the ambiguous cases.':k<=.8?'Substantial agreement: usable labels.':'Almost perfect agreement.',12.5,'font-weight:700');
+    TX(svg,rx,342,'(bands: Landis & Koch 1977; conventions vary)',10.5,'fill:var(--muted)');
+    $('#an-note').innerHTML=glink(`Try 85 good / 5 bad: 90% raw agreement but κ ≈ 0.44, because when both annotators call almost everything "good", they would agree 82% of the time by luck alone. Move items into "bad" to see κ rise at the same 90%. Disagreements are split evenly between the two red cells here.`);
+    stats($('#an-stats'),[{v:Math.round(po*100)+'%',l:'raw agreement'},{v:Math.round(pe*100)+'%',l:'chance agreement'},{v:pe>=1?'–':k.toFixed(2),l:'Cohen\'s kappa'}]);}
+  ['#an-a','#an-d'].forEach(q=>$(q).addEventListener('input',render));render();
+})();
+
+/* ---------- 06 preference ---------- */
+(function(){
+  const svg=$('#pr-svg');let view='rlhf',step=0,timer=null;
+  function render(){clear(svg);$('#pr-c').style.display=view==='dpo'?'contents':'none';
+    if(view==='rlhf'){TX(svg,10,18,'RLHF WITH PPO: FOUR MODELS, ONE LOOP',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const N={pol:[40,60,'Policy','being trained','var(--g2)'],ref:[40,230,'Reference','frozen SFT copy','var(--surface-2)'],rm:[300,60,'Reward model','frozen, scores answers','var(--g1)'],val:[300,230,'Value model','critic, trained','var(--g3)']};
+      const ph=[['pol','Prompt in → policy samples an answer.'],['rm','Reward model scores the answer: r = 7.2'],['ref','Reference gives its token probabilities; KL penalty = β × log(π/π_ref), subtracted from the reward.'],['val','Value model predicts the expected reward at each token; advantage = actual − predicted.'],['pol','PPO update: raise the probability of tokens with positive advantage, clipped so no step moves too far.']];
+      Object.entries(N).forEach(([k,[x,y,n,s,c]])=>{const on=ph[step][0]===k;R(svg,x,y,200,80,`fill:${c};${c.includes('surface')?'stroke:var(--line);stroke-width:1.5':''};${on?'stroke:var(--ink);stroke-width:3':''}`,{rx:10});TM(svg,x+100,y+36,n,15,`font-weight:800;${c.includes('surface')?'':ON}`);TM(svg,x+100,y+56,s,11.5,c.includes('surface')?'fill:var(--muted)':ON);});
+      arrow(svg,242,100,298,100,'var(--accent)');TM(svg,270,92,'answer',10.5,'fill:var(--accent)');arrow(svg,140,142,140,228,'var(--muted)',1);TM(svg,182,190,'KL',11,'font-weight:800;fill:var(--muted)');arrow(svg,400,142,400,228,'var(--muted)',1);TM(svg,432,190,'reward',11,'fill:var(--muted)');
+      P(svg,'M300,270 C200,330 120,330 90,144','stroke:var(--ok);stroke-width:2;fill:none;stroke-dasharray:5 4');TM(svg,180,330,'advantage → PPO update',11,'font-weight:700;fill:var(--ok)');
+      const bx=540;TX(svg,bx,70,'STEP '+(step+1)+' OF 5',10.5,'fill:var(--muted);letter-spacing:.06em');
+      const words=ph[step][1].split(' ');let line='',y=94;words.forEach(w=>{if((line+' '+w).length>28){TX(svg,bx,y,line.trim(),12.5);y+=18;line='';}line+=' '+w;});TX(svg,bx,y,line.trim(),12.5);
+      TX(svg,bx,250,'MEMORY',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,bx,272,'4 models (2 trained),',12.5,'font-weight:700');TX(svg,bx,290,'plus generation each step',12.5,'font-weight:700');
+      $('#pr-note').innerHTML=glink(`The reward model is itself trained first, on preference pairs, to give the chosen answer a higher score than the rejected one. Without the KL term the policy learns to exploit the reward model's blind spots (reward hacking): longer, flattering, repetitive answers that score well but read badly.`);}
+    else{const beta=+$('#pr-b').value;$('#pr-bv').textContent=beta.toFixed(2);
+      TX(svg,10,18,'DPO LOSS FOR ONE PAIR = −log σ(β × margin)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      TX(svg,10,40,'margin = [log π(chosen) − log π_ref(chosen)] − [log π(rejected) − log π_ref(rejected)]',12,'font-weight:600');
+      const x0=60,y0=60,w=420,h=230,mx=m=>x0+(m+10)/20*w,ly=l=>y0+h-l/4*h;
+      L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');L(svg,mx(0),y0,mx(0),y0+h,'stroke:var(--line);stroke-dasharray:3 3');
+      [-10,-5,0,5,10].forEach(m=>TM(svg,mx(m),y0+h+16,String(m),11,'fill:var(--muted)'));[0,1,2,3,4].forEach(l=>{TX(svg,x0-22,ly(l)+4,String(l),11,'fill:var(--muted)');});
+      TM(svg,x0+w/2,y0+h+36,'margin: preference for chosen over rejected, beyond the reference',11,'fill:var(--muted)');
+      let d='';for(let m=-10;m<=10;m+=.1){const l=Math.log(1+Math.exp(-beta*m));d+=(d?'L':'M')+mx(m)+','+Math.max(y0,ly(l));}P(svg,d,'stroke:var(--accent);stroke-width:3;fill:none');
+      let d2='';for(let m=-10;m<=10;m+=.1){const g=1/(1+Math.exp(beta*m));d2+=(d2?'L':'M')+mx(m)+','+(y0+h-g*h);}P(svg,d2,'stroke:var(--g3);stroke-width:2.5;fill:none;stroke-dasharray:6 4');
+      const bx=510;R(svg,bx,70,18,4,'fill:var(--accent)');TX(svg,bx+26,76,'loss',12.5,'font-weight:700');R(svg,bx,96,18,4,'fill:var(--g3)');TX(svg,bx+26,102,'update weight σ(−β·margin)',12.5,'font-weight:700');TX(svg,bx+26,118,'(0 at bottom, 1 at top)',11,'fill:var(--muted)');
+      TX(svg,bx,140,'AT MARGIN 0 (START)',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,bx,162,'loss = ln 2 = 0.69',13,'font-weight:800');
+      TX(svg,bx,200,`β = ${beta.toFixed(2)}`,10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,bx,222,`loss < 0.1 needs margin > ${(Math.log(1/(Math.exp(.1)-1))/beta).toFixed(0)}`,13,'font-weight:800');
+      TX(svg,bx,246,beta<.2?'Small β: model may move far':'Large β: stays near the reference,',12,'fill:var(--muted)');TX(svg,bx,264,beta<.2?'from the reference to fit pairs.':'learns preferences more weakly.',12,'fill:var(--muted)');
+      $('#pr-note').innerHTML=glink(`Pairs the model already ranks correctly (large positive margin) get almost no update; wrongly ranked pairs get the full push. β plays the role of RLHF's KL penalty: it sets how far from the reference model the policy is allowed to drift. Common values are around 0.1. Two models in memory: the policy and the frozen reference (or one, if the reference log-probabilities are precomputed).`);}}
+  function tick(){if(view!=='rlhf')return;step=(step+1)%5;render();}
+  seg($('#pr-seg'),[{l:'RLHF (PPO) loop',v:'rlhf'},{l:'DPO loss',v:'dpo'}],view,v=>{view=v;render();});$('#pr-b').addEventListener('input',render);svg.addEventListener('click',()=>{if(view==='rlhf')tick();});
+  render();if(!RM)timer=setInterval(tick,3200);
+})();
+
+/* ---------- 07 GRPO ---------- */
+(function(){
+  const svg=$('#gr-svg');
+  function render(){const k=+$('#gr-k').value;$('#gr-kv').textContent=k;clear(svg);
+    const r=Array.from({length:8},(_,i)=>i<k?1:0),mean=k/8,sd=Math.sqrt(r.reduce((s,v)=>s+(v-mean)**2,0)/8),adv=r.map(v=>sd>0?(v-mean)/sd:0);
+    TX(svg,10,18,'ONE PROMPT: "What is 17 × 24?" (answer 408), 8 SAMPLED ANSWERS',10.5,'fill:var(--muted);letter-spacing:.04em');
+    const ans=['408','408','408','408','408','408','408','408'],wrong=['418','398','400','428','388','4080','407','408.5'];
+    const cw=86,x0=20;
+    for(let i=0;i<8;i++){const x=x0+i*(cw+4),ok=r[i]===1;R(svg,x,30,cw,40,`fill:var(--surface-2);stroke:${ok?'var(--ok)':'var(--bad)'};stroke-width:2;${A(i*.03)}`,{rx:8});TM(svg,x+cw/2,47,'o'+(i+1)+': … '+(ok?ans[i]:wrong[i]),11.5,'font-weight:700');TM(svg,x+cw/2,63,ok?'reward 1':'reward 0',11,`font-weight:700;fill:${ok?'var(--ok)':'var(--bad)'}`);
+      const zy=190,h=adv[i]*30;R(svg,x+cw/2-20,h>=0?zy-h:zy,40,Math.max(1,Math.abs(h)),`fill:${h>0?'var(--ok)':h<0?'var(--bad)':'var(--muted)'};${A(i*.03)}`,{rx:4});
+      TM(svg,h>=0?x+cw/2:x+cw/2,h>=0?zy-h-8:zy-h+16,(adv[i]>=0?'+':'')+adv[i].toFixed(2),12,'font-weight:800');}
+    L(svg,x0,190,x0+8*(cw+4),190,'stroke:var(--ink);stroke-width:1.5');TX(svg,x0,92,'ADVANTAGE = (reward − group mean) ÷ group std',10.5,'fill:var(--muted);letter-spacing:.04em');
+    TX(svg,x0,300,`group mean = ${mean.toFixed(3)}     group std = ${sd.toFixed(3)}`,14,'font-weight:800');
+    TX(svg,x0,326,sd===0?(k===0?'All wrong: every advantage is 0, no learning signal from this prompt.':'All right: every advantage is 0, the prompt is too easy to teach anything.'):`Right answers get +${adv[0].toFixed(2)}, wrong ones ${adv[7].toFixed(2)}: ${k<4?'rare successes get the biggest push.':k>4?'a rare failure gets the biggest push down.':'equal and opposite pushes.'}`,12.5,`font-weight:700;fill:${sd===0?'var(--bad)':'var(--ink)'}`);
+    $('#gr-note').innerHTML=glink(`Every token of an answer gets that answer's advantage. The loss is PPO's clipped objective with this advantage, plus a KL penalty to the reference model. Set 1 correct: that lucky answer gets +2.65 and each wrong one −0.38, so the model strongly reinforces the one path that worked (population std; implementations using the sample std give slightly smaller values). Some later variants (Dr. GRPO, DAPO) drop the std division or filter all-same groups.`);}
+  $('#gr-k').addEventListener('input',render);render();
+})();
+
+/* ---------- 08 methods ---------- */
+(function(){
+  const svg=$('#me-svg');let goal='format';
+  const M=['Prompting / RAG','Continued pretraining','SFT (full)','LoRA / QLoRA SFT','DPO','RLHF (PPO)','GRPO / RLVR','Distillation'];
+  const GOALS={format:{l:'Follow a format / style',fit:[1,0,2,3,0,0,0,1],n:'Start with prompting. If the format must be reliable, LoRA SFT on a few thousand examples is cheap and usually enough; full SFT if LoRA underfits.'},
+    know:{l:'Know new facts',fit:[3,3,1,1,0,0,0,0],n:'For facts that change, retrieval (RAG) beats training. For a whole new domain or language, continued pretraining on lots of raw text; SFT alone mostly teaches form, and fine-tuning on unfamiliar facts can increase hallucination.'},
+    taste:{l:'Match human preferences',fit:[0,0,1,1,3,2,0,0],n:'Preference data. DPO first: simple and offline. RLHF/PPO if you need online learning and can afford the four models.'},
+    reason:{l:'Solve checkable problems',fit:[0,0,1,1,1,1,3,2],n:'If answers can be verified (math, code, tool calls), RL with verifiable rewards (GRPO) teaches the model to search and self-correct. Distilling reasoning traces from a stronger model is the cheap alternative for small models.'},
+    cheap:{l:'Make a small model good at one job',fit:[0,0,1,2,1,0,1,3],n:'Distillation: generate many outputs from a large model on your task, then SFT (often LoRA) the small model on them. Check the large model\'s licence allows it.'}};
+  function render(){clear(svg);const g=GOALS[goal];TX(svg,10,18,'HOW WELL EACH METHOD FITS THE GOAL: '+g.l.toUpperCase(),10.5,'fill:var(--muted);letter-spacing:.04em');
+    const lab=['not the tool','possible','good','best fit'];
+    M.forEach((m,i)=>{const y=30+i*40,f=g.fit[i];TX(svg,10,y+22,m,13.5,`font-weight:${f===3?800:600}`);R(svg,230,y+2,480,30,'fill:var(--surface-2)',{rx:6});
+      if(f)R(svg,230,y+2,f/3*480,30,`fill:${f===3?'var(--accent)':f===2?'var(--g2)':'var(--g0)'};opacity:${f===1?.55:1};${A(i*.04)}`,{rx:6});TX(svg,240,y+22,lab[f],12,`font-weight:700;${f>=2?ON:''}`);});
+    TX(svg,10,368,'Fit ratings are a rule-of-thumb summary, not measurements.',11,'fill:var(--muted)');
+    $('#me-note').innerHTML=glink(g.n);}
+  seg($('#me-seg'),Object.entries(GOALS).map(([v,o])=>({l:o.l,v})),goal,v=>{goal=v;render();});render();
+})();
+
+/* ---------- 09 memory ---------- */
+(function(){
+  const svg=$('#mm-svg');let size='8B',meth='full',zero=0,ck=false;
+  const SZ={'1B':[1e9,2048,16],'8B':[8e9,4096,32],'13B':[13e9,5120,40],'70B':[70e9,8192,80]};
+  function render(){const [N,h,Ly]=SZ[size],gp=Math.pow(2,+$('#mm-g').value);$('#mm-gv').textContent=gp;const z=gp>1?zero:0,s=4096;
+    const tr=meth==='full'?N:N*0.005;
+    let w=(meth==='qlora'?0.52:2)*N+(meth==='full'?0:2*tr),gr=2*tr,op=12*tr;
+    if(z>=3)w/=gp;if(z>=2)gr/=gp;if(z>=1)op/=gp;
+    const act=ck?(2*s*h*Ly+34*s*h):34*s*h*Ly;const tot=w+gr+op+act;
+    clear(svg);TX(svg,10,18,`PER-GPU MEMORY, ${size} MODEL, SEQUENCE 4,096, MICRO-BATCH 1`,10.5,'fill:var(--muted);letter-spacing:.04em');
+    const max=Math.max(tot,80e9)*1.08,sx=v=>v/max*700,x0=20;let x=x0;
+    const parts=[['weights',w,'var(--g0)'],['gradients',gr,'var(--g1)'],['optimizer state',op,'var(--g3)'],['activations',act,'var(--g2)']];
+    parts.forEach(([n,v,c],i)=>{const ww=sx(v);R(svg,x,40,Math.max(ww,0),70,`fill:${c};${A(i*.05)}`,{rx:4});if(ww>70){TM(svg,x+ww/2,70,n,12,'font-weight:800;'+ON);TM(svg,x+ww/2,90,fmtB(v),12,ON);}x+=ww;});
+    const gx=x0+sx(80e9);L(svg,gx,30,gx,124,'stroke:var(--bad);stroke-width:2.5;stroke-dasharray:6 4');TX(svg,Math.min(gx+6,630),138,'80 GB (one H100)',12,'font-weight:800;fill:var(--bad)');
+    TX(svg,x0,162,`total ≈ ${fmtB(tot)} per GPU  ${tot<=76e9?'✓ fits (with ~4 GB left for CUDA context and buffers)':'✗ does not fit on an 80 GB GPU'}`,14,`font-weight:800;fill:${tot<=76e9?'var(--ok)':'var(--bad)'}`);
+    /* bytes per parameter table */
+    TX(svg,x0,188,'BYTES PER PARAMETER, BEFORE SHARDING',10.5,'fill:var(--muted);letter-spacing:.06em');
+    const rows=meth==='full'?[['BF16 weights','2','var(--g0)'],['BF16 gradients','2','var(--g1)'],['FP32 master weights','4','var(--g3)'],['Adam momentum (FP32)','4','var(--g3)'],['Adam variance (FP32)','4','var(--g3)'],['total','16','']]
+      :meth==='lora'?[['frozen BF16 base weights','2','var(--g0)'],['no gradients or Adam state','0',''],['trainable adapters (~0.5% here)','16 each','var(--g1)']]
+      :[['frozen 4-bit NF4 base weights','≈0.5','var(--g0)'],['no gradients or Adam state','0',''],['trainable adapters (~0.5% here)','16 each','var(--g1)']];
+    rows.forEach(([a,b,c],i)=>{const y=200+i*21;if(c)R(svg,x0,y+3,12,12,`fill:${c}`,{rx:2});TX(svg,x0+20,y+14,a,12.5,i===rows.length-1&&meth==='full'?'font-weight:800':'');TX(svg,x0+270,y+14,b,12.5,'font-weight:800');});
+    const rx=380;TX(svg,rx,188,'WHAT EACH ZeRO STAGE SPLITS ACROSS '+gp+' GPUs',10.5,'fill:var(--muted);letter-spacing:.06em');
+    [['optimizer state','≥1'],['gradients','≥2'],['weights','3 (= FSDP)']].forEach(([n,st],i)=>{const y=200+i*26,on=gp>1&&z>=[1,2,3][i];R(svg,rx,y,360,22,`fill:${on?'var(--accent-soft)':'var(--surface-2)'}`,{rx:5});TX(svg,rx+10,y+16,`${n}: stage ${st}`,12.5,`font-weight:${on?800:500}`);TX(svg,rx+260,y+16,on?'÷ '+gp:'full copy',12.5,`font-weight:800;fill:${on?'var(--ok)':'var(--muted)'}`);});
+    TX(svg,rx,296,'ZeRO never splits activations:',12,'fill:var(--muted)');
+    TX(svg,rx,314,gp===1&&zero>0?'ZeRO needs 2+ GPUs to split anything.':'shrink them with checkpointing.',12,'fill:var(--muted)');
+    $('#mm-note').innerHTML=glink(`Activation estimate: about 34 × sequence × hidden × layers bytes per sequence with FlashAttention (Korthikanti et al.); with full activation checkpointing only each layer's BF16 input (2 bytes × sequence × hidden) is kept, plus one layer being recomputed. Real numbers vary with architecture, kernels and fragmentation; treat these as estimates. Try 8B, Full: 128 GB of model state does not fit one GPU. Sharding the optimizer state (ZeRO-1) across 4 GPUs is already enough at this sequence length; ZeRO-3 gets it onto 2 GPUs with activation checkpointing; QLoRA fits on one. Not counted: the logits buffer (about 2 GB for a 128K vocabulary at 4K tokens).`);
+    stats($('#mm-stats'),[{v:fmtB(w+gr+op),l:'model state per GPU'},{v:fmtB(act),l:'activations per GPU'},{v:fmtB(tot),l:'total per GPU'},{v:fmtN(tr),l:'trainable parameters'}]);}
+  seg($('#mm-size'),Object.keys(SZ).map(k=>({l:k,v:k})),size,v=>{size=v;render();});
+  seg($('#mm-meth'),[{l:'Full',v:'full'},{l:'LoRA',v:'lora'},{l:'QLoRA',v:'qlora'}],meth,v=>{meth=v;render();});
+  seg($('#mm-zero'),[{l:'DDP',v:0},{l:'ZeRO-1',v:1},{l:'ZeRO-2',v:2},{l:'ZeRO-3',v:3}],zero,v=>{zero=v;render();});
+  seg($('#mm-ckpt'),[{l:'No checkpointing',v:false},{l:'Act. checkpointing',v:true}],ck,v=>{ck=v;render();});
+  $('#mm-g').addEventListener('input',render);render();
+})();
+
+/* ---------- 10 parallelism ---------- */
+(function(){
+  const svg=$('#pa-svg');let m='ddp';
+  const INFO={ddp:{n:'Every GPU holds all 4 layers plus their full gradients and Adam state; each gets a different quarter of the batch. After backward, an all-reduce averages gradients so all copies stay identical.',c:'all-reduce gradients once per step'},
+    z3:{n:'Each GPU owns a quarter of every tensor (shown by colour). Before computing a layer, GPUs all-gather its weights, use them, and free them. After backward, a reduce-scatter leaves each GPU with the summed gradients for its own quarter, and it updates only that quarter.',c:'all-gather weights per layer, reduce-scatter gradients'},
+    tp:{n:'Each matrix multiply is split column- or row-wise across the 4 GPUs, so each holds a quarter of every layer. All 4 work on the same batch and exchange partial results (an all-reduce) twice per layer in the forward pass and twice in the backward: very chatty, so it needs NVLink inside one node.',c:'2 all-reduces per layer forward, 2 backward'},
+    pp:{n:'Each GPU holds one whole layer (a "stage"). The batch is cut into micro-batches that flow GPU 1 → 4 forward and back again; while GPU 2 works on micro-batch 1, GPU 1 starts micro-batch 2. Idle time at start and end is the pipeline bubble.',c:'send activations to the next stage'}};
+  function render(){clear(svg);TX(svg,10,18,'FOUR GPUs, A 4-LAYER MODEL: WHAT EACH GPU HOLDS',10.5,'fill:var(--muted);letter-spacing:.04em');
+    const cw=170,x0=30,gap=12,rowsY={d:60,w:112,g:206,o:258};
+    [['d','data'],['w','weights'],['g','grads'],['o','Adam']].forEach(([k,l])=>{T(svg,16,rowsY[k]+(k==='w'?42:20),l,{'text-anchor':'middle',transform:`rotate(-90 16 ${rowsY[k]+(k==='w'?42:20)})`,style:'font-size:10.5px;fill:var(--muted)'});});
+    for(let g=0;g<4;g++){const x=x0+g*(cw+gap);R(svg,x,30,cw,290,'fill:var(--surface-2)',{rx:10});TM(svg,x+cw/2,48,'GPU '+(g+1),12.5,'font-weight:800');
+      /* data */const dq=m==='ddp'||m==='z3';R(svg,x+10,rowsY.d,cw-20,32,`fill:${dq?G(g):'var(--g0)'};opacity:${dq?1:.6}`,{rx:5});TM(svg,x+cw/2,rowsY.d+21,dq?'batch quarter '+(g+1):m==='tp'?'same full batch':'micro-batches',11.5,'font-weight:700;'+ON);
+      /* weights: 4 layers */for(let l=0;l<4;l++){const y=rowsY.w+l*22;let segs;
+        if(m==='ddp')segs=[[0,1,'var(--g0)',1]];else if(m==='z3')segs=[0,1,2,3].map(q=>[q/4,1/4,G(q),q===g?1:.15]);else if(m==='tp')segs=[0,1,2,3].map(q=>[q/4,1/4,G(q),q===g?1:.08]);else segs=[[0,1,G(l),l===g?1:.08]];
+        segs.forEach(([a,w,c,o])=>R(svg,x+10+a*(cw-20),y,w*(cw-20)-1,18,o===1?`fill:${c};${A(l*.03)}`:'fill:var(--surface);stroke:var(--line);stroke-dasharray:3 2',{rx:3}));TX(svg,x+14,y+13,'L'+(l+1),10.5,'font-weight:800;'+((m==='ddp'||m==='pp'&&l===g||m!=='pp'&&g===0)?ON:'fill:var(--muted)'));}
+      ['g','o'].forEach(k=>{const y=rowsY[k];let frac,c;if(m==='ddp'){frac=[0,1];c='var(--g1)';}else if(m==='z3'){frac=[g/4,1/4];c=G(g);}else{frac=[0,1];c='var(--g1)';}
+        R(svg,x+10,y,cw-20,32,'fill:var(--surface)',{rx:5});R(svg,x+10+frac[0]*(cw-20),y,frac[1]*(cw-20),32,`fill:${c};opacity:${k==='o'?.75:1}`,{rx:5});
+        TM(svg,x+cw/2,y+21,m==='ddp'?'full copy':m==='z3'?'own quarter':m==='tp'?'for its quarter':'for its layer',11,`font-weight:700;${m==='z3'?'fill:var(--ink)':ON}`);});
+      if(g<3){const ax=x+cw+1;if(m==='pp')arrow(svg,ax,rowsY.w+44,ax+gap-1,rowsY.w+44,'var(--accent)');}}
+    const pb=[ 'ddp','z3','tp','pp'].indexOf(m);R(svg,x0,330,4*cw+3*gap,24,'fill:var(--accent-soft)',{rx:6});TM(svg,x0+(4*cw+3*gap)/2,346,'communication: '+INFO[m].c,12.5,'font-weight:800');
+    $('#pa-note').innerHTML=glink(INFO[m].n+(m==='z3'?' With ZeRO-3 each GPU stores a quarter of the 16 bytes per parameter, at the cost of about 1.5× DDP\'s communication.':''));}
+  seg($('#pa-seg'),[{l:'Data parallel (DDP)',v:'ddp'},{l:'ZeRO-3 / FSDP',v:'z3'},{l:'Tensor parallel',v:'tp'},{l:'Pipeline parallel',v:'pp'}],m,v=>{m=v;render();});render();
+})();
+
+/* ---------- 11 environment ---------- */
+(function(){
+  const svg=$('#en-svg');
+  const STK=[['Your training script','train.py, config, data paths','var(--accent)'],['Framework','TRL / Axolotl / DeepSpeed / Megatron','var(--g2)'],['PyTorch','built for one CUDA version (e.g. cu12x)','var(--g1)'],['NCCL','GPU-to-GPU collectives (all-reduce)','var(--g3)'],['CUDA runtime, cuDNN, cuBLAS','ship inside the container','var(--g0)'],['NVIDIA driver','on the host; must support that CUDA','var(--g1)'],['Hardware','GPUs, NVLink, InfiniBand / RoCE NICs','var(--g3)']];
+  function render(){const n=+$('#en-n').value,g=+$('#en-g').value;$('#en-nv').textContent=n;$('#en-gv').textContent=g;clear(svg);
+    TX(svg,10,18,'THE STACK ON EVERY NODE',10.5,'fill:var(--muted);letter-spacing:.04em');
+    STK.forEach(([a,b,c],i)=>{const y=28+i*40;R(svg,30,y,290,34,`fill:${c};${A(i*.04)}`,{rx:7});TX(svg,42,y+15,a,12.5,'font-weight:800;'+ON);TX(svg,42,y+29,b,10.5,ON);});
+    P(svg,'M24,28 L16,28 L16,214 L24,214','stroke:var(--accent);stroke-width:2;fill:none');T(svg,10,121,'container image',{'text-anchor':'middle',transform:'rotate(-90 10 121)',style:'font-size:10.5px;font-weight:800;fill:var(--accent)'});
+    TX(svg,30,322,'Driver: installed on the host.',11,'fill:var(--muted)');TX(svg,30,338,'Everything above it: in the image.',11,'fill:var(--muted)');
+    /* process layout */const rx=350;TX(svg,rx,18,`${n} NODE${n>1?'S':''} × ${g} GPU${g>1?'S':''} = WORLD SIZE ${n*g}: ONE PROCESS PER GPU`,10.5,'fill:var(--muted);letter-spacing:.04em');
+    const cols=n<=4?n:4,rowsN=Math.ceil(n/cols),bw=(400-(cols-1)*8)/cols,bh=Math.min(130,(280-(rowsN-1)*8)/rowsN);
+    for(let k=0;k<n;k++){const c=k%cols,r=Math.floor(k/cols),x=rx+c*(bw+8),y=28+r*(bh+8);R(svg,x,y,bw,bh,'fill:var(--surface-2);stroke:var(--line)',{rx:7});if(bh>40)TX(svg,x+6,y+14,'node '+k+(k===0?' (master)':''),10.5,'font-weight:700');
+      const gc=g<=4?g:4,gr=Math.ceil(g/gc),top=bh>40?20:4,cw=(bw-10-(gc-1)*3)/gc,ch=Math.min(34,(bh-top-6-(gr-1)*3)/gr);
+      for(let j=0;j<g;j++){const cx=x+5+(j%gc)*(cw+3),cy=y+top+Math.floor(j/gc)*(ch+3);R(svg,cx,cy,cw,ch,`fill:${G(k%4)}`,{rx:3});if(ch>=16&&cw>=26)TM(svg,cx+cw/2,cy+ch/2+4,String(k*g+j),Math.min(11,ch*.55),'font-weight:800;'+ON);}}
+    L(svg,rx,300,rx+400,300,'stroke:var(--line)');TX(svg,rx,318,n>1?'Between nodes: InfiniBand / RoCE. Inside a node: NVLink.':'Single node: NVLink only, no inter-node network needed.',11.5,'fill:var(--muted)');
+    $('#en-code').textContent=`# run on every node. Kubeflow Trainer sets MASTER_ADDR for you; under Slurm:
+#   MASTER_ADDR=$(scontrol show hostnames $SLURM_JOB_NODELIST | head -n1)
+torchrun --nnodes=${n} --nproc-per-node=${g} \\
+  --rdzv-id=$JOB_ID --rdzv-backend=c10d --rdzv-endpoint=$MASTER_ADDR:29500 \\
+  train.py --config sft.yaml
+
+# each process gets: WORLD_SIZE=${n*g}  RANK=0…${n*g-1}  LOCAL_RANK=0…${g-1}
+# debugging a hang:  NCCL_DEBUG=INFO  (shows which network interface NCCL picked)`;}
+  ['#en-n','#en-g'].forEach(q=>$(q).addEventListener('input',render));render();
+})();
+
+/* ---------- 12 frameworks ---------- */
+(function(){
+  const svg=$('#fw-svg');let sel=1;
+  const COLS=['Pretraining','Mid-training','SFT','Preference','RL'];
+  const FW=[['Unsloth',1,4,'1 GPU','Fast single-GPU LoRA / QLoRA fine-tuning with custom kernels; continued pretraining, SFT, DPO and GRPO. Best when you have one GPU and want the most out of it.'],
+    ['Hugging Face TRL',2,4,'1 node → multi-node','Trainers for SFT, reward modelling, DPO and many variants, GRPO, RLOO and (experimental) PPO; uses vLLM for fast generation in online methods. Runs on Accelerate, so DDP, DeepSpeed ZeRO and FSDP are config switches.'],
+    ['Axolotl',1,4,'1 node → multi-node','YAML-config fine-tuning on top of the Hugging Face stack: continued pretraining, SFT, preference methods and GRPO, with FSDP or DeepSpeed underneath.'],
+    ['LLaMA-Factory',1,4,'1 node → multi-node','Config- or web-UI-driven fine-tuning of many model families: pretraining-style, SFT, reward model, PPO, DPO, KTO, ORPO.'],
+    ['verl / OpenRLHF',3,4,'multi-node RL','RL frameworks that put a training engine (FSDP or Megatron) next to an inference engine (vLLM / SGLang) for rollouts, scheduled with Ray. Built for large-scale PPO and GRPO.'],
+    ['Megatron-LM / NeMo',0,3,'100s–1000s of GPUs','NVIDIA\'s stack for large-scale training: tensor, pipeline, context and expert parallelism, FP8, distributed optimizer and checkpointing. The usual base for pretraining at scale.'],
+    ['torchtitan',0,1,'100s–1000s of GPUs','PyTorch-native reference for large-scale pretraining: FSDP2, tensor, pipeline and context parallelism, float8, torch.compile. Smaller and easier to read than Megatron.'],
+    ['DeepSpeed / FSDP',0,4,'engine underneath','Not trainers but the sharding engines most of the above call: ZeRO stages 1–3 and offload (DeepSpeed), FSDP / FSDP2 (PyTorch).']];
+  function render(){clear(svg);const x0=190,cw=112;
+    COLS.forEach((c,i)=>{R(svg,x0+i*cw,10,cw-4,26,'fill:var(--surface-2)',{rx:5});TM(svg,x0+i*cw+cw/2-2,28,c,11.5,'font-weight:800');});
+    FW.forEach(([n,a,b,sc],i)=>{const y=46+i*40,on=i===sel;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{sel=i;render();};
+      R(g,6,y,180,32,`fill:${on?'var(--accent-soft)':'transparent'}`,{rx:6});TX(g,14,y+21,n,12.5,`font-weight:${on?800:600}`);
+      R(g,x0+a*cw,y+2,(b-a+1)*cw-4,28,`fill:${i===7?'var(--surface-2)':G(i%4)};${i===7?'stroke:var(--line);stroke-dasharray:4 3;':''}${on?'stroke:var(--ink);stroke-width:2.5;':''}${A(i*.04)}`,{rx:6});
+      TM(g,x0+(a+b+1)/2*cw-2,y+21,sc,11.5,`font-weight:700;${i===7?'':ON}`);});
+    TX(svg,6,372,'Bars show the stages each tool is commonly used for; feature lists change quickly, check each project\'s docs.',11,'fill:var(--muted)');
+    $('#fw-note').innerHTML=glink(`<b>${FW[sel][0]}.</b> ${FW[sel][4]}`);}
+  render();
+})();
+
+/* ---------- 13 orchestration ---------- */
+(function(){
+  const svg=$('#or-svg');let m='k8s';
+  function layer(y,items,label){TX(svg,10,y+24,label,10.5,'fill:var(--muted);letter-spacing:.04em');const W=560,gap=8,w=(W-(items.length-1)*gap)/items.length;
+    items.forEach(([a,b,c],i)=>box(svg,180+i*(w+gap),y,w,40,c,b?[a,b]:[a],{d:i*.03,fs:12.5,fs2:10.5,lh:14}));}
+  function down(y){arrow(svg,460,y,460,y+14,'var(--accent)');}
+  function render(){clear(svg);
+    if(m==='slurm'){layer(10,[['sbatch train.sh','#SBATCH --nodes=4 --gpus-per-node=8','var(--accent)']],'YOU');down(52);
+      layer(68,[['slurmctld','queues, waits until 4 whole nodes are free','var(--g1)']],'SCHEDULER');down(110);
+      layer(126,[0,1,2,3].map(i=>['node '+i,'srun → torchrun','var(--g2)']),'NODES');down(168);
+      layer(184,[0,1,2,3].map(i=>['8 ranks','GPUs '+i*8+'–'+(i*8+7),'var(--g0)']),'PROCESSES');
+      TX(svg,180,262,'All nodes are allocated together, so gang scheduling comes for free.',12.5,'font-weight:700');TX(svg,180,282,'Shared filesystem (Lustre, GPFS, NFS) holds data and checkpoints.',12,'fill:var(--muted)');
+      $('#or-note').innerHTML=glink(`Slurm is the default on HPC clusters and most GPU clouds sold by the node. One batch script asks for nodes; srun starts the same command on each; torchrun on each node spawns one process per GPU. Simple, fast to start, but no containers or service ecosystem by default (Pyxis/Enroot add containers).`);}
+    else if(m==='k8s'){layer(10,[['TrainJob','image, command, numNodes: 4','var(--accent)'],['TrainingRuntime','reusable template: torch, MPI, …','var(--g3)']],'YOU / PLATFORM');down(52);
+      layer(68,[['Kueue','admits the job when the team\'s quota has 32 GPUs free','var(--g1)']],'QUEUE');down(110);
+      layer(126,[['Kubeflow Trainer controller','turns the TrainJob into a JobSet','var(--g2)']],'OPERATOR');down(168);
+      layer(184,[0,1,2,3].map(i=>['pod node-'+i,'torchrun, 8 GPUs','var(--g0)']),'PODS');
+      TX(svg,180,262,'Each pod requests nvidia.com/gpu: 8; ranks are set for you.',12.5,'font-weight:700');TX(svg,180,282,'Checkpoints go to a PersistentVolume or object storage.',12,'fill:var(--muted)');
+      $('#or-note').innerHTML=glink(`Kubeflow Trainer v2 replaces the per-framework CRDs (PyTorchJob, MPIJob, …) with one TrainJob API: practitioners write a short TrainJob, platform admins own the TrainingRuntimes. Kueue (or Volcano) supplies queues, team quotas and all-or-nothing admission. Multi-node jobs also need the GPU operator and, for RDMA networking, the network operator on the nodes.`);}
+    else if(m==='ray'){layer(10,[['RayJob','entrypoint: python train.py, cluster spec','var(--accent)']],'YOU');down(52);
+      layer(68,[['KubeRay operator','creates the RayCluster, submits the job, can delete it after','var(--g1)']],'OPERATOR');down(110);
+      layer(126,[['head pod','GCS, scheduler, UI','var(--g3)'],['worker pod','8 GPUs','var(--g2)'],['worker pod','8 GPUs','var(--g2)'],['worker pod','8 GPUs','var(--g2)']],'RAYCLUSTER');down(168);
+      layer(184,[['TorchTrainer','ScalingConfig(num_workers=24, use_gpu=True)','var(--g0)'],['24 train workers','1 GPU each, torch.distributed set up','var(--g0)']],'RAY TRAIN');
+      layer(244,[['vLLM rollout actors','generate answers','var(--g1)'],['reward actors','score them','var(--g3)'],['trainer workers','GRPO update','var(--g2)']],'RL EXAMPLE');
+      TX(svg,180,316,'One cluster runs all roles and passes data between them.',12.5,'font-weight:700');
+      $('#or-note').innerHTML=glink(`For plain SFT, Ray Train adds little over a TrainJob. It earns its place when one job has several kinds of workers: RL with generation, reward and training workers (verl and OpenRLHF use Ray this way), data processing with Ray Data feeding training, or hyperparameter sweeps. RayJob is preferred for production runs because (with shutdownAfterJobFinishes set) the cluster lives only as long as the job.`);}
+    else{const gang=m==='gang';TX(svg,10,18,'CLUSTER OF 8 GPUs; JOB A AND JOB B EACH NEED 6 GPUs TO START',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const own=gang?['A','A','A','A','A','A','',''] : ['A','B','A','B','A','B','A','B'];
+      for(let i=0;i<8;i++){const x=30+i*88;R(svg,x,40,78,70,`fill:${own[i]==='A'?'var(--g2)':own[i]==='B'?'var(--g3)':'var(--surface-2)'};${A(i*.05)}`,{rx:8});TM(svg,x+39,70,'GPU '+i,12,`font-weight:800;${own[i]?ON:''}`);TM(svg,x+39,92,own[i]?'held by '+own[i]:'free',11.5,own[i]?ON:'fill:var(--muted)');}
+      if(!gang){TX(svg,30,146,'Pods are scheduled one at a time, so each job grabs GPUs as they come free.',13,'font-weight:700');
+        TX(svg,30,172,'Job A holds 4, needs 2 more.  Job B holds 4, needs 2 more.  Nothing is free.',13,'font-weight:800;fill:var(--bad)');
+        TX(svg,30,198,'Both jobs wait forever with 8 idle, paid-for GPUs: a deadlock.',13,'font-weight:800;fill:var(--bad)');
+        TX(svg,30,236,'Training cannot start until every rank joins: partial = waste.',12,'fill:var(--muted)');}
+      else{TX(svg,30,146,'Gang scheduling admits a job only when all 6 of its GPUs can start together.',13,'font-weight:700');
+        TX(svg,30,172,'Job A runs on 6 GPUs. Job B waits in the queue, holding nothing.',13,'font-weight:800;fill:var(--ok)');
+        TX(svg,30,198,'2 GPUs stay free for a smaller job to backfill.',13,'font-weight:700');
+        TX(svg,30,236,'Slurm does this by design; on Kubernetes add Kueue or Volcano.',12,'fill:var(--muted)');}
+      $('#or-note').innerHTML=glink(gang?'With gang scheduling the scheduler checks capacity for the whole job before creating any pod. Kueue also handles team quotas and preemption between queues.':'The default Kubernetes scheduler places pods individually. Two multi-pod jobs arriving together can each get part of what they need and block each other indefinitely.');}}
+  seg($('#or-seg'),[{l:'Slurm',v:'slurm'},{l:'Kubeflow Trainer',v:'k8s'},{l:'Ray (KubeRay)',v:'ray'},{l:'Without gang scheduling',v:'nogang'},{l:'With gang scheduling',v:'gang'}],m,v=>{m=v;render();});render();
+})();
+
+/* ---------- 14 failures ---------- */
+(function(){
+  const svg=$('#fa-svg');const GPU_H=16384*54*24/419;/* GPU-hours per unexpected interruption, from Llama 3 */
+  function render(){const N=Math.pow(2,+$('#fa-g').value),c=+$('#fa-c').value,I=+$('#fa-i').value;
+    $('#fa-gv').textContent=N.toLocaleString();$('#fa-cv').textContent=c<60?c+' s':(c/60).toFixed(c%60?1:0)+' min';$('#fa-iv').textContent=I+' min';
+    const M=GPU_H/N*60,Restart=10;/* minutes */const cm=c/60;
+    const waste=i=>Math.min(1,cm/i+i/(2*M)+Restart/M),opt=Math.sqrt(2*cm*M);
+    clear(svg);TX(svg,10,18,'SHARE OF GPU TIME LOST vs CHECKPOINT INTERVAL',10.5,'fill:var(--muted);letter-spacing:.04em');
+    const x0=60,y0=34,w=440,h=220,lx=i=>x0+Math.log10(i)/Math.log10(1440)*w,ymax=.6,ly=v=>y0+h-Math.min(v,ymax)/ymax*h;
+    L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');L(svg,x0,y0,x0,y0+h,'stroke:var(--line);stroke-width:1.5');
+    [1,10,60,240,1440].forEach(i=>TM(svg,lx(i),y0+h+16,i<60?i+' min':i/60+' h',11,'fill:var(--muted)'));[0,.2,.4,.6].forEach(v=>TX(svg,x0-34,ly(v)+4,Math.round(v*100)+'%',11,'fill:var(--muted)'));
+    TM(svg,x0+w/2,y0+h+36,'checkpoint interval (log scale)',11,'fill:var(--muted)');
+    let d1='',d2='',d3='';for(let i=1;i<=1440;i*=1.05){d1+=(d1?'L':'M')+lx(i)+','+ly(cm/i);d2+=(d2?'L':'M')+lx(i)+','+ly(i/(2*M));d3+=(d3?'L':'M')+lx(i)+','+ly(waste(i));}
+    P(svg,d1,'stroke:var(--g3);stroke-width:2;fill:none;stroke-dasharray:5 4');P(svg,d2,'stroke:var(--g1);stroke-width:2;fill:none;stroke-dasharray:5 4');P(svg,d3,'stroke:var(--accent);stroke-width:3;fill:none');
+    if(opt<=1440){L(svg,lx(opt),y0,lx(opt),y0+h,'stroke:var(--ok);stroke-width:1.5');C(svg,lx(opt),ly(waste(opt)),6,'fill:var(--ok)');TX(svg,Math.min(lx(opt)+6,x0+w-80),y0+12,'optimum',11.5,'font-weight:800;fill:var(--ok)');}
+    C(svg,lx(I),ly(waste(I)),7,'fill:var(--accent);stroke:var(--surface);stroke-width:2');
+    const bx=530;[['var(--g3)','time spent saving  c / I',1],['var(--g1)','work redone  I / (2·MTBF)',1],['var(--accent)','total (plus restarts)',0]].forEach(([col,l,dash],i)=>{L(svg,bx,48+i*22,bx+22,48+i*22,`stroke:${col};stroke-width:3;${dash?'stroke-dasharray:5 4':''}`);TX(svg,bx+30,52+i*22,l,11.5,'font-weight:700');});
+    TX(svg,bx,136,'JOB MTBF',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,bx,158,fmtT(M/60),17,'font-weight:800');
+    TX(svg,bx,192,'YOUNG\'S OPTIMUM √(2·c·MTBF)',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,bx,214,opt>=60?(opt/60).toFixed(1)+' h':Math.round(opt)+' min',17,'font-weight:800;fill:var(--ok)');
+    TX(svg,bx,248,'YOUR INTERVAL LOSES',10.5,'fill:var(--muted);letter-spacing:.06em');TX(svg,bx,270,(waste(I)*100).toFixed(1)+'% of GPU time',17,`font-weight:800;fill:${waste(I)>waste(opt)*1.5?'var(--bad)':'var(--ink)'}`);
+    TX(svg,10,312,'Failure rate from Llama 3: 419 unexpected interruptions, 54 days, 16,384 GPUs',11,'fill:var(--muted)');TX(svg,10,327,'≈ one per 50,700 GPU-hours. Restart time assumed 10 min.',11,'fill:var(--muted)');
+    $('#fa-note').innerHTML=glink(`At 16,384 GPUs the model predicts a failure every ~3 hours, matching what Meta reported. Halve the save time with asynchronous checkpointing and the optimal interval shrinks by √2 and the loss falls with it. Young's formula is a first-order approximation; it assumes failures are random and saving blocks training.`);
+    stats($('#fa-stats'),[{v:fmtT(M/60),l:'mean time between failures'},{v:1440/M<0.1?(1440/M).toFixed(3):(1440/M).toFixed(1),l:'failures per day'},{v:opt>=60?(opt/60).toFixed(1)+' h':Math.round(opt)+' min',l:'best interval'},{v:(waste(opt)*100).toFixed(1)+'%',l:'time lost at best interval'}]);}
+  ['#fa-g','#fa-c','#fa-i'].forEach(q=>$(q).addEventListener('input',render));render();
+})();
+
+/* ---------- 15 monitoring ---------- */
+(function(){
+  const svg=$('#mo-svg');let m='healthy';
+  const NOTE={healthy:'Loss falls fast, then slowly; the learning rate warms up over the first steps, then decays along a cosine; gradient norm settles after warm-up. Small wiggles are normal batch-to-batch noise.',
+    spike:'Gradient norm climbs over a few hundred steps before the loss spikes about 60% of the way through (illustrative). Clipping caps each update but cannot hide the trend. Usual response: roll back to the last good checkpoint, skip the offending data, and/or lower the learning rate.',
+    overfit:'Fine-tuning for too many epochs: training loss keeps falling, but validation loss turns up after about 40% of training as the model memorises its examples. Keep the checkpoint at the validation minimum.',
+    lrhigh:'Learning rate too high: the loss falls at first, then oscillates and diverges as the gradient norm explodes. Lower the peak learning rate or lengthen warm-up.'};
+  function render(){clear(svg);const r=mulberry32(7),n=200;const xs=i=>60+i/(n-1)*660;
+    const lr=[],ln=[],vl=[],gn=[];for(let i=0;i<n;i++){const t=i/(n-1),wu=Math.min(1,t/0.06),cos=t<.06?1:.5*(1+Math.cos(Math.PI*(t-.06)/.94));let peak=m==='lrhigh'?2.4:1;lr.push(wu*(0.1+.9*cos)*peak);
+      let L=2+3.2*Math.exp(-t*7)+(r()-.5)*.12,g=.4+.8*Math.exp(-t*12)+(r()-.5)*.08;
+      if(m==='spike'){const s=Math.max(0,1-Math.abs(t-.6)/.03);g+=Math.max(0,(t-.45)/.15)*1.3*(t<.62?1:Math.max(0,1-(t-.62)/.06))+s*3;L+=s*2.2+(t>.6&&t<.7?(.7-t)*6:0);}
+      if(m==='lrhigh'&&t>.25){const k=(t-.25)/.75;L+=k*k*6+Math.sin(t*90)*k*.8;g+=k*k*10+Math.abs(Math.sin(t*70))*k*2;}
+      ln.push(L);vl.push(m==='overfit'?2+3.2*Math.exp(-t*7)+Math.max(0,t-.4)*2.4+(r()-.5)*.06:L+.08+(r()-.5)*.05);gn.push(g);}
+    const panel=(y,h,arr,mx,col,label,arr2,col2)=>{R(svg,60,y,660,h,'fill:var(--surface-2)',{rx:6});TX(svg,10,y+16,label,10.5,'font-weight:800;fill:var(--muted)');
+      const ly=v=>y+h-4-Math.min(v,mx)/mx*(h-10);let d='';arr.forEach((v,i)=>d+=(i?'L':'M')+xs(i)+','+ly(v));P(svg,d,`stroke:${col};stroke-width:2.2;fill:none`);
+      if(arr2){let d2='';arr2.forEach((v,i)=>d2+=(i?'L':'M')+xs(i)+','+ly(v));P(svg,d2,`stroke:${col2};stroke-width:2.2;fill:none;stroke-dasharray:6 4`);}};
+    panel(14,120,ln,8,'var(--accent)','loss',m==='overfit'||m==='healthy'?vl:null,'var(--g3)');panel(144,70,lr,m==='lrhigh'?2.6:1.1,'var(--g1)','LR');panel(224,90,gn,m==='lrhigh'?12:5,'var(--g2)','grad norm');
+    if(m==='spike'||m==='lrhigh'){const cl=224+90-4-1/(m==='lrhigh'?12:5)*80;L(svg,60,cl,720,cl,'stroke:var(--bad);stroke-dasharray:4 3');TX(svg,66,cl-4,'clip at 1.0',10,'fill:var(--bad)');}
+    if(m==='overfit'||m==='healthy'){L(svg,560,24,584,24,'stroke:var(--accent);stroke-width:2.5');TX(svg,590,28,'train',11);L(svg,630,24,654,24,'stroke:var(--g3);stroke-width:2.5;stroke-dasharray:6 4');TX(svg,660,28,'validation',11);}
+    TM(svg,390,334,'training steps → (illustrative curves)',11,'fill:var(--muted)');
+    $('#mo-note').innerHTML=glink(NOTE[m]);}
+  seg($('#mo-seg'),[{l:'Healthy',v:'healthy'},{l:'Loss spike',v:'spike'},{l:'Overfitting',v:'overfit'},{l:'LR too high',v:'lrhigh'}],m,v=>{m=v;render();});render();
+})();
+
+/* ---------- 16 evaluation ---------- */
+(function(){
+  const svg=$('#ev-svg');let m='good';
+  const D={good:{l:[['your task eval',[40,52,61,67,70,71],'var(--accent)'],['broad capability evals',[62,62,63,62,62,61],'var(--g1)'],['public benchmark',[55,58,60,62,63,63],'var(--g3)']],n:'Target task improves and flattens; broad evals hold steady. Ship the checkpoint where the target plateaus, not necessarily the last one.'},
+    forget:{l:[['your task eval',[40,55,66,72,76,78],'var(--accent)'],['broad capability evals',[62,58,53,48,44,41],'var(--g1)'],['public benchmark',[55,54,52,50,48,47],'var(--g3)']],n:'Catastrophic forgetting: narrow fine-tuning (often too many epochs or too high a learning rate) erodes general skills. Mix some general data back in, lower the learning rate, use LoRA, or stop earlier.'},
+    contam:{l:[['your task eval',[40,44,46,47,47,48],'var(--accent)'],['broad capability evals',[62,62,62,63,62,62],'var(--g1)'],['public benchmark',[55,68,79,86,90,92],'var(--g3)']],n:'A public benchmark jumps while private evals barely move: a sign its questions leaked into the training data. Check n-gram overlap with the training set, and trust held-out, private evals.'}};
+  function render(){clear(svg);const d=D[m],x0=60,w=460,y0=20,h=220,lx=i=>x0+i/5*w,ly=v=>y0+h-(v-30)/70*h;
+    L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');[30,50,70,90].forEach(v=>{TX(svg,x0-30,ly(v)+4,String(v),11,'fill:var(--muted)');L(svg,x0,ly(v),x0+w,ly(v),'stroke:var(--line);stroke-dasharray:2 4');});
+    for(let i=0;i<6;i++)TM(svg,lx(i),y0+h+16,'ckpt '+(i+1),11,'fill:var(--muted)');
+    d.l.forEach(([n,a,c],k)=>{let p='';a.forEach((v,i)=>p+=(i?'L':'M')+lx(i)+','+ly(v));P(svg,p,`stroke:${c};stroke-width:3;fill:none`);a.forEach((v,i)=>C(svg,lx(i),ly(v),4,`fill:${c}`));
+      L(svg,550,40+k*28,574,40+k*28,`stroke:${c};stroke-width:3`);TX(svg,582,44+k*28,n,12.5,'font-weight:700');});
+    TX(svg,550,150,'score (illustrative)',11,'fill:var(--muted)');TM(svg,x0+w/2,y0+h+36,'checkpoints during fine-tuning',11,'fill:var(--muted)');
+    $('#ev-note').innerHTML=glink(d.n);}
+  seg($('#ev-seg'),[{l:'Healthy fine-tune',v:'good'},{l:'Forgetting',v:'forget'},{l:'Contamination',v:'contam'}],m,v=>{m=v;render();});render();
+})();
+
+/* layout: split each figure section into a text column and a figure column */
+document.querySelectorAll('main section').forEach(sec=>{if(!sec.querySelector(':scope > .fig'))return;
+  const t=document.createElement('div'),f=document.createElement('div');t.className='col-text';f.className='col-fig';
+  [...sec.children].forEach(ch=>{(ch.classList.contains('fig')?f:t).appendChild(ch);});sec.append(t,f);sec.classList.add('split');});
+/* nav highlight */
+(function(){const links=[...document.querySelectorAll('nav.rail a')],secs=[...document.querySelectorAll('main section[id]')],rail=document.querySelector('nav.rail');let cur=null,tick=0;
+  function upd(){tick=0;const line=innerHeight*0.3;let act=null;for(const s of secs){if(s.getBoundingClientRect().top<=line)act=s;else break;}
+    if(secs.length&&secs[0].getBoundingClientRect().top>line)act=null;if(act===cur)return;cur=act;
+    links.forEach(l=>l.classList.toggle('on',!!act&&l.getAttribute('href')==='#'+act.id));
+    const on=links.find(l=>l.classList.contains('on'));if(on&&rail){const r=on.getBoundingClientRect(),rr=rail.getBoundingClientRect();if(r.top<rr.top+40||r.bottom>rr.bottom-40)rail.scrollTo({top:rail.scrollTop+(r.top-rr.top)-rr.height/2,behavior:RM?'auto':'smooth'});}}
+  addEventListener('scroll',()=>{if(!tick)tick=requestAnimationFrame(upd);},{passive:true});addEventListener('resize',upd);
+  links.forEach(l=>l.addEventListener('click',()=>{const s=document.querySelector(l.getAttribute('href'));setTimeout(()=>{cur=s;links.forEach(x=>x.classList.toggle('on',x===l));},RM?0:700);}));upd();})();
+
+(function(){
+  const skip=el=>el.closest('a,svg,script,style,nav,button,.formula');
+  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/([Ss]ection|Extras) (0\d|1\d|A\d|X\d)/.test(n.nodeValue)&&!skip(n.parentElement)?1:2});
+  const list=[];while(walk.nextNode())list.push(walk.currentNode);
+  list.forEach(n=>{const span=document.createElement('span');span.innerHTML=secLink(n.nodeValue.replace(/&/g,'&amp;').replace(/</g,'&lt;'));n.replaceWith(...span.childNodes);});
+  const back=document.createElement('button');back.type='button';back.className='backbtn';back.textContent='← back';back.hidden=true;document.body.appendChild(back);
+  let ret=null;
+  document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||a.closest('nav'))return;ret=window.scrollY;back.hidden=false;},true);
+  back.onclick=()=>{if(ret!==null)window.scrollTo({top:ret,behavior:'smooth'});ret=null;back.hidden=true;};
+})();
+
+/* contrast guard: after any SVG redraw, re-colour labels that are too faint on what sits behind them */
+(function(){
+  const rgb=s=>{const m=String(s).match(/rgba?\(([^)]+)\)/);if(!m)return null;const v=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);return {r:v[0],g:v[1],b:v[2],a:v.length>3?v[3]:1};};
+  const lum=c=>{const f=x=>{x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4);};return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b);};
+  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const mix=(f,b,a)=>({r:f.r*a+b.r*(1-a),g:f.g*a+b.g*(1-a),b:f.b*a+b.b*(1-a)});
+  const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+  const col=v=>{probe.style.color=`var(${v})`;return rgb(getComputedStyle(probe).color);};
+  function bgOf(el){while(el&&el!==document.documentElement){const c=rgb(getComputedStyle(el).backgroundColor);if(c&&c.a>0.5)return c;el=el.parentElement;}return col('--bg');}
+  function fix(svg){if(!svg.isConnected)return;const sr=svg.getBoundingClientRect();if(!sr.width)return;
+    const ink=col('--ink'),onf=col('--on-fill'),page=bgOf(svg);
+    const shapes=[...svg.querySelectorAll('rect,circle,ellipse,polygon,path')];
+    const boxes=shapes.map(s=>{const cs=getComputedStyle(s),f=rgb(cs.fill);if(!f||f.a===0)return null;const own=parseFloat((s.getAttribute('style')||'').match(/(?:^|;)\s*opacity\s*:\s*([\d.]+)/)?.[1]??'1');const op=own*(+cs.fillOpacity||1)*f.a;if(op<0.3)return null;const r=s.getBoundingClientRect();if(r.width<4||r.height<4)return null;return {s,r,c:mix(f,page,Math.min(op,1))};});
+    svg.querySelectorAll('text').forEach(t=>{if(t.dataset.of===undefined)t.dataset.of=t.style.fill||'';t.style.fill=t.dataset.of;const r=t.getBoundingClientRect();if(!r.width)return;const cx=r.left+r.width/2,cy=r.top+r.height/2;
+      let bg=page;for(let i=boxes.length-1;i>=0;i--){const b=boxes[i];if(!b)continue;if(!(b.s.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING))continue;if(cx>=b.r.left&&cx<=b.r.right&&cy>=b.r.top&&cy<=b.r.bottom){let inside=true;try{const m=b.s.getScreenCTM();if(m&&b.s.isPointInFill){const q=new DOMPoint(cx,cy).matrixTransform(m.inverse());inside=b.s.isPointInFill(q);}}catch(e){}if(inside){bg=b.c;break;}}}
+      const tc=rgb(getComputedStyle(t).fill);if(!tc)return;const vb=svg.viewBox&&svg.viewBox.baseVal,sc=vb&&vb.width?sr.width/vb.width:1;const need=parseFloat(getComputedStyle(t).fontSize)*sc<14?4.5:3;if(cr(mix(tc,bg,tc.a),bg)>=need)return;
+      const cands=[['var(--ink)',ink],['var(--on-fill)',onf],['#ffffff',{r:255,g:255,b:255}],['#16141f',{r:22,g:20,b:31}]];let best=null,bc=cr(mix(tc,bg,tc.a),bg);for(const [v,c] of cands){const x=cr(c,bg);if(x>bc+0.05){bc=x;best=v;}}if(best)t.style.fill=best;});}
+  const pend=new Set();let raf=0;
+  const queue=svg=>{pend.add(svg);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const a=[...pend];pend.clear();a.forEach(fix);});};
+  document.querySelectorAll('main svg').forEach(svg=>{new MutationObserver(()=>queue(svg)).observe(svg,{childList:true,subtree:true});queue(svg);['animationend','transitionend'].forEach(ev=>svg.addEventListener(ev,()=>queue(svg),true));});
+  addEventListener('resize',()=>document.querySelectorAll('main svg').forEach(queue));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>document.querySelectorAll('main svg').forEach(queue));
+  new MutationObserver(()=>document.querySelectorAll('main svg').forEach(queue)).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+})();
+</script>
+</body>
+</html>
