@@ -1,5 +1,38 @@
 [
   {
+    "path": "rag-visualized/",
+    "title": "RAG, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-10",
+    "tags": [
+      "retrieval",
+      "rag",
+      "search",
+      "embeddings"
+    ],
+    "desc": "Retrieval-augmented generation on one real document: parsing, chunking, BM25 and the inverted index, embeddings, HNSW, hybrid search, reranking, prompts, evaluation.",
+    "category": "retrieval",
+    "keywords": [
+      "retrieval",
+      "bm25",
+      "inverted index",
+      "embedding",
+      "vector database",
+      "hnsw",
+      "ann",
+      "hybrid search",
+      "rrf",
+      "reranker",
+      "cross-encoder",
+      "chunking",
+      "hyde",
+      "recall@k",
+      "ndcg",
+      "graphrag",
+      "colbert"
+    ]
+  },
+  {
     "path": "llm-training-visualized/",
     "title": "LLM Training, Visualized",
     "kind": "interactive",
@@ -10,7 +43,27 @@
       "distributed",
       "infrastructure"
     ],
-    "desc": "Pretraining, SFT, annotation, RLHF, DPO, GRPO, memory math, multi-GPU strategies, and running jobs on Slurm, Kubernetes and Ray."
+    "desc": "Pretraining, SFT, annotation, RLHF, DPO, GRPO, memory math, multi-GPU strategies, and running jobs on Slurm, Kubernetes and Ray.",
+    "category": "training",
+    "keywords": [
+      "sft",
+      "rlhf",
+      "dpo",
+      "grpo",
+      "ppo",
+      "zero",
+      "fsdp",
+      "lora",
+      "qlora",
+      "ray",
+      "kuberay",
+      "kubeflow",
+      "slurm",
+      "checkpoint",
+      "annotation",
+      "kappa",
+      "chinchilla"
+    ]
   },
   {
     "path": "number-formats-visualized/",
@@ -23,7 +76,23 @@
       "fp8",
       "floating point"
     ],
-    "desc": "From binary and hex to FP32, BF16, FP16, FP8 and FP4: how numbers are encoded, range vs precision, overflow, rounding, casting, INT8/INT4 quantization, MXFP4/NVFP4, loss scaling, TFLOPS, and a converter for any number."
+    "desc": "From binary and hex to FP32, BF16, FP16, FP8 and FP4: how numbers are encoded, range vs precision, overflow, rounding, casting, INT8/INT4 quantization, MXFP4/NVFP4, loss scaling, TFLOPS, and a converter for any number.",
+    "category": "numbers",
+    "keywords": [
+      "fp32",
+      "bf16",
+      "fp16",
+      "fp8",
+      "fp4",
+      "int8",
+      "int4",
+      "mxfp4",
+      "nvfp4",
+      "tflops",
+      "floating point",
+      "two's complement",
+      "loss scaling"
+    ]
   },
   {
     "path": "load-testing-visualized/",
@@ -36,7 +105,20 @@
       "kubernetes",
       "inference"
     ],
-    "desc": "Open vs closed load and coordinated omission, arrival patterns, queueing laws, the six test types, what to watch (CPU throttling, GC, GPU metrics, probes), sizing, autoscaling lag, guardrails and LLM serving, as live simulations."
+    "desc": "Open vs closed load and coordinated omission, arrival patterns, queueing laws, the six test types, what to watch (CPU throttling, GC, GPU metrics, probes), sizing, autoscaling lag, guardrails and LLM serving, as live simulations.",
+    "category": "systems",
+    "keywords": [
+      "latency",
+      "p99",
+      "little's law",
+      "coordinated omission",
+      "autoscaling",
+      "hpa",
+      "ttft",
+      "itl",
+      "goodput",
+      "throttling"
+    ]
   },
   {
     "path": "llm-inference-visualized/",
@@ -49,7 +131,23 @@
       "attention",
       "serving"
     ],
-    "desc": "The transformer, attention, KV cache, batching, parallelism, disaggregated serving and every other serving trick, as live step-through figures."
+    "desc": "The transformer, attention, KV cache, batching, parallelism, disaggregated serving and every other serving trick, as live step-through figures.",
+    "category": "inference",
+    "keywords": [
+      "tokenization",
+      "bpe",
+      "pagedattention",
+      "prefill",
+      "decode",
+      "tensor parallel",
+      "pipeline parallel",
+      "speculative decoding",
+      "prefix caching",
+      "chunked prefill",
+      "lora",
+      "moe",
+      "flashattention"
+    ]
   },
   {
     "path": "gpu-stack-visualized/",
@@ -62,7 +160,23 @@
       "cuda",
       "serving"
     ],
-    "desc": "From your code to the silicon for training and inference: kernels, CUDA, SMs, warps, tensor cores, HBM/L2 and coalescing, kernel optimization and fusion, NVLink, All-Reduce, racks."
+    "desc": "From your code to the silicon for training and inference: kernels, CUDA, SMs, warps, tensor cores, HBM/L2 and coalescing, kernel optimization and fusion, NVLink, All-Reduce, racks.",
+    "category": "systems",
+    "keywords": [
+      "cuda",
+      "sm",
+      "warp",
+      "hbm",
+      "nvlink",
+      "nvswitch",
+      "roofline",
+      "gemm",
+      "kernel fusion",
+      "all-reduce",
+      "nccl",
+      "ptx",
+      "cuda graphs"
+    ]
   },
   {
     "path": "vllm-memory/visual/",
@@ -74,7 +188,15 @@
       "serving",
       "memory"
     ],
-    "desc": "vLLM's GPU memory lifecycle as an interactive page, with the explainer's Python running in the browser."
+    "desc": "vLLM's GPU memory lifecycle as an interactive page, with the explainer's Python running in the browser.",
+    "category": "inference",
+    "keywords": [
+      "vllm",
+      "gpu memory",
+      "kv cache",
+      "preemption",
+      "profile run"
+    ]
   },
   {
     "path": "vllm-memory/",
@@ -86,7 +208,14 @@
       "serving",
       "memory"
     ],
-    "desc": "Profile run, KV pool sizing, scheduler steps and preemption, traced through one executed notebook."
+    "desc": "Profile run, KV pool sizing, scheduler steps and preemption, traced through one executed notebook.",
+    "category": "inference",
+    "keywords": [
+      "vllm",
+      "gpu memory",
+      "kv cache",
+      "preemption"
+    ]
   },
   {
     "path": "inference-engine/",
@@ -98,7 +227,12 @@
       "kv-cache",
       "serving"
     ],
-    "desc": "A paged KV cache and speculative decoding built from scratch and run end to end."
+    "desc": "A paged KV cache and speculative decoding built from scratch and run end to end.",
+    "category": "inference",
+    "keywords": [
+      "paged kv cache",
+      "speculative decoding"
+    ]
   },
   {
     "path": "continuous-batching/",
@@ -109,7 +243,12 @@
       "inference",
       "serving"
     ],
-    "desc": "A request scheduler that swaps finished sequences out mid-batch, measured against static batching."
+    "desc": "A request scheduler that swaps finished sequences out mid-batch, measured against static batching.",
+    "category": "inference",
+    "keywords": [
+      "scheduler",
+      "batching"
+    ]
   },
   {
     "path": "kv-cache/",
@@ -120,7 +259,12 @@
       "inference",
       "kv-cache"
     ],
-    "desc": "Builds on nanoGPT to cache keys and values, and checks the output is identical."
+    "desc": "Builds on nanoGPT to cache keys and values, and checks the output is identical.",
+    "category": "inference",
+    "keywords": [
+      "kv cache",
+      "decoding"
+    ]
   },
   {
     "path": "additive-inference/",
@@ -131,7 +275,13 @@
       "inference",
       "quantization"
     ],
-    "desc": "Ternary weights turn matrix multiplies into additions (Mach-1 / BitNet style)."
+    "desc": "Ternary weights turn matrix multiplies into additions (Mach-1 / BitNet style).",
+    "category": "numbers",
+    "keywords": [
+      "bitnet",
+      "ternary",
+      "1.58-bit"
+    ]
   },
   {
     "path": "turbo-quant/",
@@ -142,7 +292,12 @@
       "quantization",
       "paper"
     ],
-    "desc": "The ICLR 2026 vector-quantization method, worked through on real vectors."
+    "desc": "The ICLR 2026 vector-quantization method, worked through on real vectors.",
+    "category": "numbers",
+    "keywords": [
+      "vector quantization",
+      "kv cache compression"
+    ]
   },
   {
     "path": "rope/",
@@ -153,7 +308,12 @@
       "attention",
       "foundations"
     ],
-    "desc": "Why rotating query and key pairs encodes relative position, built up from one pair."
+    "desc": "Why rotating query and key pairs encodes relative position, built up from one pair.",
+    "category": "foundations",
+    "keywords": [
+      "rotary",
+      "positional encoding"
+    ]
   },
   {
     "path": "attention-transformer/",
@@ -165,7 +325,13 @@
       "foundations",
       "paper"
     ],
-    "desc": "The 2017 transformer paper traced on one real input, end to end."
+    "desc": "The 2017 transformer paper traced on one real input, end to end.",
+    "category": "foundations",
+    "keywords": [
+      "self-attention",
+      "multi-head",
+      "transformer"
+    ]
   },
   {
     "path": "nanogpt-from-scratch/",
@@ -176,6 +342,12 @@
       "training",
       "foundations"
     ],
-    "desc": "Train a small GPT in NumPy with hand-written backprop."
+    "desc": "Train a small GPT in NumPy with hand-written backprop.",
+    "category": "training",
+    "keywords": [
+      "backprop",
+      "gpt",
+      "numpy"
+    ]
   }
 ]

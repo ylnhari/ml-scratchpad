@@ -1,0 +1,32 @@
+[
+  {
+    "id": "foundations",
+    "title": "Foundations",
+    "desc": "How a transformer works, built up from attention and positions."
+  },
+  {
+    "id": "training",
+    "title": "Training",
+    "desc": "Turning data into a model: pretraining, fine-tuning, RL, and the GPUs and jobs it runs on."
+  },
+  {
+    "id": "inference",
+    "title": "Inference and serving",
+    "desc": "Running a trained model fast: KV cache, batching, paged memory, speculative decoding, serving engines."
+  },
+  {
+    "id": "retrieval",
+    "title": "Retrieval and RAG",
+    "desc": "Grounding answers in your documents: indexing, keyword and vector search, reranking, evaluation."
+  },
+  {
+    "id": "numbers",
+    "title": "Numbers and quantization",
+    "desc": "How numbers are stored, and how models are shrunk to fewer bits."
+  },
+  {
+    "id": "systems",
+    "title": "GPUs and production systems",
+    "desc": "The hardware stack under the models, and how to test services under load."
+  }
+]

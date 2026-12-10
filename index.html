@@ -3,37 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Every visual explainer and executed notebook in Hari's ML scratchpad, in one list.">
+<meta name="description" content="Visual explainers and executed notebooks on LLM training, inference, serving, RAG, GPUs and number formats. Search every page, section and glossary term.">
 <title>ylnhari · ML scratchpad</title>
+<link rel="alternate" type="text/plain" href="llms.txt" title="Site map for agents (llms.txt)">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
 *,*::before,*::after{box-sizing:border-box}
-:root{--bg:#f4f5f9;--surface:#fff;--surface-2:#eceef5;--text:#11152a;--muted:#5a6280;--border:#dde1eb;--accent:#4338ca;--accent-2:#0d9488;--accent-soft:#e2e3fb;
+:root{--bg:#f4f5f9;--surface:#fff;--surface-2:#eceef5;--text:#11152a;--muted:#5a6280;--border:#dde1eb;--accent:#4338ca;--accent-2:#0d9488;--accent-soft:#e2e3fb;--mark:#fde68a;
   --display:'Bricolage Grotesque','Segoe UI',system-ui,sans-serif;--sans:'IBM Plex Sans',-apple-system,'Segoe UI',Roboto,sans-serif;--mono:'JetBrains Mono',Consolas,monospace;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0a0d16;--surface:#121726;--surface-2:#1a2034;--text:#e8ebf5;--muted:#9aa3bd;--border:#262e46;--accent:#8f97ff;--accent-2:#2dd4bf;--accent-soft:#252a55;color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0d16;--surface:#121726;--surface-2:#1a2034;--text:#e8ebf5;--muted:#9aa3bd;--border:#262e46;--accent:#8f97ff;--accent-2:#2dd4bf;--accent-soft:#252a55;--mark:#6b5a12;color-scheme:dark}}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--sans)}
-.shell{max-width:72rem;margin:0 auto;padding:24px 28px 60px}
+a{color:inherit}
+.shell{max-width:76rem;margin:0 auto;padding:24px 28px 60px}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--border)}
 .brand{font:800 20px var(--display);color:var(--text);text-decoration:none}.brand span{color:var(--accent)}
 .topbar nav{display:flex;gap:18px;flex-wrap:wrap}.topbar nav a{color:var(--muted);text-decoration:none;font-weight:500}.topbar nav a:hover{color:var(--accent)}
-h1{font:800 clamp(28px,4vw,44px)/1.1 var(--display);margin:36px 0 10px;letter-spacing:-.02em}
-.lede{color:var(--muted);max-width:44rem;margin:0 0 28px;font-size:17px}
-.star{display:block;background:var(--accent);color:#fff;text-decoration:none;border-radius:16px;padding:22px 24px;margin-bottom:30px}
-.star b{font:800 22px var(--display);display:block}.star small{opacity:.9;font-size:15px}
-.label{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
-.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
-input[type=search]{font:15px var(--sans);padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);min-width:220px}
-.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{font:500 13px var(--sans);padding:5px 11px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer}
-.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-.count{margin:0 0 0 auto;color:var(--muted);font-size:13px}
-.grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-.card a{display:flex;flex-direction:column;height:100%;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;text-decoration:none;color:var(--text);transition:border-color .15s,transform .15s}
-.card a:hover{border-color:var(--accent);transform:translateY(-2px)}
+h1{font:800 clamp(28px,4vw,44px)/1.1 var(--display);margin:34px 0 10px;letter-spacing:-.02em}
+.lede{color:var(--muted);max-width:48rem;margin:0 0 22px;font-size:17px}
+.searchbox{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 10px;margin:0 -2px}
+.sb{display:flex;align-items:center;gap:10px;background:var(--surface);border:2px solid var(--border);border-radius:14px;padding:4px 8px 4px 14px}
+.sb:focus-within{border-color:var(--accent)}
+.sb input::-webkit-search-cancel-button{display:none}
+.sb input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font:17px var(--sans);padding:10px 0;min-width:0}
+.sb kbd{font:600 12px var(--mono);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:2px 7px}
+.sb button{font:600 13px var(--sans);border:0;background:var(--surface-2);color:var(--muted);border-radius:8px;padding:6px 10px;cursor:pointer}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.filters button{font:500 13px var(--sans);padding:5px 11px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.filters .sep{width:1px;height:22px;background:var(--border);margin:0 4px}
+.filters button small{opacity:.75;margin-left:3px}
+.hint{color:var(--muted);font-size:13.5px;margin:8px 0 0}.hint a{color:var(--accent);cursor:pointer}
+.status{color:var(--muted);font-size:13.5px;margin:6px 0 14px;min-height:1.2em}
+.cat{margin:30px 0 8px}.cat h2{font:800 24px var(--display);margin:0;display:flex;gap:10px;align-items:baseline}.cat h2 small{font:500 13px var(--mono);color:var(--muted)}
+.cat>p{color:var(--muted);margin:2px 0 12px}
+.sub{font:600 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
+.grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.card{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;transition:border-color .15s}
+.card:hover{border-color:var(--accent)}
+.card>a{text-decoration:none;color:var(--text);display:flex;flex-direction:column;flex:1}
 .kind{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:999px;align-self:flex-start;margin-bottom:8px}
 .kind.interactive{background:var(--accent-soft);color:var(--accent)}.kind.notebook{background:var(--surface-2);color:var(--accent-2)}
 .card b{font:700 18px/1.25 var(--display)}.card p{margin:6px 0 10px;color:var(--muted);font-size:14.5px;flex:1}
 .meta{font:12px var(--mono);color:var(--muted)}
+.card details{margin-top:10px;border-top:1px solid var(--border);padding-top:8px}
+.card summary{cursor:pointer;font:600 13px var(--sans);color:var(--accent)}
+.card details ol{margin:8px 0 0;padding-left:0;list-style:none;columns:1;font-size:13.5px}
+.card details li{margin:3px 0}.card details li a{text-decoration:none;color:var(--text)}.card details li a:hover{color:var(--accent)}
+.card details li span{font:12px var(--mono);color:var(--muted);display:inline-block;min-width:28px}
+.results{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.res a{display:grid;grid-template-columns:96px 1fr;gap:4px 14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;text-decoration:none;color:var(--text)}
+.res a:hover,.res a:focus{border-color:var(--accent);outline:0}
+.badge{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;padding:3px 8px;border-radius:999px;align-self:start;text-align:center}
+.badge.page{background:var(--accent);color:#fff}.badge.section{background:var(--accent-soft);color:var(--accent)}.badge.term{background:var(--surface-2);color:var(--accent-2)}
+.res .crumb{font:12.5px var(--mono);color:var(--muted)}.res .h{font:700 16.5px var(--display)}.res .t{grid-column:2;color:var(--muted);font-size:14px}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+.gloss{margin-top:40px}.gloss summary{cursor:pointer;font:800 22px var(--display)}
+.gloss .letters{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}.gloss .letters a{font:600 13px var(--mono);padding:3px 8px;border:1px solid var(--border);border-radius:6px;text-decoration:none;color:var(--muted)}
+.gloss dl{columns:3 260px;column-gap:24px;margin:0}.gloss dt{font:800 13px var(--mono);color:var(--accent);margin-top:12px;break-after:avoid}
+.gloss dd{margin:2px 0 0;font-size:14px;break-inside:avoid}.gloss dd a{text-decoration:none}.gloss dd a:hover{color:var(--accent)}.gloss dd small{color:var(--muted)}
+.agents{margin-top:34px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;font-size:14.5px;color:var(--muted)}
+.agents b{color:var(--text)}.agents code{font:13px var(--mono);background:var(--surface-2);padding:1px 6px;border-radius:5px;color:var(--text)}
 footer{margin-top:40px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}footer a{color:var(--muted)}
+@media (max-width:600px){.searchbox{position:static}.res a{grid-template-columns:1fr}.res .t{grid-column:1}.badge{justify-self:start}}
 </style>
 </head>
 <body>
@@ -49,29 +80,84 @@ footer{margin-top:40px;color:var(--muted);font-size:13px;display:flex;justify-co
     </nav>
   </header>
   <h1>Visual explainers and runnable notebooks</h1>
-  <p class="lede">Every page published from the ML scratchpad: interactive pages you can step through, and executed notebooks that build each idea from scratch.</p>
-  <a class="star" id="star" href="llm-inference-visualized/"><b>LLM Inference, Visualized →</b><small>The transformer, attention, KV cache, batching, parallelism and every serving trick, as live step-through figures.</small></a>
-  <p class="label">All pages</p>
-  <div class="toolbar" role="search">
-    <input id="q" type="search" placeholder="Search pages" aria-label="Search pages">
-    <div class="chips" id="chips" aria-label="Filter"></div>
-    <p class="count" id="count" role="status" aria-live="polite"></p>
+  <p class="lede">Interactive pages you can step through and executed notebooks that build each idea from scratch, grouped by topic. Search finds whole pages, single sections and glossary terms, and links straight to them.</p>
+
+  <div class="searchbox" role="search">
+    <label class="sb"><span aria-hidden="true">⌕</span><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search pages, sections and terms: try “BM25”, “KV cache”, “ZeRO”, “FP8”" aria-label="Search pages, sections and terms"><kbd>/</kbd><button type="button" id="clear" hidden>Clear</button></label>
+    <div class="filters" id="cats" aria-label="Filter by topic"></div>
+    <p class="hint" id="hint"></p>
   </div>
-  <ul class="grid" id="list"></ul>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <div id="out"></div>
+
+  <details class="gloss" id="glossary"><summary>Glossary: every term from every page, A–Z</summary><div class="letters" id="letters"></div><dl id="gl"></dl></details>
+
+  <section class="agents" aria-label="For agents and tools">
+    <b>For agents and tools.</b> <a href="llms.txt"><code>llms.txt</code></a> lists every page and section with its URL; <a href="search-index.json"><code>search-index.json</code></a> holds every page, section and glossary term with a short text. Link to a search with <code>?q=words</code>, and to a topic with <code>?cat=retrieval</code>. Section anchors are stable, e.g. <code>rag-visualized/#bm25</code>.
+  </section>
   <footer><span>© ylnhari · source on <a href="https://github.com/ylnhari/ml-scratchpad">GitHub</a></span><span>Notebook pages are HTML exports of executed notebooks.</span></footer>
 </div>
 <script>
 (async function(){
-  const list=document.getElementById('list'),q=document.getElementById('q'),chips=document.getElementById('chips'),count=document.getElementById('count');
-  let pages=[];try{pages=await (await fetch('pages.json',{cache:'no-cache'})).json();}catch(e){list.innerHTML='<li>Could not load the page list.</li>';return;}
-  const filters=['all','interactive','notebook',...[...new Set(pages.flatMap(p=>p.tags))].sort()];let f='all';
-  filters.forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-pressed',String(t===f));b.onclick=()=>{f=t;chips.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x.textContent===t)));draw();};chips.appendChild(b);});
-  const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  function draw(){const s=q.value.trim().toLowerCase();
-    const shown=pages.filter(p=>(f==='all'||p.kind===f||p.tags.includes(f))&&(!s||(p.title+' '+p.desc+' '+p.tags.join(' ')).toLowerCase().includes(s)));
-    list.innerHTML=shown.map(p=>`<li class="card"><a href="${esc(p.path)}"><span class="kind ${p.kind}">${p.kind==='interactive'?'interactive page':'executed notebook'}</span><b>${esc(p.title)}</b><p>${esc(p.desc)}</p><span class="meta">${p.date} · ${p.tags.map(esc).join(' · ')}</span></a></li>`).join('')||'<li>No pages match.</li>';
-    count.textContent=`${shown.length} of ${pages.length} pages`;}
-  q.oninput=draw;draw();
+  const $=s=>document.querySelector(s),q=$('#q'),out=$('#out'),status=$('#status'),catsEl=$('#cats');
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let pages,cats,idx;
+  try{[pages,cats,idx]=await Promise.all(['pages.json','categories.json','search-index.json'].map(f=>fetch(f,{cache:'no-cache'}).then(r=>r.json())));}
+  catch(e){out.innerHTML='<p>Could not load the page list.</p>';return;}
+  const byPath=Object.fromEntries(pages.map(p=>[p.path,p]));
+  const secs=p=>idx.filter(x=>x.path===p.path&&x.type==='section');
+  /* ----- search ----- */
+  const SYN={kv:['kv-cache','key-value'],'kv-cache':['kv cache'],rag:['retrieval'],retrieval:['rag'],vector:['embedding'],embedding:['vector'],quant:['quantization'],quantization:['quantize','int8','fp8'],
+    llm:['language model'],gpu:['cuda'],rope:['rotary'],rotary:['rope'],sft:['fine-tuning','supervised'],finetuning:['fine-tuning'],'fine-tune':['fine-tuning'],rlhf:['preference','ppo'],moe:['mixture of experts','expert'],
+    attention:['self-attention'],bm25:['keyword'],keyword:['bm25'],batching:['batch'],latency:['ttft','p99'],float:['floating point','fp32'],k8s:['kubernetes'],kubernetes:['k8s']};
+  const norm=s=>String(s||'').toLowerCase().replace(/[‐-―]/g,'-');
+  const fields=x=>{const p=byPath[x.path]||{};return {h:norm(x.heading),t:norm(x.text),m:norm([...(x.tags||[]),...(x.keywords||[]),x.category||p.category||'',p.title||''].join(' '))};};
+  idx.forEach(x=>x._f=fields(x));
+  function score(x,toks,phrase){const f=x._f;let s=0;
+    for(const alts of toks){let best=0;for(const [ai,t] of alts.entries()){const wb=new RegExp('(^|[^a-z0-9])'+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+        const v=(wb.test(f.h)?(f.h===t?30:f.h.startsWith(t)?20:12):f.h.includes(t)?6:0)+(wb.test(f.m)?5:0)+(wb.test(f.t)?2:f.t.includes(t)?1:0);const vv=ai?v*.5:v;if(vv>best)best=vv;}
+      if(!best)return 0;s+=best;}
+    if(phrase.includes(' ')&&(f.h.includes(phrase)))s+=20;if(x.type==='page')s+=4;if(x.type==='term')s+=2;return s;}
+  function search(str,cat){const phrase=norm(str).trim(),words=phrase.split(/[^a-z0-9@'.+-]+/).filter(w=>w.length>0);if(!words.length)return [];
+    const toks=words.map(w=>[w,...(SYN[w]||[])]);
+    return idx.map(x=>[x,score(x,toks,phrase)]).filter(([x,s])=>s>0&&(!cat||(byPath[x.path]||{}).category===cat)).sort((a,b)=>b[1]-a[1]).slice(0,60);}
+  const snip=(s,str)=>{if(s.length<=240)return s;const ws=norm(str).split(/\s+/).filter(w=>w.length>1);const low=norm(s);let i=Math.min(...ws.map(w=>{const j=low.indexOf(w);return j<0?1e9:j;}));if(i===1e9||i<120)return s.slice(0,s.lastIndexOf(' ',230))+' …';const st=s.lastIndexOf(' ',i-80);const en=s.indexOf(' ',i+150);return '… '+s.slice(st+1,en<0?undefined:en)+(en<0?'':' …');};
+  const hl=(s,str)=>{let h=esc(s);norm(str).split(/\s+/).filter(w=>w.length>1).forEach(w=>{h=h.replace(new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>');});return h;};
+  /* ----- rendering ----- */
+  let cat=null;
+  function card(p){const ss=secs(p);return `<li class="card"><a href="${esc(p.path)}"><span class="kind ${p.kind}">${p.kind==='interactive'?'interactive page':'executed notebook'}</span><b>${esc(p.title)}</b><p>${esc(p.desc)}</p><span class="meta">${p.date} · ${p.tags.map(esc).join(' · ')}</span></a>${ss.length?`<details><summary>${ss.length} sections</summary><ol>${ss.map(x=>`<li><a href="${esc(p.path)}#${esc(x.id)}"><span>${esc(x.num)}</span>${esc(x.heading)}</a></li>`).join('')}</ol></details>`:''}</li>`;}
+  function browse(){const shown=cats.filter(c=>!cat||c.id===cat);
+    out.innerHTML=shown.map(c=>{const ps=pages.filter(p=>p.category===c.id);if(!ps.length)return '';const inter=ps.filter(p=>p.kind==='interactive'),nb=ps.filter(p=>p.kind==='notebook');
+      return `<section class="cat" id="cat-${c.id}"><h2>${esc(c.title)} <small>${ps.length} page${ps.length>1?'s':''}</small></h2><p>${esc(c.desc)}</p>${inter.length?`${nb.length?'<p class="sub">Interactive pages</p>':''}<ul class="grid">${inter.map(card).join('')}</ul>`:''}${nb.length?`<p class="sub">Executed notebooks</p><ul class="grid">${nb.map(card).join('')}</ul>`:''}</section>`;}).join('');
+    const n=pages.filter(p=>!cat||p.category===cat).length,ns=idx.filter(x=>x.type==='section'&&(!cat||(byPath[x.path]||{}).category===cat)).length;
+    status.textContent=`${n} pages · ${ns} sections${cat?' in '+cats.find(c=>c.id===cat).title:''}`;}
+  function results(str){const r=search(str,cat);
+    status.textContent=r.length?`${r.length===60?'Top 60':r.length} match${r.length>1?'es':''} for “${str.trim()}”${cat?' in '+cats.find(c=>c.id===cat).title:''}. Enter opens the first.`:`No matches for “${str.trim()}”${cat?' in this topic; try All topics':''}.`;
+    out.innerHTML=`<ul class="results">${r.map(([x])=>{const p=byPath[x.path];const href=x.type==='page'?x.path:`${x.path}#${x.id}`;
+      const crumb=x.type==='page'?`${cats.find(c=>c.id===p.category).title} · ${p.kind}`:`${p.title}${x.num?' › '+x.num:''}`;
+      return `<li class="res"><a href="${esc(href)}"><span class="badge ${x.type}">${x.type}</span><span><span class="crumb">${esc(crumb)}</span><br><span class="h">${hl(x.heading,str)}</span></span><span class="t">${hl(snip(x.text,str),str)}</span></a></li>`;}).join('')}</ul>`;}
+  function draw(push){const str=q.value;$('#clear').hidden=!str;if(str.trim())results(str);else browse();
+    const u=new URL(location.href);str.trim()?u.searchParams.set('q',str):u.searchParams.delete('q');cat?u.searchParams.set('cat',cat):u.searchParams.delete('cat');if(push!==false)history.replaceState(null,'',u);}
+  /* topic chips */
+  const chips=[{id:null,title:'All topics'},...cats];
+  catsEl.innerHTML=chips.map(c=>`<button type="button" data-c="${c.id||''}" aria-pressed="false">${esc(c.title)}<small>${c.id?pages.filter(p=>p.category===c.id).length:pages.length}</small></button>`).join('');
+  const setCat=c=>{cat=c||null;catsEl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.c||null)===cat)));draw();};
+  catsEl.onclick=e=>{const b=e.target.closest('button');if(b)setCat(b.dataset.c);};
+  /* try-these hints */
+  const tries=['BM25','KV cache','ZeRO','FP8','HNSW','speculative decoding','gang scheduling','roofline'];
+  $('#hint').innerHTML='Try: '+tries.map(t=>`<a role="button" tabindex="0">${t}</a>`).join(' · ');
+  $('#hint').onclick=e=>{if(e.target.tagName==='A'){q.value=e.target.textContent;draw();q.focus();}};
+  /* glossary */
+  const terms=idx.filter(x=>x.type==='term').sort((a,b)=>a.heading.localeCompare(b.heading,undefined,{sensitivity:'base'}));
+  const letter=t=>{const c=t.heading[0].toUpperCase();return /[A-Z]/.test(c)?c:'#';};const L=[...new Set(terms.map(letter))];
+  $('#letters').innerHTML=L.map(l=>`<a href="#gl-${l}">${l}</a>`).join('');
+  $('#gl').innerHTML=L.map(l=>`<dt id="gl-${l}">${l}</dt>`+terms.filter(t=>letter(t)===l).map(t=>`<dd><a href="${esc(t.path)}#${esc(t.id)}"><b>${esc(t.heading)}</b></a>: ${esc(t.text)} <small>(${esc(byPath[t.path].title)})</small></dd>`).join('')).join('');
+  /* events */
+  q.addEventListener('input',()=>draw());
+  q.addEventListener('keydown',e=>{if(e.key==='Enter'){const a=out.querySelector('.res a');if(a)location.href=a.href;}if(e.key==='Escape'){q.value='';draw();}});
+  $('#clear').onclick=()=>{q.value='';draw();q.focus();};
+  document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus();}});
+  const sp=new URLSearchParams(location.search);q.value=sp.get('q')||'';cat=cats.some(c=>c.id===sp.get('cat'))?sp.get('cat'):null;setCat(cat);
 })();
 </script>
 </body>
