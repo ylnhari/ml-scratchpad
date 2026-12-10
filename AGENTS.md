@@ -72,9 +72,19 @@ self-contained HTML export of its executed notebook as `<subfolder>/index.html`;
 **generated snapshot** and must be regenerated after any change to the notebook, or the page
 silently describes an older version.
 
-The site root, https://ylnhari.github.io/ml-scratchpad/, is `index.html`: a hand-written listing that renders every
-entry of `pages.json`. **When a page is added, renamed or removed, update `pages.json` in the same change**
-(path, title, kind `interactive` or `notebook`, date, tags, one-line description), or the page will not appear in the list.
+The site root, https://ylnhari.github.io/ml-scratchpad/, is `index.html`: a hand-written home page that groups every
+entry of `pages.json` by topic (`categories.json`) and searches pages, sections and glossary terms from `search-index.json`.
+**When a page is added, renamed or removed, or its sections change, in the same change:**
+1. update `pages.json` (path, title, kind `interactive` or `notebook`, date, tags, one-line description, `category` = an id from
+   `categories.json`, and `keywords`: concept names a reader might search for that are not in the title);
+2. run `python scripts/build_index.py`, which regenerates `search-index.json` and `llms.txt` and fails if a category is unknown.
+Otherwise the page is missing from the home page, the search and the agent map.
+
+### Finding a page or concept (for agents)
+- `llms.txt`: every page and section with its URL, grouped by topic. Read this first.
+- `search-index.json`: every page, section (`path#id`) and glossary term (`path#g-…`) with a short text.
+- Search links: `https://ylnhari.github.io/ml-scratchpad/?q=bm25`, topic links: `?cat=retrieval`.
+- Interactive pages keep stable section ids (`<section id="…">`); link to them, not to the page top.
 
 | Page | Source | Regenerate |
 |------|--------|------------|
@@ -93,6 +103,7 @@ entry of `pages.json`. **When a page is added, renamed or removed, update `pages
 | https://ylnhari.github.io/ml-scratchpad/load-testing-visualized/ | `load-testing-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/number-formats-visualized/ | `number-formats-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/llm-training-visualized/ | `llm-training-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
+| https://ylnhari.github.io/ml-scratchpad/rag-visualized/ | `rag-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 
 ## Subfolders
 
@@ -112,6 +123,7 @@ entry of `pages.json`. **When a page is added, renamed or removed, update `pages
 | load-testing-visualized/ | Production load testing: open vs closed load, coordinated omission, arrival patterns, Little's Law, utilization curve, tail amplification, six test types, telemetry (latency stages, CFS throttling, memory/GC, GPU metrics, HTTP/2 + DNS, probes), pitfalls, replica sizing, autoscaling lag, guardrails, LLM serving (TTFT/ITL/goodput) | index.html (interactive page with live simulations) | none |
 | number-formats-visualized/ | Number formats from scratch: decimal/binary/hex, binary fractions, scientific notation, two's complement, FP4 by hand, float anatomy, step-by-step encoder, range vs precision and number density, format zoo (FP32/TF32/BF16/FP16/FP8/FP4), overflow/underflow/NaN, rounding and swamping, casting, INT8/INT4 quantization, MXFP4/NVFP4, loss scaling, TFLOPS, converter | index.html (interactive page; encoder verified against numpy/ml_dtypes) | none |
 | llm-training-visualized/ | LLM training end to end: pipeline stages, pretraining loss and compute (6ND, Chinchilla), data filtering, SFT loss masking and packing, annotation and Cohen's kappa, RLHF/PPO and DPO, GRPO advantages, method choice, memory math (ZeRO, LoRA/QLoRA, activation checkpointing), DDP/FSDP/TP/PP, environment + torchrun, frameworks, Slurm vs Kubeflow Trainer vs KubeRay, gang scheduling, checkpoint interval (Young), monitoring, evaluation | index.html (interactive page) | none |
+| rag-visualized/ | RAG end to end on one real document: parsing, chunking, analyzer + inverted index, toy embeddings + cosine, stored records and index size, HNSW search step-through, BM25 term-by-term, hybrid RRF, reranking, query transforms, prompt assembly, retrieval metrics, debugging, latency/permissions, agentic/GraphRAG/ColBERT | index.html (interactive page; BM25, cosine, RRF, HNSW and metrics computed live) | none |
 
 ## Running
 
