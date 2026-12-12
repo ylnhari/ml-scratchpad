@@ -1,5 +1,25 @@
 [
   {
+    "path": "kv-cache-3d-prototype/",
+    "title": "KV Cache in 3D (prototype)",
+    "kind": "interactive",
+    "date": "2026-12-12",
+    "tags": [
+      "inference",
+      "3d"
+    ],
+    "desc": "Prototype: one request's KV cache as rotatable 3D blocks (layers × heads × tokens), driven by in-browser Python.",
+    "category": "inference",
+    "keywords": [
+      "3d",
+      "three.js",
+      "webgl",
+      "kv cache",
+      "paged attention",
+      "gqa"
+    ]
+  },
+  {
     "path": "vllm-model-chooser-visualized/",
     "title": "vLLM Model Chooser, Visualized",
     "kind": "interactive",

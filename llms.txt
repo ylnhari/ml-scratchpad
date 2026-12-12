@@ -97,6 +97,10 @@ Shipping and running ML systems: pipelines, metrics, monitoring, skew and iterat
 
 Running a trained model fast: KV cache, batching, paged memory, speculative decoding, serving engines.
 
+- [KV Cache in 3D (prototype)](https://ylnhari.github.io/ml-scratchpad/kv-cache-3d-prototype/) (interactive): Prototype: one request's KV cache as rotatable 3D blocks (layers × heads × tokens), driven by in-browser Python.
+  - [01 One request's KV cache, in 3D](https://ylnhari.github.io/ml-scratchpad/kv-cache-3d-prototype/#cube)
+  - [02 Run the formula](https://ylnhari.github.io/ml-scratchpad/kv-cache-3d-prototype/#run)
+  - [03 About this prototype](https://ylnhari.github.io/ml-scratchpad/kv-cache-3d-prototype/#notes)
 - [vLLM Model Chooser, Visualized](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/) (interactive): How vLLM Model Chooser decides whether an LLM fits on a GPU setup: weights, memory budget, KV cache geometry, sliding windows, FP8 KV, dual format check, tight headroom, concurrency, and multi-GPU scaling.
   - [01 Will it fit?](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#question)
   - [02 Weights: parameters × bytes per parameter](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#weights)

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KV Cache in 3D (prototype)</title>
+<meta name="description" content="Prototype: one request's KV cache drawn in 3D with three.js, driven by in-browser Python.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+
+:root{
+  /* layout: sticky left rail + one wide column of live figures; text is captions only */
+  --bg:#eef0f6; --surface:#ffffff; --surface-2:#e8ebf3; --ink:#121628; --muted:#5a6280; --line:#d8dce8;
+  --accent:#7b61d9; --on-fill:#1c1a2b; --accent-soft:#ebe5ff;
+  --g0:#ffaa9c; --g1:#ffd073; --g2:#f5a3d6; --g3:#86dbbf;
+  --ok:#15803d; --bad:#dc2626; --idle:#c7ccda;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0a0d16; --surface:#111626; --surface-2:#1a2135; --ink:#e9ecf6; --muted:#98a1bc; --line:#262e47;
+    --accent:#b7a3ff; --accent-soft:#262b55;
+    --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+    --ok:#4ade80; --bad:#f87171; --idle:#2b3350; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0a0d16; --surface:#111626; --surface-2:#1a2135; --ink:#e9ecf6; --muted:#98a1bc; --line:#262e47;
+  --accent:#b7a3ff; --accent-soft:#262b55;
+  --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+  --ok:#4ade80; --bad:#f87171; --idle:#2b3350; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+a{color:var(--accent)}
+
+h1{font:800 clamp(34px,5vw,58px)/1.02 var(--f-display);margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.dek{color:var(--muted);max-width:70ch;margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font:500 13px var(--f-mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wrap{max-width:1640px;margin:0 auto;padding:0 24px 60px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px}
+nav.rail{position:sticky;top:16px;align-self:start;font-size:13.5px}
+nav.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.rail a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--muted)}
+nav.rail a b{font:600 12px var(--f-mono);color:var(--accent);min-width:20px}
+nav.rail a:hover,nav.rail a.on{background:var(--surface);color:var(--ink)}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}nav.rail{display:none}}
+section{padding:30px 0 10px;scroll-margin-top:10px}
+.sh{display:block}
+.sh .n{display:block;margin-bottom:4px}
+.sh .n{font:700 13px var(--f-mono);color:var(--accent)}
+h2{font:700 26px/1.15 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.cap{color:var(--muted);margin:6px 0 0;max-width:80ch}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.fig svg{width:100%;height:auto;display:block}
+.svgbox{overflow-x:auto}
+.svgbox svg{min-width:640px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:3px;border-radius:10px}
+.btn{font:500 13.5px var(--f-body);padding:6px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.btn.solid{background:var(--surface-2);border-color:var(--line)}
+.btn:hover{border-color:var(--line)}
+.btn[aria-pressed="true"]{background:var(--accent);color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stat{background:var(--surface-2);border-radius:10px;padding:7px 12px;min-width:120px}
+.stat b{display:block;font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.good b{color:var(--ok)} .stat.warn b{color:var(--bad)}
+.note{font:500 13.5px var(--f-body);color:var(--ink);background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-top:10px}
+label.ctl{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+select,input[type=range]{font:500 13px var(--f-body);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{padding:0;accent-color:var(--accent);width:170px}
+.mono{font-family:var(--f-mono)}
+.formula{font:500 13.5px var(--f-mono);background:var(--surface-2);border-radius:10px;padding:10px 12px;overflow-x:auto;white-space:nowrap;margin-top:10px}
+.formula b{color:var(--g2)}
+svg text{font-family:var(--f-mono);fill:var(--ink);font-size:12px}
+svg .lbl{font-size:10.5px;fill:var(--muted);letter-spacing:.06em}
+svg .big{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:500 12.5px var(--f-mono);padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{outline:2px solid var(--ink)}
+.chip.q{opacity:.45}
+.spec{display:grid;gap:10px}
+.spec-row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center}
+.spec-k{font:600 12px var(--f-mono);color:var(--muted);letter-spacing:.05em}
+.pills{display:flex;flex-wrap:wrap;gap:6px;min-height:32px}
+.pill{font:600 14px var(--f-mono);padding:5px 10px;border-radius:8px;background:var(--surface-2);border:1.5px solid var(--line)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);border-color:var(--ok)}
+.pill.no{background:color-mix(in srgb,var(--bad) 15%,transparent);border-color:var(--bad);text-decoration:line-through}
+.pill.fix{border-style:dashed;border-color:var(--accent);background:var(--accent-soft)}
+.pill.draft{border-color:var(--g1)}
+.pill.ver{border-color:var(--g0)}
+@media (max-width:560px){.spec-row{grid-template-columns:1fr}}
+@keyframes pdIn{from{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.08)}to{opacity:1;transform:none}}
+.part{margin-top:30px;padding-top:18px;border-top:2px solid var(--ink)}
+.part span{font:700 12px var(--f-mono);color:var(--accent);letter-spacing:.14em}
+.part h3{font:800 32px/1.1 var(--f-display);margin:2px 0 0;letter-spacing:-.01em}
+nav.rail li.grp{font:700 10.5px var(--f-mono);color:var(--muted);letter-spacing:.12em;padding:12px 8px 3px}
+nav.rail a.sub{padding:3px 8px 3px 22px;font-size:12.5px}
+table.sum{width:100%;min-width:640px;border-collapse:collapse;font-size:13.5px}
+table.sum th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sum td.k{font-weight:700}
+table.sum td.ok{color:var(--ok);font-weight:600}
+table.sum td.no{color:var(--bad);font-weight:600}
+/* wide screens: text column (sticky) beside the figure column */
+@media (min-width:1280px){
+  section.split{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:44px;align-items:start}
+  section.split .svgbox svg{min-width:0}
+  section.split>.col-text{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  section.split>.col-fig{min-width:0}
+  section.split>.col-fig>.fig:first-child{margin-top:0}
+  section.split .col-text .note{margin-top:14px}
+  .dek{max-width:90ch}
+}
+.col-text .cap{max-width:none}
+ul.cap{padding-left:20px}
+header.top{padding:40px 0 8px}
+.wrap{padding-top:0}
+nav.rail{margin-top:44px}
+.parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.parts a{display:block;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,transform .15s}
+.parts a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.parts span{font:700 11px var(--f-mono);letter-spacing:.12em;color:var(--accent)}
+.parts b{display:block;font:700 18px var(--f-display);margin:2px 0 4px}
+.parts small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+@media (max-width:700px){.parts{grid-template-columns:1fr}}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 6px);border:1px solid var(--muted)}
+.legend .lk{color:var(--muted);font-family:var(--f-body)}
+.notation{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:center;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+.notation svg{width:100%;height:auto}
+.nota-h{font:700 17px var(--f-display);margin:0 0 4px}
+.notation dl{display:grid;grid-template-columns:28px 1fr;gap:6px 10px;margin:0}
+.notation dt{font:800 18px var(--f-mono);color:var(--accent)}
+.notation dd{margin:0;color:var(--ink)}
+@media (max-width:760px){.notation{grid-template-columns:1fr}}
+ul.rows{margin:6px 0;padding-left:20px}
+ul.rows li{margin:2px 0}
+
+.notation.words{display:block}
+.notation.words dl{grid-template-columns:120px 1fr;gap:8px 14px}
+.notation.words dt{font:700 14px var(--f-mono)}
+.excards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.excard{background:var(--surface-2);border-radius:14px;padding:14px 16px;border-top:4px solid var(--k)}
+.excard>b{font:800 16px var(--f-display);display:block;margin-bottom:8px}
+.excard dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:13px}
+.excard dt{color:var(--muted);font-family:var(--f-mono);font-size:11.5px;padding-top:2px}
+.excard dd{margin:0;font-weight:600}
+@media (max-width:900px){.excards{grid-template-columns:1fr}}
+details.code{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+details.code summary{cursor:pointer;padding:8px 12px;font:600 12.5px var(--f-mono);color:var(--accent)}
+details.code pre{margin:0;padding:10px 12px;font:12px/1.5 var(--f-mono);overflow:auto;max-height:360px;border-top:1px solid var(--line)}
+pre.loop{font:12.5px/1.55 var(--f-mono);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;white-space:pre-wrap;margin:10px 0}
+pre.log{font:13px/1.6 var(--f-mono);background:#0d1220;color:#d6e2ff;border-radius:10px;padding:12px 14px;white-space:pre-wrap;overflow:auto;margin:12px 0 0}
+#py-code{width:100%;min-height:380px;font:12.5px/1.5 var(--f-mono);background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;resize:vertical;tab-size:4}
+.lbl-h{font:600 11px var(--f-mono);letter-spacing:.08em;color:var(--muted);margin:12px 0 6px}
+#sc-grid{width:100%;height:auto;display:block;border-radius:6px}
+code{font-family:var(--f-mono);font-size:.9em;background:var(--surface-2);padding:.08em .35em;border-radius:4px}
+footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+
+/* text column is the reading column: larger type on wide screens, where the figure leaves room */
+@media (min-width:1280px){body{font-size:16px}.col-text .cap,.col-text p,.col-text li,.col-text .note{font-size:17px;line-height:1.6}.col-text h2{font-size:30px}.notation dd,.part .cap,.dek{font-size:17px}.note{font-size:15px;line-height:1.55}nav.rail a{font-size:14px}}
+@media (min-width:1900px){.col-text .cap,.col-text p,.col-text li,.col-text .note{font-size:18.5px}.notation dd,.part .cap{font-size:18px}}
+/* ---------- 3D prototype ---------- */
+.proto{font:700 13px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;vertical-align:middle;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:4px 10px;margin-left:6px}
+.kk{color:var(--on-fill);background:var(--g1);border-radius:5px;padding:0 6px;font-weight:700}
+.vv{color:var(--on-fill);background:var(--g3);border-radius:5px;padding:0 6px;font-weight:700}
+.controls .lab{font-size:12px;color:var(--muted)}
+.pick input[type=range]{width:150px}
+.stage{position:relative;height:min(62vh,640px);min-height:320px;border-radius:12px;background:radial-gradient(120% 90% at 50% 40%,var(--surface) 0%,var(--surface-2) 100%);overflow:hidden}
+@media (max-width:700px){.stage{height:52vh}}
+.stage canvas{display:block;width:100%;height:100%;outline:none;cursor:grab;touch-action:none}
+.stage canvas:active{cursor:grabbing}
+.stage canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+.axis{position:absolute;left:0;top:0;pointer-events:none;font:600 12px var(--f-mono);color:var(--muted);white-space:nowrap;margin:-8px 0 0 -4px;visibility:hidden}
+.axis.slab{font-weight:700;color:var(--ink);margin-left:-70px}
+.tip{position:absolute;left:0;top:0;pointer-events:none;max-width:280px;font:500 12px/1.45 var(--f-mono);background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 9px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.hint{position:absolute;right:10px;bottom:8px;font:500 11.5px var(--f-mono);color:var(--muted);background:color-mix(in srgb,var(--surface) 80%,transparent);padding:3px 8px;border-radius:6px;transition:opacity .4s;pointer-events:none}
+.hint.gone{opacity:0}
+.fallback{padding:12px}
+.fallback svg{width:100%;height:auto}
+.summary{margin:10px 0 0;color:var(--muted);font-size:13.5px}
+#py-code{min-height:330px}
+code{font-family:var(--f-mono);font-size:.92em}
+
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+  "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <ol>
+    <li class="grp">PROTOTYPE</li>
+    <li><a href="#cube"><b>01</b>The KV cache in 3D</a></li>
+    <li><a href="#run"><b>02</b>Run the formula</a></li>
+    <li><a href="#notes"><b>03</b>About this prototype</a></li>
+  </ol>
+</nav>
+<main>
+<header class="top">
+  <h1>KV Cache in 3D <span class="proto">prototype</span></h1>
+  <p class="dek">A test of whether this site's flat figures should become 3D. When a language model reads a request, it keeps two lists of numbers for every token it has seen, the <b>keys</b> and the <b>values</b>, so it never recomputes them. That memory is the <b>KV cache</b> (KV = key/value). Below is the whole cache of one request, one small cube per piece. Drag to turn it.</p>
+</header>
+
+<section id="cube" class="split">
+  <div class="col-text">
+    <div class="sh"><span class="n">01</span><h2>One request's KV cache, in 3D</h2></div>
+    <p class="cap">The model is Llama-3.1-8B. It has <b>32 layers</b>, and each layer keeps <b>8 key/value heads</b> of <b>128 numbers</b> per token, stored in BF16 (2 bytes per number). Its 32 query heads share those 8, which is called grouped-query attention (GQA).</p>
+    <ul class="cap rows">
+      <li><b>Across</b>: tokens, in blocks of 16. vLLM, the serving engine, hands out memory one 16-token block at a time; the stripes show the blocks.</li>
+      <li><b>Up</b>: the 32 layers, keys on top (<span class="kk">K</span>), values below (<span class="vv">V</span>).</li>
+      <li><b>Deep</b>: the 8 key/value heads.</li>
+    </ul>
+    <p class="cap">One cube is one block of 16 tokens in one layer and one head: 16 × 128 numbers × 2 bytes = <b class="mono" id="cube-bytes">4 KiB</b>. Tap a cube to read it.</p>
+    <p class="note">Press <b>Front</b> to see the flat picture the 2D page draws (<a href="https://ylnhari.github.io/ml-scratchpad/vllm-memory/visual/#kvtoken">vLLM Memory, section 2</a>). The 3D view adds the third axis, the heads, that the flat picture has to leave out. The same formula runs as Python in <a href="#run">section 2</a>, and can redraw this figure.</p>
+  </div>
+  <div class="col-fig">
+    <div class="fig">
+      <div class="controls">
+        <label class="ctl">tokens in the request <span class="mono" id="t-v"></span><input type="range" id="t-r" min="16" max="2048" step="16" value="512"></label>
+        <button class="btn solid" id="play" type="button">▶ Play decode</button>
+        <div class="seg" id="speed" aria-label="Animation speed"></div>
+      </div>
+      <div class="controls">
+        <span class="mono lab">view</span><div class="seg" id="view"></div>
+        <span class="mono lab">show</span><div class="seg" id="show"></div>
+        <span class="mono lab">highlight</span><div class="seg" id="hl"></div>
+        <label class="ctl pick" id="hl-pick-l" hidden>which one <span class="mono" id="hl-v"></span><input type="range" id="hl-r" min="1" max="32" step="1" value="1"></label>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="c3d" tabindex="0" role="img" aria-label="Loading the 3D view"></canvas>
+        <div class="axis" id="ax-x">tokens →</div>
+        <div class="axis" id="ax-y">layers ↑</div>
+        <div class="axis" id="ax-z">KV heads</div>
+        <div class="axis slab" id="ax-k">K (keys)</div>
+        <div class="axis slab" id="ax-v">V (values)</div>
+        <div class="tip" id="tip" hidden></div>
+        <div class="hint" id="hint">drag to turn · pinch or scroll to zoom · arrow keys turn it too</div>
+        <div class="fallback" id="fallback" hidden></div>
+      </div>
+      <p class="summary" id="summary" aria-live="polite"></p>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</section>
+
+<section id="run" class="split">
+  <div class="col-text">
+    <div class="sh"><span class="n">02</span><h2>Run the formula</h2></div>
+    <p class="cap">Every number in <a href="#cube">section 1</a> comes from these lines. Press <b>Run</b> and real Python (Pyodide) runs them in your browser. Change <code>TOKENS</code>, <code>LAYERS</code>, <code>KV_HEADS</code>, <code>BLOCK</code> or <code>BYTES = 1</code> (an FP8 cache, 8-bit floats) and run again: the 3D view rebuilds from what Python computed.</p>
+    <p class="cap">Python is only downloaded when you press Run (a few MB, first run only), so the 3D view never waits for it.</p>
+  </div>
+  <div class="col-fig">
+    <div class="fig">
+      <div class="controls"><button class="btn solid" id="py-run" type="button">▶ Run</button><button class="btn solid" id="py-reset" type="button">Reset code</button><span class="mono" id="py-status" style="font-size:12px;color:var(--muted)">not started</span></div>
+      <textarea id="py-code" spellcheck="false" aria-label="Python code"></textarea>
+      <p class="lbl-h">OUTPUT</p>
+      <pre class="log" id="py-out">Press Run.</pre>
+    </div>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="sh"><span class="n">03</span><h2>About this prototype</h2></div>
+  <ul class="cap rows">
+    <li><b>Library</b>: <a href="https://threejs.org/">three.js</a> 0.187.0 from the jsDelivr CDN, loaded as JavaScript modules with no build step, like every other page here. It costs about 200 KB compressed, once, then the browser keeps it.</li>
+    <li><b>Speed</b>: all the cubes of one kind are drawn in a single call (instancing), and the page only redraws when something moves, so a phone stays cool while you read.</li>
+    <li><b>If 3D can't run</b> (no WebGL, or the CDN is blocked), the figure falls back to a flat picture with the same numbers.</li>
+    <li><b>Python</b> (<a href="#run">section 2</a>) loads only when you press Run, the same way as on <a href="https://ylnhari.github.io/ml-scratchpad/vllm-memory/visual/#run">vLLM Memory, Visualized</a>.</li>
+  </ul>
+  <p class="cap">Back to <a href="https://ylnhari.github.io/ml-scratchpad/">all pages</a>.</p>
+</section>
+</main>
+</div>
+<footer>Model shape from Llama-3.1-8B's HuggingFace config (32 layers, 8 key/value heads, head size 128). Block size 16 is vLLM's default. This page is a prototype for deciding whether ml-scratchpad's figures should move to 3D.</footer>
+
+<script type="module">
+/* ---------- model shape and the KV formula (section 2's Python computes the same) ---------- */
+const DEF={LAYERS:32,KV_HEADS:8,HEAD_DIM:128,BYTES:2,BLOCK:16,TOKENS:512};
+const S=Object.assign({},DEF);              // current state; Python can change it
+const MAX_SHOW=32768;                          // cubes per slab we are willing to draw (phones stay smooth)
+const $=q=>document.querySelector(q);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=n=>n.toLocaleString('en-US');
+function bytesStr(b){if(b>=2**30)return (b/2**30).toFixed(2)+' GiB';if(b>=2**20)return (b/2**20).toFixed(1)+' MiB';if(b>=1024)return (b/1024).toFixed(b%1024?1:0)+' KiB';return b+' B';}
+function calc(){
+  const perTok=2*S.LAYERS*S.KV_HEADS*S.HEAD_DIM*S.BYTES;           // 2 = one K and one V
+  const blocks=Math.ceil(S.TOKENS/S.BLOCK);
+  const cube=S.BLOCK*S.HEAD_DIM*S.BYTES;                            // one block, one layer, one head, K or V
+  const perSlab=S.LAYERS*S.KV_HEADS;
+  const shownBlocks=Math.min(blocks,Math.max(1,Math.floor(MAX_SHOW/perSlab)));
+  return {perTok,blocks,cube,shownBlocks,used:perTok*S.TOKENS,reserved:perTok*blocks*S.BLOCK,numbers:2*S.LAYERS*S.KV_HEADS*S.HEAD_DIM*S.TOKENS};
+}
+function seg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
+function setSeg(box,i){[...box.children].forEach((c,j)=>c.setAttribute('aria-pressed',String(i===j)));}
+
+/* ---------- stats + text summary (shared by 3D and the flat fallback) ---------- */
+let view3d=null;
+const UI={show:'both',hl:'none',hlIdx:0,view:'3d'};
+function refreshText(){
+  const c=calc();
+  $('#t-v').textContent=fmt(S.TOKENS);
+  $('#cube-bytes').textContent=bytesStr(c.cube);
+  const st=[
+    {v:fmt(S.TOKENS),l:'tokens'},
+    {v:fmt(c.blocks),l:`blocks of ${S.BLOCK} tokens`},
+    {v:fmt(c.numbers),l:'numbers stored'},
+    {v:bytesStr(c.used),l:'bytes used'},
+    {v:bytesStr(c.reserved),l:'bytes reserved (whole blocks)'},
+    {v:bytesStr(c.perTok),l:'bytes per token'},
+  ];
+  $('#stats').innerHTML=st.map(s=>`<div class="stat"><b>${s.v}</b><span>${s.l}</span></div>`).join('');
+  const free=c.blocks*S.BLOCK-S.TOKENS;
+  let sum=`${fmt(S.TOKENS)} tokens fill ${fmt(c.blocks)} blocks in each of ${S.LAYERS} layers and ${S.KV_HEADS} key/value heads, for keys and for values: ${bytesStr(c.used)} in all.`;
+  if(free)sum+=` The last block has room for ${free} more tokens, so ${bytesStr(c.reserved)} is reserved.`;
+  if(c.shownBlocks<c.blocks)sum+=` The figure draws the first ${fmt(c.shownBlocks)} blocks to stay smooth on phones.`;
+  if(UI.hl!=='none')sum+=` Highlighted: ${UI.hl} ${UI.hlIdx+1}.`;
+  $('#summary').textContent=sum;
+  $('#c3d').setAttribute('aria-label','3D view of the KV cache. '+sum);
+}
+
+/* ---------- flat fallback: layers × blocks, K above V (what the 2D page shows) ---------- */
+function drawFallback(reason){
+  const fb=$('#fallback');fb.hidden=false;$('#c3d').hidden=true;$('#hint').hidden=true;
+  document.querySelectorAll('.axis').forEach(a=>a.hidden=true);
+  const c=calc(),nb=Math.min(c.blocks,128),L=S.LAYERS,W=760,cw=Math.max(2,(W-60)/nb),ch=Math.max(2,Math.min(6,150/L));
+  let r='';const row=(y0,col)=>{for(let l=0;l<L;l++)for(let b=0;b<nb;b++)r+=`<rect x="${50+b*cw}" y="${y0+(L-1-l)*ch}" width="${cw-0.6}" height="${ch-0.6}" style="fill:${col};opacity:${b%2?0.75:1}"/>`;};
+  row(20,'var(--g1)');row(40+L*ch,'var(--g3)');
+  fb.innerHTML=`<p class="note">${reason} Here is the flat front view instead: layers up, blocks across, keys on top, values below. Each strip hides the ${S.KV_HEADS} heads behind it.</p><svg viewBox="0 0 ${W} ${60+2*L*ch}" role="img" aria-label="Flat front view of the KV cache">${r}<text x="4" y="${20+L*ch/2}">K</text><text x="4" y="${40+L*ch*1.5}">V</text></svg>`;
+}
+
+/* ---------- controls that don't need three.js ---------- */
+let playing=null,speed=1;
+function setTokens(n,fromUser){S.TOKENS=Math.max(1,Math.round(n));if(fromUser)$('#t-r').value=Math.min(2048,S.TOKENS);refreshText();if(view3d)view3d.rebuild();else if(!$('#fallback').hidden)drawFallback(lastReason);}
+let lastReason='';
+$('#t-r').addEventListener('input',e=>{stopPlay();setTokens(+e.target.value,false);});
+seg($('#speed'),[{l:'0.5×',v:.5},{l:'1×',v:1},{l:'2×',v:2}],1,v=>{speed=v;});
+function stopPlay(){if(playing){clearTimeout(playing);playing=null;$('#play').textContent='▶ Play decode';}}
+$('#play').onclick=()=>{
+  if(playing){stopPlay();return;}
+  if(S.TOKENS>=2048)setTokens(S.BLOCK,true);
+  $('#play').textContent='❚❚ Pause';
+  const step=()=>{const next=Math.min(2048,(Math.floor(S.TOKENS/S.BLOCK)+1)*S.BLOCK);setTokens(next,true);
+    if(next>=2048){stopPlay();return;} playing=setTimeout(step,260/speed);};
+  playing=setTimeout(step,260/speed);
+};
+refreshText();
+
+/* ---------- the 3D view ---------- */
+async function start3d(){
+  let THREE,OrbitControls;
+  try{THREE=await import('three');({OrbitControls}=await import('three/addons/controls/OrbitControls.js'));}
+  catch(e){lastReason='The 3D library could not load (offline, or the CDN is blocked).';drawFallback(lastReason);return;}
+  const canvas=$('#c3d'),stage=$('#stage');
+  let renderer;
+  try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});}
+  catch(e){lastReason='This browser cannot draw 3D (WebGL is off or missing).';drawFallback(lastReason);return;}
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  const scene=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(35,1,0.5,2000);
+  scene.add(new THREE.AmbientLight(0xffffff,1.6));
+  const sun=new THREE.DirectionalLight(0xffffff,1.9);sun.position.set(0.6,1,0.8);scene.add(sun);
+  const controls=new OrbitControls(cam,canvas);controls.enableDamping=!RM;controls.dampingFactor=0.12;controls.screenSpacePanning=true;
+  const geo=new THREE.BoxGeometry(0.86,0.86,0.86);
+  const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  let meshes={},dims={x:1,y:1,z:1},gap=3;
+  const tmpM=new THREE.Matrix4(),tmpC=new THREE.Color(),dimC=new THREE.Color();
+
+  /* instance i of a slab: block b (outermost, so growing the request only raises .count), layer l, head h */
+  const decode=i=>{const h=i%S.KV_HEADS,l=Math.floor(i/S.KV_HEADS)%S.LAYERS,b=Math.floor(i/(S.KV_HEADS*S.LAYERS));return{b,l,h};};
+  let builtFor='';
+  function build(){
+    const key=S.LAYERS+'x'+S.KV_HEADS;
+    if(key===builtFor)return;builtFor=key;
+    Object.values(meshes).forEach(m=>{scene.remove(m);m.dispose();});
+    const per=S.LAYERS*S.KV_HEADS,cap=Math.max(1,Math.floor(MAX_SHOW/per))*per;   /* same limit calc() uses for shownBlocks */
+    ['K','V'].forEach(k=>{
+      const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial(),cap);
+      m.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+      for(let i=0;i<cap;i++){const {b,l,h}=decode(i);tmpM.makeTranslation(b,(k==='K'?S.LAYERS+gap:0)+l,h);m.setMatrixAt(i,tmpM);m.setColorAt(i,tmpC.set(0xffffff));}
+      m.userData.kind=k;m.userData.cap=cap;meshes[k]=m;scene.add(m);
+    });
+  }
+  function colors(){
+    const base={K:new THREE.Color(css('--g1')),V:new THREE.Color(css('--g3'))};dimC.set(css('--surface-2'));
+    Object.values(meshes).forEach(m=>{const k=m.userData.kind;for(let i=0;i<m.count;i++){const {b,l,h}=decode(i);
+      tmpC.copy(base[k]);if(b%2)tmpC.multiplyScalar(0.8);
+      const on=UI.hl==='none'||(UI.hl==='layer'&&l===UI.hlIdx)||(UI.hl==='head'&&h===UI.hlIdx);
+      if(!on)tmpC.lerp(dimC,0.85);m.setColorAt(i,tmpC);}
+      if(m.instanceColor)m.instanceColor.needsUpdate=true;});
+  }
+  function layout(){
+    const c=calc(),nb=c.shownBlocks;
+    Object.values(meshes).forEach(m=>{m.count=Math.min(m.userData.cap,nb*S.LAYERS*S.KV_HEADS);m.computeBoundingSphere();m.computeBoundingBox&&m.computeBoundingBox();});
+    meshes.K.visible=UI.show!=='V';meshes.V.visible=UI.show!=='K';
+    dims={x:nb,y:2*S.LAYERS+gap,z:S.KV_HEADS};
+    if(nb>fitX&&!userMoved){fitX=nb;refit=true;}
+    // keep the request centred: shift the meshes, not the camera target, so orbiting stays natural
+    Object.values(meshes).forEach(m=>m.position.set(-(nb-1)/2,-(dims.y-1)/2,-(S.KV_HEADS-1)/2));
+    colors();
+  }
+  /* camera views: direction from the centre; distance fits the box in the current aspect */
+  const DIRS={'3d':new THREE.Vector3(0.55,0.42,1).normalize(),front:new THREE.Vector3(0,0,1),top:new THREE.Vector3(0,1,0.002).normalize()};
+  function fitDist(dir){
+    const asp=cam.aspect,vf=THREE.MathUtils.degToRad(cam.fov),hf=2*Math.atan(Math.tan(vf/2)*asp);
+    const X=Math.max(dims.x,fitX),w=dir.y>0.9?X:Math.max(X,dims.z*0.6),h=dir.y>0.9?dims.z:dims.y;
+    const r=Math.max(w/2/Math.tan(hf/2),h/2/Math.tan(vf/2));
+    return r*1.08+Math.max(dims.z,4);
+  }
+  let tween=null,fitX=64,userMoved=false,refit=false;
+  controls.addEventListener('start',()=>{userMoved=true;tween=null;});
+  function goView(v,instant){
+    UI.view=v;const dir=DIRS[v],to=dir.clone().multiplyScalar(fitDist(dir));
+    if(instant||RM){cam.position.copy(to);controls.target.set(0,0,0);cam.lookAt(0,0,0);tween=null;req();return;}
+    tween={from:cam.position.clone(),to,t0:performance.now(),ms:650/speed};req();
+  }
+  /* render on demand */
+  let raf=0;function req(){if(!raf)raf=requestAnimationFrame(frame);}
+  function frame(){raf=0;
+    if(tween){const t=Math.min(1,(performance.now()-tween.t0)/tween.ms),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+      cam.position.lerpVectors(tween.from,tween.to,e);cam.lookAt(controls.target);if(t>=1)tween=null;}
+    const moving=controls.update();
+    renderer.render(scene,cam);labels();
+    if(moving||tween)req();
+  }
+  controls.addEventListener('change',req);
+  /* HTML labels follow 3D anchor points */
+  const lab={x:$('#ax-x'),y:$('#ax-y'),z:$('#ax-z'),k:$('#ax-k'),v:$('#ax-v')},P=new THREE.Vector3();
+  function place(el,x,y,z,show){if(!show){el.style.visibility='hidden';return;}P.set(x,y,z).project(cam);
+    const w=stage.clientWidth,h=stage.clientHeight,px=(P.x+1)/2*w,py=(1-P.y)/2*h;
+    const vis=P.z<1&&px>-20&&px<w+20&&py>-20&&py<h+20;el.style.visibility=vis?'visible':'hidden';el.style.transform=`translate(${px}px,${py}px)`;}
+  function labels(){const X=dims.x/2,Y=dims.y/2,Z=S.KV_HEADS/2;
+    place(lab.x,X+1.2,-Y-0.6,Z,true);place(lab.y,-X-1.2,0,Z,UI.view!=='top');place(lab.z,X+0.6,-Y,-Z+0.4,UI.view!=='front');
+    place(lab.k,-X-1.2,Y-S.LAYERS/2,Z,UI.show!=='V'&&UI.view!=='top');place(lab.v,-X-1.2,-Y+S.LAYERS/2,Z,UI.show!=='K'&&UI.view!=='top');}
+  /* resize with the box */
+  function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();req();}
+  new ResizeObserver(()=>{resize();}).observe(stage);
+  /* tap / hover: read one cube */
+  const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),tip=$('#tip');let down=null,pend=null;
+  function pick(ev){const r=canvas.getBoundingClientRect();ndc.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,cam);
+    const hit=ray.intersectObjects(Object.values(meshes).filter(m=>m.visible),false)[0];
+    if(!hit){tip.hidden=true;return;}
+    const {b,l,h}=decode(hit.instanceId),k=hit.object.userData.kind,t0=b*S.BLOCK+1,t1=Math.min(S.TOKENS,(b+1)*S.BLOCK);
+    tip.textContent=`Layer ${l+1} · KV head ${h+1} · tokens ${fmt(t0)}–${fmt(t1)} · ${k==='K'?'keys':'values'}: ${S.BLOCK} × ${S.HEAD_DIM} numbers = ${bytesStr(calc().cube)}`;
+    tip.hidden=false;const x=Math.min(ev.clientX-r.left+12,r.width-tip.offsetWidth-6),y=Math.max(6,ev.clientY-r.top-tip.offsetHeight-12);tip.style.transform=`translate(${Math.max(6,x)}px,${y}px)`;}
+  canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};$('#hint').classList.add('gone');});
+  canvas.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<6)pick(e);down=null;});
+  canvas.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)return;if(pend)return;pend=requestAnimationFrame(()=>{pend=null;pick(e);});});
+  canvas.addEventListener('pointerleave',()=>{tip.hidden=true;});
+  /* keyboard: arrows turn the view around its centre */
+  canvas.addEventListener('keydown',e=>{const a={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!a)return;e.preventDefault();
+    const off=cam.position.clone().sub(controls.target),sp=new THREE.Spherical().setFromVector3(off);
+    sp.theta+=a[0]*0.15;sp.phi=THREE.MathUtils.clamp(sp.phi+a[1]*0.12,0.05,Math.PI-0.05);
+    cam.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sp));cam.lookAt(controls.target);req();});
+  /* theme changes recolour the cubes */
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colors();req();});
+
+  view3d={rebuild(){build();layout();if(refit){refit=false;goView(UI.view,true);}req();}};
+  build();layout();resize();goView('3d',true);
+  seg($('#view'),[{l:'3D',v:'3d'},{l:'Front',v:'front'},{l:'Top',v:'top'}],'3d',v=>{userMoved=false;fitX=Math.max(64,dims.x);goView(v);});
+  seg($('#show'),[{l:'K and V',v:'both'},{l:'K',v:'K'},{l:'V',v:'V'}],'both',v=>{UI.show=v;layout();req();});
+  const pickL=$('#hl-pick-l'),hr=$('#hl-r');
+  const hlSync=()=>{const max=UI.hl==='layer'?S.LAYERS:S.KV_HEADS;hr.max=max;UI.hlIdx=Math.min(UI.hlIdx,max-1);hr.value=UI.hlIdx+1;$('#hl-v').textContent=`${UI.hl} ${UI.hlIdx+1} of ${max}`;pickL.hidden=UI.hl==='none';};
+  seg($('#hl'),[{l:'none',v:'none'},{l:'one layer',v:'layer'},{l:'one head',v:'head'}],'none',v=>{UI.hl=v;UI.hlIdx=0;hlSync();colors();refreshText();req();});
+  hr.addEventListener('input',()=>{UI.hlIdx=+hr.value-1;hlSync();colors();refreshText();req();});
+  view3d.hlSync=hlSync;
+  $('#hint').hidden=false;
+}
+start3d();
+
+/* ---------- section 2: Python drives the 3D view ---------- */
+const PYCODE=`# Llama-3.1-8B in BF16. Change any number, press Run, and the 3D view follows.
+LAYERS   = 32     # transformer layers
+KV_HEADS = 8      # key/value heads per layer (GQA: 32 query heads share them)
+HEAD_DIM = 128    # numbers per head
+BYTES    = 2      # bytes per number: 2 for BF16, 1 for an FP8 cache
+BLOCK    = 16     # tokens per vLLM block
+TOKENS   = 1024   # tokens in this request
+
+per_token = 2 * LAYERS * KV_HEADS * HEAD_DIM * BYTES    # 2 = one key and one value
+blocks    = -(-TOKENS // BLOCK)                          # round up to whole blocks
+cube      = BLOCK * HEAD_DIM * BYTES                     # one cube in the 3D view
+print(f"per token : {per_token:,} B = {per_token / 1024:g} KiB")
+print(f"one cube  : {cube:,} B  (one block, one layer, one head, K or V)")
+print(f"request   : {TOKENS:,} tokens -> {blocks:,} blocks")
+print(f"used      : {per_token * TOKENS / 2**20:,.1f} MiB")
+print(f"reserved  : {per_token * blocks * BLOCK / 2**20:,.1f} MiB (whole blocks)")`;
+(function(){const ta=$('#py-code'),out=$('#py-out'),st=$('#py-status');ta.value=PYCODE;let py=null,loading=null;
+  function load(){if(loading)return loading;st.textContent='loading Python (first run only)…';
+    loading=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';s.onload=res;s.onerror=()=>rej(new Error('could not load Pyodide'));document.head.appendChild(s);})
+      .then(()=>loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'})).then(p=>{py=p;return py;});
+    return loading;}
+  /* keep only the reader's own frames: drop Pyodide's internal lines above File "<exec>" */
+  function tidy(msg){const i=msg.indexOf('File "<exec>"');return i<0?msg:'Traceback (most recent call last):\n  '+msg.slice(i);}
+  const LIM={LAYERS:[1,64],KV_HEADS:[1,16],HEAD_DIM:[1,1024],BYTES:[0.5,8],BLOCK:[1,128],TOKENS:[1,131072]};
+  $('#py-run').onclick=async()=>{$('#py-run').disabled=true;let buf='',ns=null;
+    try{await load();st.textContent='running…';py.setStdout({batched:s=>{buf+=s+'\n';}});py.setStderr({batched:s=>{buf+=s+'\n';}});
+      ns=py.globals.get('dict')();   /* a fresh namespace each run, so a deleted line cannot leave an old value behind */
+      const t0=performance.now();await py.runPythonAsync(ta.value,{globals:ns});
+      const notes=[];
+      for(const k of Object.keys(LIM)){const v=ns.get(k);if(typeof v!=='number'||!isFinite(v)){notes.push(`${k} missing, kept ${S[k]}`);continue;}
+        const [lo,hi]=LIM[k],c=Math.min(hi,Math.max(lo,k==='BYTES'?v:Math.round(v)));if(c!==v)notes.push(`${k} clamped to ${c} for drawing`);S[k]=c;}
+      out.textContent=(buf||'(no output)')+(notes.length?'\n# '+notes.join('; '):'');
+      st.textContent=`done in ${((performance.now()-t0)/1000).toFixed(1)} s · the 3D view now uses these numbers`;
+      $('#t-r').value=Math.min(2048,S.TOKENS);
+      if(view3d){view3d.hlSync();view3d.rebuild();}else if(!$('#fallback').hidden)drawFallback(lastReason);
+      refreshText();}
+    catch(e){out.textContent=py?buf+tidy(String(e.message||e)):String(e.message||e);st.textContent=py?'error in the code (see output)':'Python could not load here (offline, or the CDN is blocked).';loading=py?loading:null;}
+    finally{if(ns)ns.destroy();$('#py-run').disabled=false;}};
+  $('#py-reset').onclick=()=>{ta.value=PYCODE;};})();
+
+</script>
+</body>
+</html>
