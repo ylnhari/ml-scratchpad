@@ -442,7 +442,7 @@ const stepFlops=2*REAL.T*REAL.T*REAL.BK;               // multiply + add per ste
    ============================================================ */
 const STEPS=[
  {title:'A matrix multiply, drawn flat',
-  body:()=>`<p>Each green number in <b style="color:var(--c)">C</b> is one row of <b style="color:var(--a)">A</b> times one column of <b style="color:var(--b)">B</b>, added up.</p>
+  body:()=>`<p>C = A × B. Each green number in <b style="color:var(--c)">C</b> is one row of <b style="color:var(--a)">A</b> times one column of <b style="color:var(--b)">B</b>, added up.</p>
   <div class="eq"><span class="c">C</span>[i, j] = Σ<sub>k</sub> <span class="a">A</span>[i, k] · <span class="b">B</span>[k, j]</div>
   <p class="dim">Three letters, i, j and k, but the page only has two directions. k is hidden inside the sum.</p>`},
  {title:'Fold it into a cube',
@@ -456,7 +456,7 @@ const STEPS=[
   <p class="dim">Click any green floor tile to pick another output.</p>`}},
  {title:'Work is volume, data is the walls',
   body:()=>`<p>All 64 products at once. The inputs are the two walls; the work fills the space between them.</p>
-  <div class="stats"><div class="stat"><b>32</b><span>numbers in (two 4 × 4 walls)</span></div><div class="stat"><b>64</b><span>multiply-adds (the volume)</span></div><div class="stat"><b>2</b><span>uses of each number</span></div></div>
+  <div class="stats"><div class="stat"><b>32</b><span>numbers in (two 4 × 4 walls)</span></div><div class="stat"><b>64</b><span>multiply-adds (the volume)</span></div><div class="stat"><b>4</b><span>uses of each number (once per row or column it meets)</span></div></div>
   <p class="dim">Make the matrices twice as big: the walls hold 4× more numbers, the volume 8× more work. Big multiplies have lots of work per number, if the chip can keep numbers close.</p>`},
  {title:'A real layer, cut into tiles',
   body:()=>`<p>One linear layer: ${fmt(REAL.M)} × ${fmt(REAL.M)} times ${fmt(REAL.M)} × ${fmt(REAL.M)}. The kernel cuts <b style="color:var(--c)">C</b> into ${REAL.T} × ${REAL.T} tiles. Each tile is one <b>thread block</b>, and its work is the column above it.</p>
@@ -525,8 +525,10 @@ function makeWorld(canvas){
   const COL={};
   function readColours(){
     const cs=getComputedStyle(root);
-    for(const k of ['a','b','c','p'])COL[k]=new THREE.Color(cs.getPropertyValue('--'+k).trim());
-    COL.ghost=new THREE.Color(root.dataset.theme==='dark'?0x55607a:0xa9b3c8);
+    const dark=root.dataset.theme==='dark';
+    COL.a=new THREE.Color(0x7350f0);COL.b=new THREE.Color(0xf28a14);COL.c=new THREE.Color(0x14a873);COL.p=new THREE.Color(0x3b82f6);
+    COL.ghost=new THREE.Color(dark?0x4a536a:0xb4bccc);
+    COL.bg=new THREE.Color(dark?0x232836:0xdfe3eb);   // what a dimmed tile fades toward
   }
   readColours();
 
@@ -547,6 +549,7 @@ function makeWorld(canvas){
     m.castShadow=shadow;m.receiveShadow=true;m.frustumCulled=false;
     return m;
   }
+  const dim=(c,a)=>c.lerp(COL.bg,a);
   const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_s=new THREE.Vector3(),_p=new THREE.Vector3(),_c=new THREE.Color();
   function setI(mesh,idx,pos,quat,scale,col){
     _s.copy(scale);if(_s.x<1e-3){_s.set(1e-4,1e-4,1e-4);}
@@ -585,7 +588,7 @@ function makeWorld(canvas){
   const bSlab=inst(gSlab,matCell,G*4);                   // 8 slabs × 4 tensor-core quarters
   const byOf=k=>(G-k)*SB+0.1;
   big.add(bA,bB,bC,bSlab);
-  const tile={i:5,j:5};                                  // the tile we follow in step 6
+  const tile={i:6,j:6};                                  // the tile we follow in step 6
   /* outline of the cube's volume */
   const boxE=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(G*SB,G*SB,G*SB)),matEdge);
   boxE.position.set(bh,byOf(G-1)+bh,bh);big.add(boxE);
@@ -595,7 +598,7 @@ function makeWorld(canvas){
   const colE=new THREE.LineSegments(new THREE.EdgesGeometry(col.geometry),new THREE.LineBasicMaterial({color:0x2f7cf6,transparent:true,opacity:.7}));
   colE.position.copy(col.position);big.add(colE);
   /* round columns for step 5 (one per tile, very light) */
-  const bCol=inst(new THREE.BoxGeometry(1,1,1),matGlass,G*G,false);big.add(bCol);
+  const bCol=inst(new THREE.BoxGeometry(1,1,1),new THREE.MeshPhysicalMaterial({color:0x6aa5ff,roughness:.2,transparent:true,opacity:.28,depthWrite:false}),G*G,false);big.add(bCol);
   /* flying copies of a slice of A and a slice of B, and the shared-memory shelf */
   const flyA=new THREE.Mesh(gTile,new THREE.MeshPhysicalMaterial({roughness:.3,clearcoat:.6,emissive:0x000000}));
   const flyB=new THREE.Mesh(gTile,flyA.material.clone());flyA.castShadow=flyB.castShadow=true;
@@ -628,7 +631,7 @@ function makeWorld(canvas){
   label('A','a',()=>state.fold<.5?W(flatC.A).add(V(0,2.95,0)):W(foldC.A).add(V(0,half+1.35,0)),()=>st()<=3);
   label('B','b',()=>state.fold<.5?W(flatC.B).add(V(0,2.95,0)):W(foldC.B).add(V(0,half+1.35,0)),()=>st()<=3);
   label('C','c',()=>state.fold<.5?W(flatC.C).add(V(0,2.95,0)):W(foldC.C).add(V(half+1.4,0,half+.8)),()=>st()<=3);
-  label('·','op',()=>W(flatC.A.clone().lerp(flatC.B,.5)),()=>st()===0&&state.fold<.1);
+  label('×','op',()=>W(flatC.A.clone().lerp(flatC.B,.5)),()=>st()===0&&state.fold<.1);
   label('=','op',()=>W(flatC.B.clone().lerp(flatC.C,.5)),()=>st()===0&&state.fold<.1);
   label('i →','ax',()=>W(V(half,-.35,-S*1.7)),()=>st()>=1&&st()<=3&&state.fold>.9);
   label('j →','ax',()=>W(V(-S*1.7,-.35,half)),()=>st()>=1&&st()<=3&&state.fold>.9);
@@ -681,7 +684,7 @@ function makeWorld(canvas){
       {pos:V(11,10,14),look:V(-.3,2.6,0)},
       {pos:V(12.5,11.5,15.5),look:V(-.5,2.8,0)},
       {pos:V(19,17,23),look:V(-.5,4.2,0)},
-      {pos:V(12,13.5,16),look:V(1.6,5.8,1.6)},
+      {pos:V(17.4,16.2,22.5),look:V(2.6,6.2,2.6)},
       {pos:V(12.5,10.5,15),look:V(-.4,3.6,0)},
     ][step];
     const look=S3.look.clone();
@@ -723,11 +726,9 @@ function makeWorld(canvas){
           if(m==='C'&&on)hl=1+0.5*clamp(colSum());
         }
         _c.copy(base);
-        if(m==='C'&&state.step===2&&!(r===pick.i&&c===pick.j))_c.lerp(COL.ghost,.6);
-        else if(hl<0)_c.lerp(COL.ghost,.65);
+        if(m==='C'&&state.step===2&&!(r===pick.i&&c===pick.j))dim(_c,.72);
+        else if(hl<0)dim(_c,.72);
         else if(hl>1)_c.lerp(new THREE.Color(1,1,1),(hl-1)*0.45);
-        // a whisper of value: bigger numbers a touch deeper
-        if(state.step===0)_c.offsetHSL(0,0,0.06-0.02*Math.min(v,6)/2);
         setI(mesh,idx,_p,qA,_s.set(sc,sc,sc),_c);
       }
       mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
@@ -771,25 +772,26 @@ function makeWorld(canvas){
       const idx=r*G+c;
       // A wall: x = i, y = k ; B wall: y = k, z = j ; C floor: x = i, z = j
       _c.copy(COL.a);let s=sc;
-      if(state.step===5){const on=(r===tile.i);if(!on)_c.lerp(COL.ghost,.55);else if(c===state.slab&&(state.phase==='copy'))_c.lerp(new THREE.Color(1,1,1),.45);}
+      if(state.step===5){const on=(r===tile.i);if(!on)dim(_c,.68);else if(c===state.slab&&(state.phase==='copy'))_c.lerp(new THREE.Color(1,1,1),.45);}
       setI(bA,idx,_p.set(r*SB,byOf(c),-SB*.95),Q0,_s.set(s*1.0,s*1.0,s),_c);
       _c.copy(COL.b);
-      if(state.step===5){const on=(c===tile.j);if(!on)_c.lerp(COL.ghost,.55);else if(r===state.slab&&(state.phase==='copy'))_c.lerp(new THREE.Color(1,1,1),.45);}
+      if(state.step===5){const on=(c===tile.j);if(!on)dim(_c,.68);else if(r===state.slab&&(state.phase==='copy'))_c.lerp(new THREE.Color(1,1,1),.45);}
       setI(bB,idx,_p.set(-SB*.95,byOf(r),c*SB),qB,_s.set(s,s,s),_c);
       // C floor
       _c.copy(COL.c);
-      if(state.step===4){const band=r;const lit=t5>band*RT&&t5<band*RT+RT*1.6;_c.lerp(COL.ghost,lit?0:.45);if(lit)_c.lerp(new THREE.Color(1,1,1),.25);}
+      if(state.step===4){const band=r;const lit=t5>band*RT&&t5<band*RT+RT*1.6;const done5=t5>=band*RT+RT*1.6;
+        if(lit)_c.lerp(new THREE.Color(1,1,1),.35);else if(!done5)dim(_c,.6);}
       if(state.step===5){
-        if(r===tile.i&&c===tile.j){const prog=done?1:(sl+(state.phase==='sum'?seg(u,1.45,1.7):0))/G;_c.copy(COL.ghost).lerp(COL.c,.25+.75*prog);
+        if(r===tile.i&&c===tile.j){const prog=done?1:(sl+(state.phase==='sum'?seg(u,1.45,1.7):0))/G;dim(_c,.75*(1-prog));
           if(done){const w=seg(t6,G*per,G*per+wb);_c.lerp(new THREE.Color(1,1,1),Math.sin(Math.PI*w)*.5);} }
-        else _c.lerp(COL.ghost,.6);
+        else dim(_c,.7);
       }
       _p.set(r*SB,0,c*SB);
       const lift=(state.step===5&&r===tile.i&&c===tile.j&&done)?Math.sin(Math.PI*seg(t6,G*per,G*per+wb))*0.5:0;_p.y+=lift;
       setI(bC,idx,_p,qC,_s.set(s,s,s),_c);
       // step 5 columns (glass) for the lit band
       let ch=0;if(state.step===4){const band=r;ch=t5>band*RT&&t5<band*RT+RT*1.6?Math.sin(Math.PI*clamp((t5-band*RT)/(RT*1.6))):0;}
-      setI(bCol,idx,_p.set(r*SB,byOf(G-1)+bh,c*SB),Q0,_s.set(SB*.9,G*SB*ch*sc,SB*.9),COL.p);
+      setI(bCol,idx,_p.set(r*SB,byOf(G-1)-SB/2+G*SB*ch*sc/2,c*SB),Q0,_s.set(SB*.9,G*SB*ch*sc,SB*.9),COL.p);
     }
     bA.instanceMatrix.needsUpdate=bB.instanceMatrix.needsUpdate=bC.instanceMatrix.needsUpdate=bCol.instanceMatrix.needsUpdate=true;
     bA.instanceColor.needsUpdate=bB.instanceColor.needsUpdate=bC.instanceColor.needsUpdate=true;
@@ -840,18 +842,18 @@ function makeWorld(canvas){
   function updReuse(){
     const vis=state.reuseV;reuse.visible=vis>.01;if(!reuse.visible)return;
     const sc=easeOut(vis);
-    state.Tshown+=(state.T-state.Tshown)*Math.min(1,0.18*speed*60/60*3);if(RM)state.Tshown=state.T;
+    state.Tshown+=(state.T-state.Tshown)*0.22;if(Math.abs(state.T-state.Tshown)<.01)state.Tshown=state.T;if(RM)state.Tshown=state.T;
     const T=state.Tshown;
     for(let r=0;r<D;r++)for(let c=0;c<D;c++){
       const idx=r*D+c;
-      const inA=clamp(T-r+.5),inB=clamp(T-c+.5);
-      _c.copy(COL.a).lerp(COL.ghost,.72*(1-inA));setI(rA,idx,_p.set(r*SR,ryOf(c),-SR*.95),Q0,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
-      _c.copy(COL.b).lerp(COL.ghost,.72*(1-inB));setI(rB,idx,_p.set(-SR*.95,ryOf(r),c*SR),qFold.B,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
-      const inC=Math.min(inA,clamp(T-c+.5));
-      _c.copy(COL.c).lerp(COL.ghost,.72*(1-inC));setI(rC,idx,_p.set(r*SR,0,c*SR),qFold.C,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
+      const inA=clamp(T-r),inB=clamp(T-c);
+      dim(_c.copy(COL.a),.68*(1-inA));setI(rA,idx,_p.set(r*SR,ryOf(c),-SR*.95),Q0,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
+      dim(_c.copy(COL.b),.68*(1-inB));setI(rB,idx,_p.set(-SR*.95,ryOf(r),c*SR),qFold.B,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
+      const inC=Math.min(inA,inB);
+      dim(_c.copy(COL.c),.68*(1-inC));setI(rC,idx,_p.set(r*SR,0,c*SR),qFold.C,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
     }
     for(let i=0;i<D;i++)for(let j=0;j<D;j++)for(let k=0;k<D;k++){
-      const idx=(i*D+j)*D+k;const on=Math.min(clamp(T-i+.5),clamp(T-j+.5));
+      const idx=(i*D+j)*D+k;const on=Math.min(clamp(T-i),clamp(T-j));
       const s=SR*.6*on*sc;setI(rP,idx,_p.set(i*SR,ryOf(k),j*SR),Q0,_s.set(s,s,s),COL.p);
     }
     rA.instanceMatrix.needsUpdate=rB.instanceMatrix.needsUpdate=rC.instanceMatrix.needsUpdate=rP.instanceMatrix.needsUpdate=true;
@@ -911,6 +913,7 @@ function makeWorld(canvas){
   }
   requestAnimationFrame(frame);
 
+  window.__mmc={camera,controls,state};
   return {
     state,setStep,
     setT(v){state.T=v;},
