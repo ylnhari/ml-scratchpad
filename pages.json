@@ -1,5 +1,29 @@
 [
   {
+    "path": "matmul-cube-3d/",
+    "title": "The Matmul Cube: one GPU matrix multiply in 3D",
+    "kind": "interactive",
+    "date": "2026-12-12",
+    "tags": [
+      "systems",
+      "3d"
+    ],
+    "desc": "A matrix multiply folded into a 3D cube: one output is a column, work is the volume, and a GPU tile walks down k through shared memory and tensor cores.",
+    "category": "systems",
+    "keywords": [
+      "matmul",
+      "gemm",
+      "tiling",
+      "tiled gemm",
+      "tensor cores",
+      "shared memory",
+      "data reuse",
+      "thread block",
+      "3d",
+      "three.js"
+    ]
+  },
+  {
     "path": "kv-cache-3d-prototype/",
     "title": "KV Cache in 3D (prototype)",
     "kind": "interactive",
