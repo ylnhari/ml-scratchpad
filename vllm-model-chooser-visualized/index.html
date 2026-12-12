@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vLLM Model Chooser, Visualized</title>
+<meta name="description" content="Interactive guide to how vLLM Model Chooser decides whether a large language model fits on a GPU setup: weights, memory budget, KV cache geometry, sliding-window layers, FP8 KV, dual format gate, tight headroom warning, concurrency, multi-GPU scaling, provenance, and runnable Python.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f5f9; --surface:#ffffff; --surface-2:#efedf5; --ink:#1c1a2b; --muted:#66637d; --line:#e2dfeb;
+  --accent:#6a4fd0; --accent-soft:#ece6ff; --on-accent:#ffffff; --on-fill:#1c1a2b;
+  --g0:#ffaa9c; --g1:#ffd073; --g2:#f5a3d6; --g3:#86dbbf;
+  --ok:#1f7d52; --bad:#c9302c; --warn:#b45309; --warn-fill:#f59e0b; --idle:#d9d6e3;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+    --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+    --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+    --ok:#5fd39a; --bad:#ff6b6b; --warn:#fbbf24; --warn-fill:#f59e0b; --idle:#3a3749; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+  --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+  --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+  --ok:#5fd39a; --bad:#ff6b6b; --warn:#fbbf24; --warn-fill:#f59e0b; --idle:#3a3749; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+a{color:var(--accent)}
+
+h1{font:800 clamp(34px,5vw,58px)/1.02 var(--f-display);margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.top-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.dek{color:var(--muted);max-width:75ch;margin:0}
+.snap-note{margin-top:10px;font:500 13px/1.5 var(--f-mono);color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;font:500 13px var(--f-mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wrap{max-width:1640px;margin:0 auto;padding:0 24px 60px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px}
+nav.rail{position:sticky;top:16px;align-self:start;font-size:13.5px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+nav.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.rail a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--muted)}
+nav.rail a b{font:600 12px var(--f-mono);color:var(--accent);min-width:22px}
+nav.rail a:hover,nav.rail a.on{background:var(--surface);color:var(--ink)}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);padding:0 16px 50px}nav.rail{display:none}}
+@media (max-width:700px){.svgbox::before{content:'swipe sideways to see the whole figure →';display:block;position:sticky;left:0;font:600 11px var(--f-mono);color:var(--muted);margin:0 0 4px}}
+.wrap>*{min-width:0}
+section{padding:30px 0 10px;scroll-margin-top:10px}
+.sh{display:block}
+.sh .n{display:block;margin-bottom:4px;font:700 13px var(--f-mono);color:var(--accent)}
+h2{font:700 26px/1.15 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.cap{color:var(--muted);margin:6px 0 0;max-width:80ch}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.fig svg{width:100%;height:auto;display:block}
+.svgbox{overflow-x:auto}
+.svgbox svg{min-width:640px}
+.backbtn{position:fixed;right:18px;bottom:18px;z-index:50;font:600 12px var(--f-mono,monospace);padding:6px 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+a.xref{color:var(--accent);text-decoration:underline dotted;text-underline-offset:3px}
+.spd{display:inline-flex;align-items:center;gap:2px;font:500 11px var(--f-mono,monospace);color:var(--muted);margin-left:auto}
+.spd button{font:600 11px var(--f-mono,monospace);padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.spd button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:3px;border-radius:10px}
+.btn{font:500 13.5px var(--f-body);padding:6px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.btn.solid{background:var(--surface-2);border-color:var(--line)}
+.btn:hover{border-color:var(--line)}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 22px;margin:16px 0 0}
+.gl-i{padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);scroll-margin-top:20px}
+.gl-i:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.gl-i dt{font-weight:700;margin-bottom:3px;font-family:var(--f-mono);font-size:14px}
+.gl-i dd{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+a.gl{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stat{background:var(--surface-2);border-radius:10px;padding:7px 12px;min-width:120px}
+.stat b{display:block;font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.good b{color:var(--ok)}
+.stat.warn b{color:var(--bad)}
+.stat.tight b{color:var(--warn)}
+.note{font:500 13.5px var(--f-body);color:var(--ink);background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-top:10px}
+.warn-note{font:500 13px var(--f-body);color:var(--ink);background:color-mix(in srgb,var(--warn-fill) 14%,transparent);border:1px solid var(--warn-fill);border-radius:10px;padding:8px 12px;margin-top:10px}
+label.ctl{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+select,input[type=range]{font:500 13px var(--f-body);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{padding:0;accent-color:var(--accent);width:170px}
+.mono{font-family:var(--f-mono)}
+code{font-family:var(--f-mono);font-size:.9em;background:var(--surface-2);padding:.08em .35em;border-radius:4px}
+.formula{font:500 13.5px/1.6 var(--f-mono);background:var(--surface-2);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;margin-top:10px}
+.formula b{color:var(--accent)}
+svg text{font-family:var(--f-mono);fill:var(--ink);font-size:12px;font-variant-ligatures:none}
+svg .lbl{font-size:10.5px;fill:var(--muted);letter-spacing:.06em}
+svg .big{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font:500 11.5px var(--f-mono);padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{outline:2px solid var(--accent);background:var(--accent-soft)}
+.part{margin-top:30px;padding-top:18px;border-top:2px solid var(--ink)}
+.part span{font:700 12px var(--f-mono);color:var(--accent);letter-spacing:.14em}
+.part h3{font:800 32px/1.1 var(--f-display);margin:2px 0 0;letter-spacing:-.01em}
+nav.rail li.grp{font:700 10.5px var(--f-mono);color:var(--muted);letter-spacing:.12em;padding:12px 8px 3px}
+.tblwrap{overflow-x:auto;margin-top:10px}
+table.sum{width:100%;min-width:560px;border-collapse:collapse;font-size:13.5px}
+table.sum th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.sum tr.chosen{background:var(--accent-soft)}
+table.sum tr.chosen td:first-child{border-left:3px solid var(--accent)}
+table.sum th.col-hl,table.sum td.col-hl{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+table.sum th.col-btn{cursor:pointer;user-select:none}
+table.sum th.col-btn:hover{color:var(--accent)}
+.badge{display:inline-block;font:700 11px var(--f-mono);padding:2px 7px;border-radius:6px;white-space:nowrap}
+.b-ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.b-bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.b-warn{background:color-mix(in srgb,var(--warn-fill) 18%,transparent);color:var(--warn)}
+.b-idle{background:var(--surface-2);color:var(--muted)}
+.gpu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+@media (max-width:720px){.gpu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gcard{background:var(--surface-2);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+.gcard.fit-ok{border-color:var(--ok)}
+.gcard.fit-tight{border-color:var(--warn-fill)}
+.gcard.fit-no{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.gcard-top{display:flex;justify-content:space-between;align-items:baseline;font:700 14px var(--f-mono)}
+.gcard-v{font:800 14px var(--f-mono);margin:4px 0}
+.gcard-v.ok{color:var(--ok)}.gcard-v.tight{color:var(--warn)}.gcard-v.no{color:var(--bad)}
+.gcard-sub{font:500 11.5px var(--f-mono);color:var(--muted);line-height:1.4}
+.trap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+@media (max-width:680px){.trap-grid{grid-template-columns:1fr}}
+.trap{background:var(--surface-2);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:13px}
+.trap b{display:block;font-family:var(--f-mono);font-size:12.5px;margin-bottom:4px;color:var(--bad)}
+.to{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:8px 0 4px;font:500 13px/1.45 var(--f-body);color:var(--ink)}
+.to .g{color:var(--ok)}.to .c{color:var(--bad)}.to .u{color:var(--muted)}
+.v{font:800 10.5px var(--f-mono);letter-spacing:.04em;padding:2px 7px;border-radius:5px;color:#fff}
+.v-d{background:#1f7d52}.v-t{background:#5b3fc4}.v-c{background:#9a5a06}
+#py-code{width:100%;min-height:360px;font:12.5px/1.5 var(--f-mono);background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;resize:vertical;tab-size:4}
+pre.log{font:13px/1.6 var(--f-mono);background:#0d1220;color:#d6e2ff;border-radius:10px;padding:12px 14px;white-space:pre-wrap;overflow:auto;margin:10px 0 0}
+.lbl-h{font:600 11px var(--f-mono);letter-spacing:.08em;color:var(--muted);margin:12px 0 4px}
+@media (min-width:1280px){
+  section.split{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:44px;align-items:start}
+}
+@media (min-width:1280px) and (max-width:1439px){
+  section.split{grid-template-columns:290px minmax(0,1fr);gap:32px}
+}
+@media (min-width:1280px){
+  section.split .svgbox svg{min-width:0}
+  section.split table.sum{min-width:0}
+  section.split>.col-text{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  section.split>.col-fig{min-width:0}
+  section.split>.col-fig>.fig:first-child{margin-top:0}
+  section.split .col-text .note{margin-top:14px}
+  .dek{max-width:90ch}
+}
+.col-text .cap{max-width:none}
+@media (min-width:1280px){body{font-size:16px}.note{font-size:15px;line-height:1.55}nav.rail a{font-size:14px}.col-text .cap,.col-text li,.col-text .note{font-size:17px;line-height:1.6}.col-text h2{font-size:30px}.part .cap{font-size:17px}}
+@media (min-width:1900px){.col-text .cap,.col-text li,.col-text .note{font-size:18.5px}.part .cap{font-size:18px}}
+ul.cap{padding-left:20px}
+header.top{padding:40px 0 8px}
+.wrap{padding-top:0}
+nav.rail{margin-top:44px;max-height:calc(100vh - 60px)}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.parts a{display:block;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,transform .15s}
+.parts a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.parts span{font:700 11px var(--f-mono);letter-spacing:.12em;color:var(--accent)}
+.parts b{display:block;font:700 18px var(--f-display);margin:2px 0 4px}
+.parts small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+@media (max-width:700px){.parts{grid-template-columns:1fr}}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--bad) 0 2px,transparent 2px 6px);border:1px solid var(--bad)}
+footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--muted);stroke-width:1.6;opacity:.55"/></pattern>
+    <pattern id="hatchBad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--bad);stroke-width:2"/></pattern>
+  </defs>
+</svg>
+
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <ol>
+    <li class="grp">MEMORY PIECES</li>
+    <li><a href="#question"><b>01</b>Will it fit?</a></li>
+    <li><a href="#weights"><b>02</b>Weights</a></li>
+    <li><a href="#budget"><b>03</b>Memory budget</a></li>
+    <li class="grp">KV CACHE</li>
+    <li><a href="#kv"><b>04</b>KV cache per token</a></li>
+    <li><a href="#sliding"><b>05</b>Sliding-window layers</a></li>
+    <li><a href="#kvdtype"><b>06</b>FP8 KV cache</a></li>
+    <li class="grp">FIT &amp; HARDWARE</li>
+    <li><a href="#fit"><b>07</b>The dual fit check</a></li>
+    <li><a href="#quant"><b>08</b>Format × GPU matrix</a></li>
+    <li><a href="#concurrency"><b>09</b>Concurrency floor</a></li>
+    <li><a href="#multigpu"><b>10</b>Multi-GPU (1–8×)</a></li>
+    <li class="grp">DATA &amp; CODE</li>
+    <li><a href="#provenance"><b>11</b>Provenance</a></li>
+    <li><a href="#fixes"><b>12</b>When it doesn't fit</a></li>
+    <li><a href="#run"><b>13</b>Run it in Python</a></li>
+    <li><a href="#extras"><b>14</b>Extras (glossary)</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="top-in">
+    <div class="top-bar">
+      <h1>vLLM Model Chooser, Visualized</h1>
+      <button class="btn solid" id="theme-btn" type="button" aria-label="Toggle color theme">Theme: Auto</button>
+    </div>
+    <p class="dek">How <a href="https://ylnhari.github.io/vllm-model-chooser">vLLM Model Chooser</a> (<a href="https://github.com/ylnhari/vllm-model-chooser">GitHub</a>) decides whether a large language model (LLM) actually fits on a graphics processing unit (GPU) setup under vLLM — combining model weights, memory budget, key/value cache geometry, and hardware format compatibility.</p>
+    <p class="snap-note">Data note: snapshot of <code>vllm-model-chooser</code> <code>data.js</code>, synced 2026-09-08; the live tool has 115 models. Figures below compute live from that code and data.</p>
+    <div class="legend" aria-label="Color key">
+      <span><i class="sw" style="background:var(--accent)"></i>Weights</span>
+      <span><i class="sw" style="background:var(--g3)"></i>KV cache</span>
+      <span><i class="sw" style="background:var(--ok)"></i>Headroom (OK)</span>
+      <span><i class="sw" style="background:var(--warn-fill)"></i>Tight (&lt; 8 GB/GPU) or software path</span>
+      <span><i class="sw hatch"></i>Outside budget (1 − util) or overflow</span>
+    </div>
+    <nav class="parts" aria-label="Parts">
+      <a href="#question"><span>PART I</span><b>Weights &amp; budget</b><small>Why parameter count fails, bytes per number, MoE totals, and vLLM's utilization ceiling.</small></a>
+      <a href="#kv"><span>PART II</span><b>KV cache</b><small>Per-token memory, GQA vs MLA, sliding-window caps, config traps, and FP8 KV halving.</small></a>
+      <a href="#fit"><span>PART III</span><b>Dual fit check</b><small>Memory + format check, candidate order, the 8 GB/GPU tight warning, concurrency, and 1–8× GPUs.</small></a>
+      <a href="#provenance"><span>PART IV</span><b>Data, fixes &amp; code</b><small>Upstream sources, why benchmarks were removed, tuning levers, live Pyodide Python, and Extras.</small></a>
+    </nav>
+  </div>
+</header>
+
+<div class="part"><span>PART I · MEMORY PIECES</span><h3>From parameter count to usable memory</h3><p class="cap">Loading a model takes two things: fitting its stored numbers inside a GPU's usable memory ceiling, and knowing how many bytes each number occupies.</p></div>
+
+<section id="question">
+  <div class="sh"><span class="n">01</span><h2>Will it fit?</h2></div>
+  <ul class="cap">
+    <li>A model's parameter count alone cannot tell you whether it fits in video random-access memory (VRAM) on a GPU.</li>
+    <li>The exact same 70-billion-parameter model (<code>Llama-3.3-70B-Instruct</code> in <code>data.js</code>) needs <b>140 GB</b> of weights in brain float 16 (<b>BF16</b>, 2 bytes per number), <b>70 GB</b> in 8-bit floating point (<b>FP8</b>, 1 byte), or <b>35 GB</b> in NVIDIA 4-bit floating point (<b>NVFP4</b>, 0.5 bytes).</li>
+    <li>Compare those three bars against a single 80 GB NVIDIA H100 (73.6 GB usable budget at vLLM's 0.92 default): size is only half the test — you also need conversation memory (section 4) and hardware support for the number format (section 8).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="q-seg"></div></div>
+    <div class="svgbox"><svg id="q-svg" viewBox="0 0 760 250" role="img" aria-label="Llama-3.3-70B weight sizes in BF16, FP8, and NVFP4 compared against one 80 GB H100 GPU"></svg></div>
+    <div class="note" id="q-note"></div>
+    <div class="stats" id="q-stats"></div>
+  </div>
+</section>
+
+<section id="weights">
+  <div class="sh"><span class="n">02</span><h2>Weights: parameters × bytes per parameter</h2></div>
+  <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ smaller formats shrink weights 2×–4×</span><span class="c">▼ extreme compression risks quality or lacks fast GPU math</span><span class="u">✓ shrink format when weights overflow; avoid when a larger format fits cleanly (section 8)</span></p>
+  <ul class="cap">
+    <li>Model weights live in GPU memory for the entire life of the server: <b>weights = parameters × bytes per parameter</b> (from <code>shared/prec.mjs</code>).</li>
+    <li>Standard precision sizes: <b>BF16</b> = 2 bytes; <b>FP8</b>, 8-bit integer (<b>INT8</b>), and Open Compute Project microscaling 8-bit float (<b>MXFP8</b>) = 1 byte; 4-bit integer (<b>INT4</b>, including <b>AWQ</b>, <b>GPTQ</b>, and <b>W4A16</b>), <b>NVFP4</b>, and microscaling 4-bit float (<b>MXFP4</b>) = 0.5 bytes.</li>
+    <li><b>Mixture of experts (<a class="gl" href="#g-moe">MoE</a>):</b> some models route each token through only a tiny slice of their parameters, yet <b>memory counts ALL parameters</b>. For example, <code>gpt-oss-120b</code> has 120B total parameters and only 5.1B active per token, yet all 120B weights sit in memory (63 GB curated in MXFP4 because non-expert layers stay higher precision).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <label class="ctl">parameters <span class="mono" id="w-pv"></span><input type="range" id="w-p" min="1" max="700" step="1" value="70"></label>
+      <div class="seg" id="w-fmt"></div>
+    </div>
+    <div class="chips" id="w-presets" aria-label="Model presets"></div>
+    <div class="svgbox"><svg id="w-svg" viewBox="0 0 760 245" role="img" aria-label="Weight memory calculator by parameter count and format bytes per parameter"></svg></div>
+    <div class="note" id="w-note"></div>
+    <div class="stats" id="w-stats"></div>
+  </div>
+</section>
+
+<section id="budget">
+  <div class="sh"><span class="n">03</span><h2>The memory budget</h2></div>
+  <p class="to"><b class="v v-t">TUNE</b><span class="g">▲ higher util expands the KV pool</span><span class="c">▼ lower safety margin for CUDA context and other processes</span><span class="u">✓ raise toward 0.95 on a dedicated server; avoid 0.98 if startup headroom is tight</span></p>
+  <ul class="cap">
+    <li>vLLM never claims 100% of physical VRAM. Its hard ceiling is <b>budget = GPU count × physical VRAM × <a class="gl" href="#g-mem-util">--gpu-memory-utilization</a></b> (<code>getGPUVRAM</code> in <code>app.js</code>, default <b>0.92</b>).</li>
+    <li>Inside that budget sit weights, conversation cache (KV pool), and leftover headroom for working tensors. Everything above <code>util</code> (<code>1 − util</code>) stays outside vLLM's budget.</li>
+    <li><b>Change since the June 2026 blog post:</b> the <a href="https://ylnhari.github.io/blog/posts/2026-06-22-vllm-model-chooser/">older post</a> used utilization <code>0.95</code> and subtracted a flat "4 GB activation reserve". The current code follows vLLM's <code>0.92</code> default and subtracts no fixed reserve — instead it flags tight headroom in section 7.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <label class="ctl">GPU<select id="b-gpu"></select></label>
+      <label class="ctl">GPUs <span class="mono" id="b-cv"></span><input type="range" id="b-c" min="1" max="8" step="1" value="2"></label>
+      <label class="ctl">--gpu-memory-utilization <span class="mono" id="b-uv"></span><input type="range" id="b-u" min="0.80" max="0.98" step="0.01" value="0.92"></label>
+      <label class="ctl">Sample load<select id="b-mod"></select></label>
+    </div>
+    <div class="svgbox"><svg id="b-svg" viewBox="0 0 760 220" role="img" aria-label="Stacked GPU memory budget bar: weights, KV pool, headroom, and outside budget"></svg></div>
+    <div class="note" id="b-note"></div>
+    <div class="stats" id="b-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART II · KV CACHE</span><h3>Why conversation length fills the rest of memory</h3><p class="cap">Once weights are loaded, every token a request reads or generates consumes memory that grows with context length — unless the model's attention architecture shrinks or caps it.</p></div>
+
+<section id="kv">
+  <div class="sh"><span class="n">04</span><h2>The key/value (KV) cache per token</h2></div>
+  <ul class="cap">
+    <li>To avoid recomputing earlier words every time a new word is generated, each token saves a <b>key</b> and a <b>value</b> vector in every layer (<a href="../llm-inference-visualized/#kv">LLM Inference</a>, <a href="../kv-cache/">KV Cache notebook</a>).</li>
+    <li>For standard attention: <b>bytes per token = 2 (K and V) × layers × KV heads × head size × bytes per value</b>.</li>
+    <li>Worked in 16-bit floating point (FP16, 2 bytes): <code>Llama-3.1-8B-Instruct</code> has 32 layers and 8 KV heads of 128 numbers, so <code>2 × 32 × 8 × 128 × 2 = 131,072 bytes</code> (≈ 0.13 MB) per token. <code>Llama-3.3-70B-Instruct</code> has 80 layers, giving <code>327,680 bytes</code> (≈ 0.33 MB) per token.</li>
+    <li>Sharing KV heads across query heads — grouped-query attention (<a class="gl" href="#g-gqa">GQA</a>) — cuts cache size 4× vs full multi-head attention (MHA). Multi-head latent attention (<a class="gl" href="#g-mla">MLA</a>) compresses K and V further into one vector per layer: <code>DeepSeek-V3.2</code> caches <code>61 layers × 576 values × 2 bytes = 70,272 bytes</code> per token, smaller than an 8B model despite 671B total weights.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="kv-mod"></div>
+      <button class="btn solid" id="kv-play" type="button">▶ Play</button>
+      <button class="btn solid" id="kv-reset" type="button">Reset</button>
+      <span class="spd" aria-label="Animation speed">speed </span>
+    </div>
+    <div class="svgbox"><svg id="kv-svg" viewBox="0 0 760 330" role="img" aria-label="Animated tokens filling the KV cache and comparison of MHA, GQA, and MLA"></svg></div>
+    <div class="note" id="kv-note"></div>
+    <div class="stats" id="kv-stats"></div>
+  </div>
+</section>
+
+<section id="sliding">
+  <div class="sh"><span class="n">05</span><h2>Sliding-window layers (and two config traps)</h2></div>
+  <p class="to"><b class="v v-d">MODEL ARCH</b><span class="g">▲ sliding layers cap KV growth at a fixed window</span><span class="c">▼ misreading config flags silently under-counts VRAM</span><span class="u">✓ always split full vs sliding layers; verify flags before trusting low KV numbers</span></p>
+  <ul class="cap">
+    <li>Some models use <a class="gl" href="#g-swa">sliding-window attention</a> on most layers: once a request passes the window width, those layers overwrite older entries and stop growing. Only the full-attention layers keep growing linearly.</li>
+    <li>Formula in <code>app.js</code>: <b>KV(tokens) = full × tokens + sliding × min(tokens, window)</b>. On <code>gemma-4-31B-it</code> at 131,072 tokens (FP16), real KV is <b>22.3 GB</b>; treating every layer as full attention predicts <b>128.8 GB</b> (a <b>5.8×</b> overestimate).</li>
+    <li>Beware two traps documented in <code>README.md</code>: <b>Qwen2 / Qwen2.5</b> declare a <code>sliding_window</code> field in <code>config.json</code> but disable it with <code>use_sliding_window: false</code>; and <b>DeepSeek-V4</b> sparse attention (<code>index_topk</code>) changes which past tokens are <em>read</em>, not which are <em>stored</em> (keeping all tokens gave ~52 GB on a 284B model at 1M context vs 0.016 GB if capped).</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <label class="ctl" style="flex:1;min-width:220px">context length (log scale) <span class="mono" id="sl-tv"></span><input type="range" id="sl-t" min="7" max="18" step="0.25" value="17" style="width:100%"></label>
+      <span class="badge b-idle" id="sl-dtype-badge">KV: FP16</span>
+    </div>
+    <div class="svgbox"><svg id="sl-svg" viewBox="0 0 760 280" role="img" aria-label="gemma-4-31B-it real sliding-window KV curve vs naive all-full-attention curve"></svg></div>
+    <div class="trap-grid">
+      <div class="trap"><b>Trap 1 · Qwen2 / Qwen2.5 disabled window</b><code>config.json</code> lists <code>sliding_window</code> alongside <code>use_sliding_window: false</code>. The window is off — every layer caches the full context.</div>
+      <div class="trap"><b>Trap 2 · DeepSeek-V4 sparse attention</b><code>index_topk</code> picks which past tokens to attend to, not which tokens to store. Full MLA cache stays in VRAM (~52 GB at 1M on 284B vs 0.016 GB if misread).</div>
+    </div>
+    <div class="note" id="sl-note"></div>
+    <div class="stats" id="sl-stats"></div>
+  </div>
+</section>
+
+<section id="kvdtype">
+  <div class="sh"><span class="n">06</span><h2>Halving the cache with FP8 KV dtype</h2></div>
+  <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ halves KV cache memory immediately</span><span class="c">▼ slight precision loss on sensitive long-context tasks</span><span class="u">✓ enable when KV cache caps context or concurrency; avoid without evaluating your model</span></p>
+  <ul class="cap">
+    <li>Passing <code>--kv-cache-dtype fp8</code> to vLLM stores each cached key and value in 1 byte instead of 2 bytes, cutting the entire KV cache in half (<code>scale = 0.5</code> in <code>estKVCacheGB</code>).</li>
+    <li>Toggle the setting here — it stays synchronized with the curves in section 5 and the fit check in section 7.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="kd-seg"></div>
+      <span class="mono" style="font-size:12px;color:var(--muted)">shown at 131,072 tokens (or model max)</span>
+    </div>
+    <div class="svgbox"><svg id="kd-svg" viewBox="0 0 760 235" role="img" aria-label="FP16 vs FP8 KV cache size comparison across models"></svg></div>
+    <div class="note" id="kd-note"></div>
+    <div class="stats" id="kd-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART III · THE FIT CHECK</span><h3>How the tool picks a winner and warns on tight fits</h3><p class="cap">Passing memory alone is not enough — the GPU must also be able to run the checkpoint's format. And fitting with only a few gigabytes left triggers an amber warning rather than a silent crash at startup.</p></div>
+
+<section id="fit">
+  <div class="sh"><span class="n">07</span><h2>The dual fit check and the 8 GB tight warning</h2></div>
+  <ul class="cap">
+    <li><code>modelFitsGPU</code> enforces two gates on every candidate: <b>(1) weights + KV ≤ budget</b>, and <b>(2) the GPU supports that format</b> (native hardware or vLLM software path, section 8).</li>
+    <li>The chooser checks the model's base precision first, then its listed variants in order, and stops at the <b>first</b> candidate that passes both gates — so it keeps higher precision even when that leaves very little headroom.</li>
+    <li><b>The "tight" rule:</b> if leftover <code>headroom = budget − weights − KV</code> is under <b>8 GB per GPU</b> (<code>TIGHT_HEADROOM_GB_PER_GPU</code>), the fit stays a pass but turns amber. That 8 GB band is a <b>warning, never a subtraction</b>: at startup, vLLM measures temporary <a class="gl" href="#g-cuda-graphs">CUDA graph</a> and activation peaks (0.09 to 17.91 GiB/GPU in real logs) that the chooser cannot know ahead of time, making every KV pool an upper bound.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <label class="ctl">Model<select id="f-mod"></select></label>
+      <label class="ctl">GPU<select id="f-gpu"></select></label>
+      <label class="ctl">Count<select id="f-cnt"></select></label>
+      <label class="ctl">Context<select id="f-ctx"></select></label>
+      <label class="ctl">Util <span class="mono" id="f-uv"></span><input type="range" id="f-u" min="0.80" max="0.98" step="0.01" value="0.92" style="width:120px"></label>
+      <div class="seg" id="f-kvd"></div>
+    </div>
+    <div class="chips" id="f-presets" aria-label="Benchmark test cases"></div>
+    <div class="svgbox" style="margin-top:10px"><svg id="f-svg" viewBox="0 0 760 155" role="img" aria-label="Chosen fit memory bar and tight-headroom threshold"></svg></div>
+    <div class="tblwrap"><table class="sum" id="f-tbl" aria-label="Candidate precision evaluation order"></table></div>
+    <div class="note" id="f-note"></div>
+    <div class="stats" id="f-stats"></div>
+    <div class="tblwrap" style="margin-top:14px">
+      <table class="sum" aria-label="Real vLLM startup activation peaks from README">
+        <thead><tr><th>Setup (real vLLM startup logs)</th><th>Measured peak / GPU</th><th>Why 8 GB/GPU is only a warning</th></tr></thead>
+        <tbody>
+          <tr><td class="k">Qwen2.5-0.5B-Instruct-AWQ (batch 2048, seqs 1)</td><td class="mono">0.09 GiB</td><td>Tiny model, small batch — almost no headroom needed</td></tr>
+          <tr><td class="k">Qwen3-0.6B-FP8 (RTX 5090, len 40960)</td><td class="mono">0.52 GiB</td><td>Measured by dummy profile pass at startup</td></tr>
+          <tr><td class="k">Gemma-3-27b-it (4× A100 40GB, len 4096)</td><td class="mono">1.41 GiB</td><td>Same model scales 12.7× when context grows to 128K</td></tr>
+          <tr><td class="k">DeepSeek-R1 (L40S TP8 PP4, len 16384)</td><td class="mono">1.52 GiB</td><td>OOMed later capturing CUDA graphs at <code>util 0.98</code></td></tr>
+          <tr><td class="k">Gemma-3-27b-it (4× A100 40GB, len 131072)</td><td class="mono">17.91 GiB</td><td>Even 8 GB/GPU is not a ceiling at 128K context</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="quant">
+  <div class="sh"><span class="n">08</span><h2>Formats × GPUs: native silicon vs software path</h2></div>
+  <p class="to"><b class="v v-d">MATRIX</b><span class="g">▲ native tensor cores cut both memory and latency</span><span class="c">▼ software paths unpack to FP16 — memory drops, compute does not speed up</span><span class="u">✓ prefer native formats; use software paths (like MXFP4 on A100) when capacity is the bottleneck</span></p>
+  <ul class="cap">
+    <li>Not every "supported" quantization runs on dedicated <a class="gl" href="#g-tensor-cores">tensor cores</a>. <code>GPU_QUANT_COMPAT</code> tracks three states: <b>Native</b> (fast hardware tensor cores), <b>Software</b> (vLLM unpacks weights via <a class="gl" href="#g-marlin">Marlin kernels</a> to save memory without speedup), and <b>Unsupported</b>.</li>
+    <li>Click any GPU column below to highlight its compatibility: <b>FP8</b> runs in software on A100; <a class="gl" href="#g-w4a16-w8a8"><b>INT4/AWQ/GPTQ (W4A16)</b></a> runs in software everywhere; <a class="gl" href="#g-nvfp4-mxfp4-mxfp8"><b>NVFP4 and MXFP8</b></a> require Blackwell; and <b>MXFP4</b> runs natively on Blackwell and via software elsewhere — which is how <code>gpt-oss-120b</code> (63 GB) fits onto one 80 GB A100.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><span class="mono" style="font-size:12px;color:var(--muted)">Click a GPU column header to inspect:</span><div class="seg" id="qt-gpus"></div></div>
+    <div class="tblwrap"><table class="sum" id="qt-tbl" aria-label="GPU quantization compatibility matrix"></table></div>
+    <div class="note" id="qt-note"></div>
+    <div class="stats" id="qt-stats"></div>
+  </div>
+</section>
+
+<section id="concurrency">
+  <div class="sh"><span class="n">09</span><h2>Worst-case concurrency</h2></div>
+  <ul class="cap">
+    <li>After weights take their share of the budget, the remaining space holds cached tokens: <b>concurrency = floor((budget − weights) / KV per full-context request)</b> (<code>maxConcurrentRequests</code> in <code>app.js</code>).</li>
+    <li>Treat this count as a <b>floor</b>, not a prediction: real traffic rarely fills <a class="gl" href="#g-max-model-len">--max-model-len</a> on every request, and <a class="gl" href="#g-paged-attention">PagedAttention</a> shares identical prefix blocks across requests (<a href="../vllm-memory/visual/#pool">vLLM Memory</a>, <a href="../llm-inference-visualized/#paged">LLM Inference</a>).</li>
+    <li>Counterweight from section 7: vLLM's unmodeled startup activation peak also comes out of <code>budget − weights</code>, shrinking the real KV pool slightly below this upper bound.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <label class="ctl">Setup<select id="co-preset"></select></label>
+      <label class="ctl" style="flex:1;min-width:200px">tokens per request <span class="mono" id="co-tv"></span><input type="range" id="co-t" min="1024" max="131072" step="1024" value="32768" style="width:100%"></label>
+      <span class="badge b-idle" id="co-dtype-badge">KV: FP16</span>
+    </div>
+    <div class="svgbox"><svg id="co-svg" viewBox="0 0 760 250" role="img" aria-label="Worst-case concurrent requests vs context length and KV pool packing"></svg></div>
+    <div class="note" id="co-note"></div>
+    <div class="stats" id="co-stats"></div>
+  </div>
+</section>
+
+<section id="multigpu">
+  <div class="sh"><span class="n">10</span><h2>Scaling from 1 to 8 GPUs</h2></div>
+  <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ multiplies usable VRAM and memory bandwidth</span><span class="c">▼ adds inter-GPU communication and attention-head divisibility rules</span><span class="u">✓ scale up when single GPU overflows; prefer 1, 2, 4, or 8 GPUs over odd counts</span></p>
+  <ul class="cap">
+    <li>Evaluating <code>1×</code> through <code>8×</code> GPUs shows exactly where a model crosses from overflow to tight to comfortable — or unlocks a higher-precision checkpoint.</li>
+    <li><b>What the simple sum leaves out:</b> multiplying single-card VRAM by <code>N</code> ignores two hardware rules. First, <a class="gl" href="#g-tp">tensor parallelism</a> splits attention heads evenly across GPUs, so the head count (and KV head count, like 8 on Llama-3.3-70B) must divide cleanly by <code>N</code> (<a href="../llm-inference-visualized/#par-tpc">TP rules</a>) — making counts like 3, 5, 6, or 7 invalid for most models. Second, each GPU still carries its own CUDA context, NCCL buffers, and activation peak.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <label class="ctl">Model<select id="mg-mod"></select></label>
+      <label class="ctl">GPU<select id="mg-gpu"></select></label>
+      <label class="ctl">Context<select id="mg-ctx"></select></label>
+      <span class="badge b-idle" id="mg-dtype-badge">KV: FP16</span>
+    </div>
+    <div class="gpu-grid" id="mg-grid" aria-label="1 to 8 GPU fit verdicts"></div>
+    <div class="note" id="mg-note"></div>
+    <div class="stats" id="mg-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PART IV · DATA, FIXES &amp; CODE</span><h3>Provenance, tuning levers, live Python, and Extras</h3><p class="cap">Every displayed figure traces to an upstream source or a documented fallback — and if a setup still misses, six knobs decide what to trade off next.</p></div>
+
+<section id="provenance">
+  <div class="sh"><span class="n">11</span><h2>Provenance: where every number comes from</h2></div>
+  <ul class="cap">
+    <li><code>vllm-model-chooser</code> builds <code>data.js</code> automatically from three sources: <b>recipes.vllm.ai</b> (model inventory, parameter counts, context limits, variants), <b>HuggingFace <code>config.json</code></b> (KV attention geometry), and <b>vLLM supported-hardware docs</b> plus NVIDIA datasheets (<code>GPU_CONFIG</code> and <code>GPU_QUANT_COMPAT</code>).</li>
+    <li>Five markers flag geometry confidence: <b>(none)</b> = own <code>config.json</code>, <b>°</b> = ungated mirror (for gated repos like Llama), <b>†</b> = hand-sourced estimate, <b>‡</b> = coarse parameter-count proxy, <b>—</b> = no KV cache (single-pass diffusion models).</li>
+    <li><b>Why benchmark scores were removed:</b> only <b>2 of 115</b> models exposed structured evaluation metrics on HuggingFace (<code>cardData.model-index</code>), and even those were incomparable across unnamed tasks. Unsourced scores driving sorting and hardware picks were worse than none, so benchmarks were deleted and a test forbids adding them back.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="pr-seg"></div></div>
+    <div class="svgbox"><svg id="pr-svg" viewBox="0 0 760 285" role="img" aria-label="Data provenance pipeline and confidence markers"></svg></div>
+    <div class="note" id="pr-note"></div>
+  </div>
+</section>
+
+<section id="fixes">
+  <div class="sh"><span class="n">12</span><h2>It doesn't fit: what to change</h2></div>
+  <ul class="cap">
+    <li>When a configuration overflows or lands in the amber tight zone, six levers move the numbers — each with a clear engineering trade-off.</li>
+  </ul>
+  <div class="fig">
+    <div class="tblwrap">
+      <table class="sum" aria-label="Six levers when a model does not fit">
+        <thead><tr><th>Change</th><th>What moves in the formula</th><th>Use when</th><th>Avoid when</th></tr></thead>
+        <tbody>
+          <tr><td class="k">Smaller weight format</td><td><code>weights</code> drops 2×–4× (BF16 → FP8 → 4-bit)</td><td>Weights exceed budget or leave no KV pool</td><td>GPU lacks native kernels (software path) or quality regresses</td></tr>
+          <tr><td class="k">FP8 KV cache (<code>--kv-cache-dtype fp8</code>)</td><td><code>KV(tokens)</code> halves (<code>scale = 0.5</code>)</td><td>Long contexts or concurrency fill VRAM (section 6)</td><td>Long-context reasoning accuracy degrades under FP8 KV</td></tr>
+          <tr><td class="k">Shorter <code>--max-model-len</code></td><td>Max request KV shrinks linearly with tokens</td><td>Traffic never reaches 128K–256K limits</td><td>Real prompts + answers actually hit full context</td></tr>
+          <tr><td class="k">More GPUs (<code>2×</code>, <code>4×</code>, <code>8×</code>)</td><td><code>budget</code> scales linearly with GPU count</td><td>Single card cannot hold weights + KV (section 10)</td><td>Head count does not divide cleanly or cheaper quant fits 1×</td></tr>
+          <tr><td class="k">Higher <code>--gpu-memory-utilization</code></td><td>Raises ceiling (e.g. <code>0.92 → 0.95</code>)</td><td>Dedicated server misses by ~1–3 GB</td><td>Headroom is tight for CUDA graphs (risk of OOM at 0.98)</td></tr>
+          <tr><td class="k">Different GPU generation</td><td>Larger VRAM + native FP8 / NVFP4 / MXFP8</td><td>Old GPUs block NVFP4/MXFP8 or lack HBM capacity</td><td>Hardware cost outweighs software-path latency on low traffic</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="run">
+  <div class="sh"><span class="n">13</span><h2>Run it yourself in Python</h2></div>
+  <ul class="cap">
+    <li>Edit any constant at the top of the pure-Python script below (no NumPy required) and press <b>Run</b> to execute it directly in your browser via Pyodide.</li>
+    <li>Computes budget, candidate order, dual gate, headroom, tight warning, and worst-case concurrency for one model — the exact same logic as section 7.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <button class="btn solid" id="py-run" type="button">▶ Run</button>
+      <button class="btn solid" id="py-reset" type="button">Reset code</button>
+      <span class="mono" id="py-status" style="font-size:12px;color:var(--muted)">not started</span>
+    </div>
+    <textarea id="py-code" spellcheck="false" aria-label="Editable Python fit calculator"></textarea>
+    <p class="lbl-h">OUTPUT</p>
+    <pre class="log" id="py-out">Press Run to execute in browser via Pyodide (pure Python, no NumPy). Expected output for default 2× H100 case:
+=== Llama-3.3-70B-Instruct on 2x H100-80GB @ 32,768 tok (util=0.92, kv=fp16) ===
+Budget : 2 x 80 GB x 0.92 = 147.20 GB
+...
+VERDICT: FITS (FP8, native) [OK]
+Headroom: 66.46 GB | Worst-case full-context concurrency: 7 reqs</pre>
+    <div class="note" style="margin-top:12px">
+      Prefer Google Colab or the live web app? <a href="https://colab.research.google.com/github/ylnhari/ml-scratchpad/blob/main/vllm-model-chooser-visualized/fit_calculator.ipynb">Open in Colab (<code>fit_calculator.ipynb</code>)</a> · <a href="https://ylnhari.github.io/vllm-model-chooser">Try the live vLLM Model Chooser (115 models)</a>
+    </div>
+  </div>
+</section>
+
+<section id="extras">
+  <div class="sh"><span class="n">14</span><h2>Extras: terms and flags</h2></div>
+  <p class="cap">Optional technical terms linked from earlier sections. Click any underlined term above to jump here, then press <code>← back</code> to return.</p>
+  <dl class="gl-list">
+    <div class="gl-i" id="g-moe"><dt>MoE</dt><dd>Mixture of experts: a model made of many small feed-forward specialist networks where only a few activate per token. Latency depends on active parameters, while GPU memory still holds ALL parameters. Section 2.</dd></div>
+    <div class="gl-i" id="g-tensor-cores"><dt>tensor cores</dt><dd>Dedicated matrix-multiply hardware units inside modern NVIDIA GPUs. Different GPU generations support different number formats natively in hardware (Ada/Hopper add FP8; Blackwell adds NVFP4, MXFP4, and MXFP8). Section 8.</dd></div>
+    <div class="gl-i" id="g-gqa"><dt>GQA</dt><dd>Grouped-query attention: multiple query heads share a smaller set of key and value heads (e.g. Llama-3.1-8B uses 32 query heads sharing 8 KV heads), shrinking the KV cache by the sharing factor. Section 4.</dd></div>
+    <div class="gl-i" id="g-mla"><dt>MLA</dt><dd>Multi-head latent attention (used by DeepSeek-V3/V3.2/R1): projects keys and values into a single compressed latent vector plus a small rotary positional key per layer, cutting per-token KV size below much smaller dense models. Section 4.</dd></div>
+    <div class="gl-i" id="g-swa"><dt>sliding-window attention</dt><dd>Attention layers whose KV cache only retains the most recent fixed window of tokens (such as 1,024 tokens in gemma-4-31B-it), capping those layers' memory regardless of total context length. Section 5.</dd></div>
+    <div class="gl-i" id="g-paged-attention"><dt>PagedAttention</dt><dd>vLLM's memory allocator that stores the KV cache in fixed-size 16-token blocks (pages) instead of contiguous buffers, preventing wasted padding and letting multiple requests share common prompt prefixes. Section 9.</dd></div>
+    <div class="gl-i" id="g-cuda-graphs"><dt>CUDA graphs</dt><dd>Pre-captured sequences of GPU kernel launches replayed as a single unit to cut CPU launch overhead during decode; capturing graphs consumes extra GPU memory at startup inside vLLM's utilization budget. Section 7.</dd></div>
+    <div class="gl-i" id="g-tp"><dt>tensor parallelism</dt><dd>Splitting each model layer's weight matrices and attention heads evenly across multiple GPUs so they compute one layer together in lockstep; requires attention and KV head counts to divide evenly by GPU count. Section 10.</dd></div>
+    <div class="gl-i" id="g-marlin"><dt>Marlin kernels</dt><dd>High-throughput CUDA kernels used in vLLM's software path to unpack quantized weights (such as INT4/AWQ/GPTQ or FP8 on Ampere A100) into FP16 on the fly when the GPU lacks native hardware math for that format. Section 8.</dd></div>
+    <div class="gl-i" id="g-w4a16-w8a8"><dt>W4A16 / W8A8</dt><dd>Precision notation naming weight bit-width and activation bit-width: W4A16 keeps 4-bit weights in memory and unpacks to 16-bit floats for compute; W8A8 runs both weights and activations in 8-bit integer tensor cores. Section 8.</dd></div>
+    <div class="gl-i" id="g-nvfp4-mxfp4-mxfp8"><dt>NVFP4 / MXFP4 / MXFP8</dt><dd>Block-scaled 4-bit and 8-bit floating-point formats: NVFP4 (NVIDIA ModelOpt) and MXFP8 (OCP microscaling FP8) run natively only on Blackwell GPUs; MXFP4 runs natively on Blackwell and via software dequantization on older GPUs. Section 8.</dd></div>
+    <div class="gl-i" id="g-mem-util"><dt>--gpu-memory-utilization</dt><dd>vLLM server flag (default 0.92) setting the fraction of each GPU's physical memory vLLM reserves as the hard ceiling for weights, activations, CUDA graphs, and the KV cache pool combined. Section 3.</dd></div>
+    <div class="gl-i" id="g-max-model-len"><dt>--max-model-len</dt><dd>vLLM server flag capping the maximum combined prompt + output tokens any single request may hold, bounding both worst-case KV cache allocation and startup profile batch sizing. Section 9 and section 12.</dd></div>
+  </dl>
+</section>
+
+<section id="next">
+  <div class="sh"><span class="n">→</span><h2>Links and companion pages</h2></div>
+  <nav class="parts" aria-label="Links and companions" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <a href="https://ylnhari.github.io/vllm-model-chooser"><span>LIVE TOOL</span><b>vLLM Model Chooser</b><small>Filter all 115 models by GPU, count, context length, utilization, and FP8 KV dtype.</small></a>
+    <a href="https://github.com/ylnhari/vllm-model-chooser"><span>SOURCE CODE</span><b>vllm-model-chooser repo</b><small>Read app.js, data.js, shared/prec.mjs, sync-data.mjs, and the Node logic tests.</small></a>
+    <a href="https://ylnhari.github.io/blog/posts/2026-06-22-vllm-model-chooser/"><span>BLOG POST</span><b>Design write-up (June 2026)</b><small>Original walkthrough (older 0.95 util + 4 GB reserve model; current code uses 0.92 + 8 GB tight warning).</small></a>
+    <a href="../vllm-memory/visual/"><span>COMPANION</span><b>vLLM Memory, Visualized</b><small>Startup profiling, block tables, continuous batching scheduler, and preemption step by step.</small></a>
+    <a href="../llm-inference-visualized/"><span>COMPANION</span><b>LLM Inference, Visualized</b><small>Attention, KV cache tensor shapes, GQA, PagedAttention, and tensor parallelism.</small></a>
+    <a href="../number-formats-visualized/"><span>COMPANION</span><b>Number Formats, Visualized</b><small>BF16, FP8, INT8/INT4, MXFP4, and NVFP4 bit layouts and quantization trade-offs.</small></a>
+  </nav>
+</section>
+</main>
+</div>
+
+<footer>Snapshot of <code>vllm-model-chooser</code> <code>data.js</code> (synced 2026-09-08; live tool has 115 models) and ported fit logic from <code>app.js</code> + <code>shared/prec.mjs</code>. Built for <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>.</footer>
+
+<script>
+let SPEED = 1;
+const _st = setTimeout, _ct = clearTimeout, _ci = clearInterval;
+window.setInterval = (f, ms) => { const hd = { x: 0 }; const run = () => { hd.t = _st(() => { if (hd.x) return; f(); if (!hd.x) run(); }, ms / SPEED); }; run(); return hd; };
+window.clearInterval = hd => { if (hd && typeof hd === 'object') { hd.x = 1; _ct(hd.t); } else _ci(hd); };
+const rateAll = () => document.getAnimations().forEach(a => { a.playbackRate = SPEED; });
+['animationstart', 'transitionrun'].forEach(ev => document.addEventListener(ev, e => { e.target.getAnimations().forEach(a => { a.playbackRate = SPEED; }); }, true));
+document.addEventListener('DOMContentLoaded', () => {
+  const SP = [0.5, 1, 2, 3];
+  const all = [...document.querySelectorAll('.spd')];
+  all.forEach(sp => SP.forEach(v => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = v + '×'; b.dataset.v = v;
+    b.setAttribute('aria-pressed', String(v === 1));
+    b.onclick = () => {
+      SPEED = v;
+      all.forEach(s => s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v === v))));
+      rateAll();
+    };
+    sp.appendChild(b);
+  }));
+});
+
+/* theme toggle: obeys prefers-color-scheme until clicked, then persists in data-theme */
+(function () {
+  const btn = document.getElementById('theme-btn');
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const current = () => document.documentElement.dataset.theme || (mq.matches ? 'dark' : 'light');
+  function paint() {
+    const cur = current();
+    const forced = document.documentElement.dataset.theme;
+    btn.textContent = (cur === 'dark' ? '☾ Dark' : '☀ Light') + (forced ? '' : ' (auto)');
+  }
+  try {
+    const saved = localStorage.getItem('mlsp-theme');
+    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+  btn.onclick = () => {
+    const next = current() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('mlsp-theme', next); } catch (e) {}
+    paint();
+  };
+  mq.addEventListener('change', paint);
+  paint();
+})();
+
+/* ---------- Exact snapshot from vllm-model-chooser data.js (synced 2026-09-08) ---------- */
+const DEFAULT_MEM_UTIL = 0.92;
+const TIGHT_HEADROOM_GB_PER_GPU = 8;
+const BYTES_PER_PARAM = { BF16: 2, FP8: 1, INT8: 1, INT4: 0.5, NVFP4: 0.5, MXFP4: 0.5, MXFP8: 1 };
+const KV_GB_PER_PARAM_PER_TOKEN = 3.3e-6;
+const KV_DTYPE_BYTES = { fp16: 2, fp8: 1 };
+
+const GPU_CONFIG = {
+  "L4-24GB":    { vram: 24,  architecture: "Ada Lovelace", sm: "sm_89",  memory: "GDDR6", name: "L4 24GB" },
+  "A100-80GB":  { vram: 80,  architecture: "Ampere",       sm: "sm_80",  memory: "HBM2e", name: "A100 80GB" },
+  "H100-80GB":  { vram: 80,  architecture: "Hopper",       sm: "sm_90",  memory: "HBM3",  name: "H100 80GB" },
+  "H200-141GB": { vram: 141, architecture: "Hopper",       sm: "sm_90",  memory: "HBM3e", name: "H200 141GB" },
+  "B100-192GB": { vram: 192, architecture: "Blackwell",    sm: "sm_100", memory: "HBM3e", name: "B100 192GB" },
+  "B200-192GB": { vram: 192, architecture: "Blackwell",    sm: "sm_100", memory: "HBM3e", name: "B200 192GB" }
+};
+
+const GPU_QUANT_COMPAT = {
+  "L4-24GB":    { BF16: "native", FP8: "native", INT8: "native", INT4: "sw", MXFP4: "sw" },
+  "A100-80GB":  { BF16: "native", FP8: "sw",     INT8: "native", INT4: "sw", MXFP4: "sw" },
+  "H100-80GB":  { BF16: "native", FP8: "native", INT8: "native", INT4: "sw", MXFP4: "sw" },
+  "H200-141GB": { BF16: "native", FP8: "native", INT8: "native", INT4: "sw", MXFP4: "sw" },
+  "B100-192GB": { BF16: "native", FP8: "native", INT8: "native", INT4: "sw", NVFP4: "native", MXFP4: "native", MXFP8: "native" },
+  "B200-192GB": { BF16: "native", FP8: "native", INT8: "native", INT4: "sw", NVFP4: "native", MXFP4: "native", MXFP8: "native" }
+};
+
+const MODELS_DATA = [
+  { id: 115, name: "Llama-3.1-8B-Instruct", provider: "meta-llama", params: "8B", totalParams: 8, activeParams: 8, prec: "BF16", vram: 16, variants: [{prec: "FP8", vram: 8}, {prec: "NVFP4", vram: 4}, {prec: "INT8", vram: 8, note: "synced from vLLM recipe"}, {prec: "INT4", vram: 4, note: "synced from vLLM recipe"}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.1-8B-Instruct", kvBytesPerToken: 131072, kvSource: "mirror" },
+  { id: 112, name: "Llama-3.3-70B-Instruct", provider: "meta-llama", params: "70B", totalParams: 70, activeParams: 70, prec: "BF16", vram: 140, variants: [{prec: "FP8", vram: 70}, {prec: "NVFP4", vram: 35}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.3-70B-Instruct", kvBytesPerToken: 327680, kvSource: "mirror" },
+  { id: 103, name: "Qwen3-32B", provider: "Qwen", params: "32B", totalParams: 32, activeParams: 32, prec: "BF16", vram: 64, variants: [{prec: "FP8", vram: 32}, {prec: "AWQ", vram: 16}], type: "text", contextLength: 40960, hf_url: "Qwen/Qwen3-32B", kvBytesPerToken: 262144, kvSource: "config" },
+  { id: 31, name: "gemma-4-31B-it", provider: "Google", params: "31B", totalParams: 31, activeParams: 31, prec: "BF16", vram: 62, variants: [{prec: "FP8", vram: 31}, {prec: "NVFP4", vram: 16}, {prec: "W4A16", vram: 16}], type: "text", contextLength: 262144, hf_url: "google/gemma-4-31B-it", kvBytesPerToken: 163840, kvSlidingBytesPerToken: 819200, kvWindow: 1024, kvSource: "config", recipe_id: "Google/gemma-4-31B-it" },
+  { id: 91, name: "gpt-oss-120b", provider: "openai", params: "120B/5.1B", totalParams: 120, activeParams: 5.1, prec: "MXFP4", vram: 63, variants: [{prec: "AMD-FP8", vram: 80}], type: "moe", contextLength: 131072, hf_url: "openai/gpt-oss-120b", kvBytesPerToken: 36864, kvSlidingBytesPerToken: 36864, kvWindow: 128, kvSource: "config" },
+  { id: 122, name: "DeepSeek-V3.2", provider: "deepseek-ai", params: "671B/37B", totalParams: 671, activeParams: 37, prec: "FP8", vram: 671, variants: [{prec: "NVFP4", vram: 336, note: "Blackwell only"}], type: "moe", contextLength: 163840, hf_url: "deepseek-ai/DeepSeek-V3.2", kvBytesPerToken: 70272, kvSource: "config" }
+];
+
+/* ---------- Faithful port of app.js fit logic ---------- */
+function normalizePrec(prec) {
+  if (!prec) return null;
+  const upper = prec.toUpperCase();
+  if (upper.includes('NVFP4')) return 'NVFP4';
+  if (upper.includes('MXFP4')) return 'MXFP4';
+  if (upper.includes('MXFP8')) return 'MXFP8';
+  if (upper === 'FP4+FP8' || (upper.includes('FP4') && !upper.includes('FP8'))) return 'NVFP4';
+  if (upper.includes('FP8')) return 'FP8';
+  if (upper === 'BF16') return 'BF16';
+  if (upper.includes('INT8') || upper.includes('W8A8')) return 'INT8';
+  if (upper.includes('INT4') || upper.includes('AWQ') || upper.includes('GPTQ') || upper.includes('W4A16')) return 'INT4';
+  return null;
+}
+function precSupportLevel(prec, gpuType) {
+  const map = GPU_QUANT_COMPAT[gpuType];
+  if (!map) return 'native';
+  const norm = normalizePrec(prec);
+  if (!norm) return 'native';
+  return map[norm] || null;
+}
+function getGPUVRAM(gpus, gpuType, util) {
+  const cfg = GPU_CONFIG[gpuType] || {};
+  return gpus * (cfg.vram || 80) * util;
+}
+function estKVCacheGB(model, tokens, kvDtype) {
+  if (!tokens) return 0;
+  const scale = (KV_DTYPE_BYTES[kvDtype] || 2) / 2;
+  if (model.kvBytesPerToken == null) return model.totalParams * tokens * KV_GB_PER_PARAM_PER_TOKEN * scale;
+  const full = model.kvBytesPerToken * tokens;
+  const win = model.kvWindow || 0;
+  const sliding = (model.kvSlidingBytesPerToken || 0) * (win ? Math.min(tokens, win) : 0);
+  return (full + sliding) * scale / 1e9;
+}
+function maxConcurrentRequests(model, weightsGB, gpus, tokens, gpuType, util, kvDtype) {
+  if (!tokens) return null;
+  const perReq = estKVCacheGB(model, tokens, kvDtype);
+  if (perReq <= 0) return null;
+  return Math.max(0, Math.floor((getGPUVRAM(gpus, gpuType, util) - weightsGB) / perReq));
+}
+function modelFitsGPU(model, gpus, gpuType, tokens, util, kvDtype) {
+  if (gpus === 0) return { fits: true, reason: 'Any configuration', rows: [] };
+  const usable = getGPUVRAM(gpus, gpuType, util);
+  const kv = estKVCacheGB(model, tokens, kvDtype);
+  let vramWouldFit = false;
+  const candidates = [{ prec: model.prec, vram: model.vram, base: true }, ...(model.variants || [])];
+  let chosen = null;
+  const rows = [];
+  for (const c of candidates) {
+    if (!c.vram) continue;
+    const prec = c.prec || model.prec;
+    const memOk = c.vram + kv <= usable;
+    const level = precSupportLevel(prec, gpuType);
+    if (memOk && level === null) vramWouldFit = true;
+    const pass = memOk && level !== null;
+    const row = { prec, vram: c.vram, base: !!c.base, note: c.note || '', memOk, level, pass, total: c.vram + kv };
+    rows.push(row);
+    if (!chosen && pass) {
+      const headroom = usable - c.vram - kv;
+      const tight = headroom < TIGHT_HEADROOM_GB_PER_GPU * gpus;
+      chosen = { fits: true, level, weights: c.vram, prec, kv, usable, headroom, tight, variant: c.base ? null : c, rows };
+    }
+  }
+  if (chosen) return chosen;
+  const smallest = candidates.filter(c => c.vram).sort((a, b) => a.vram - b.vram)[0];
+  return {
+    fits: false,
+    reason: vramWouldFit ? 'quant' : 'vram',
+    weights: smallest ? smallest.vram : model.vram,
+    prec: smallest ? (smallest.prec || model.prec) : model.prec,
+    kv, usable, rows
+  };
+}
+
+/* ---------- Shared SVG & UI helpers ---------- */
+const NS = "http://www.w3.org/2000/svg";
+const $ = q => document.querySelector(q);
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ON = 'fill:var(--on-fill)';
+function S(tag, a, p) { const e = document.createElementNS(NS, tag); if (a) for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+function T(p, x, y, str, a) { const t = S('text', Object.assign({ x, y }, a || {}), p); t.textContent = str; return t; }
+function R(p, x, y, w, h, style, extra) { return S('rect', Object.assign({ x, y, width: Math.max(0, w), height: Math.max(0, h), style }, extra || {}), p); }
+function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+const L = (p, x1, y1, x2, y2, st) => S('line', { x1, y1, x2, y2, style: st || 'stroke:var(--muted);stroke-width:1' }, p);
+const P = (p, d, st) => S('path', { d, style: st }, p);
+const C = (p, cx, cy, r, st) => S('circle', { cx, cy, r, style: st }, p);
+const TX = (p, x, y, s, size, extra) => T(p, x, y, s, { style: `font-size:${size || 12}px;${extra || ''}` });
+const TM = (p, x, y, s, size, extra) => T(p, x, y, s, { 'text-anchor': 'middle', style: `font-size:${size || 12}px;${extra || ''}` });
+const TR = (p, x, y, s, size, extra) => T(p, x, y, s, { 'text-anchor': 'end', style: `font-size:${size || 12}px;${extra || ''}` });
+function wrapText(p, x, y, str, maxChars, size, lh, extra) {
+  const words = str.split(' '); let line = '', cy = y;
+  words.forEach(w => { if (line && (line + ' ' + w).length > maxChars) { TX(p, x, cy, line, size, extra); cy += lh; line = w; } else line = line ? line + ' ' + w : w; });
+  if (line) TX(p, x, cy, line, size, extra);
+  return cy;
+}
+function seg(box, opts, init, cb) {
+  box.innerHTML = '';
+  opts.forEach(o => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = o.l;
+    b.setAttribute('aria-pressed', String(o.v === init));
+    b.onclick = () => {
+      [...box.children].forEach(c => c.setAttribute('aria-pressed', 'false'));
+      b.setAttribute('aria-pressed', 'true');
+      cb(o.v);
+    };
+    box.appendChild(b);
+  });
+}
+function fmtGB2(v) {
+  if (v == null) return '—';
+  return v.toFixed(2).replace(/\.?0+$/, '');
+}
+function fmtCtx(t) { return !t ? 'Off' : t >= 1024 ? (t / 1024) + 'K (' + t.toLocaleString('en-US') + ')' : String(t); }
+const SECID = {};
+document.querySelectorAll('section[id] .sh .n').forEach(n => {
+  const txt = n.textContent.trim();
+  const id = n.closest('section').id;
+  SECID[txt] = id;
+  if (/^\d+$/.test(txt)) SECID[String(parseInt(txt, 10))] = id;
+});
+function secLink(s) {
+  return String(s).replace(/(<a\b[\s\S]*?<\/a>)|\b([Ss]ection) ((?:0?[1-9]|1[0-4]))\b/g, (m, a, w, n) => {
+    if (a) return a;
+    const id = SECID[n] || SECID[String(parseInt(n, 10))];
+    return id ? `<a class="xref" href="#${id}">${w} ${n}</a>` : m;
+  });
+}
+function stats(box, arr) {
+  box.innerHTML = arr.map(s => `<div class="stat ${s.c || ''}"><b>${s.v}</b><span>${secLink(s.l)}</span></div>`).join('');
+}
+
+/* Shared reactive state across sections 5, 6, 7, 9, 10 */
+const SHARED = { kvDtype: 'fp16', listeners: [] };
+function setKVDtype(v) {
+  SHARED.kvDtype = v;
+  SHARED.listeners.forEach(fn => fn());
+}
+
+/* ---------- 01 question ---------- */
+(function () {
+  const svg = $('#q-svg');
+  let sel = 'FP8';
+  const BARS = [
+    { prec: 'BF16', bpp: '2 B / param', gb: 140, col: 'var(--g0)', status: 'Overflow (140 > 73.6 GB budget)',
+      note: 'BF16 (2 bytes per parameter) needs 140 GB for Llama-3.3-70B weights alone — nearly twice what one 80 GB H100 holds. You need 2 GPUs or a smaller format.' },
+    { prec: 'FP8', bpp: '1 B / param', gb: 70, col: 'var(--warn-fill)', status: 'Weights fit, KV tight (70 vs 73.6 GB)',
+      note: 'FP8 (1 byte per parameter) cuts weights to 70 GB, fitting under the 73.6 GB budget on one H100 — but leaving only 3.6 GB for conversation KV cache (section 4) and activations (section 7).' },
+    { prec: 'NVFP4', bpp: '0.5 B / param', gb: 35, col: 'var(--accent)', status: 'Fits VRAM, blocked by H100 hardware',
+      note: 'NVFP4 (0.5 bytes per parameter) shrinks weights to 35 GB — plenty of memory left! Yet one H100 still rejects it because H100 lacks NVFP4 tensor cores (section 8); it needs Blackwell.' }
+  ];
+  function render() {
+    clear(svg);
+    TX(svg, 10, 18, 'LLAMA-3.3-70B-INSTRUCT WEIGHTS vs ONE 80 GB H100 GPU (CLICK A BAR)', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    const x0 = 148, W = 500, maxGB = 150, sc = W / maxGB;
+    const physX = x0 + 80 * sc, budX = x0 + 73.6 * sc;
+    R(svg, x0, 32, 80 * sc, 152, 'fill:var(--surface-2);stroke:var(--line);stroke-width:1.5', { rx: 8 });
+    TX(svg, x0 + 8, 48, 'ONE 80 GB H100', 10, 'font-weight:800;fill:var(--muted)');
+    BARS.forEach((b, i) => {
+      const y = 60 + i * 42, on = sel === b.prec;
+      const g = S('g', { style: 'cursor:pointer' }, svg);
+      g.onclick = () => { sel = b.prec; render(); updSeg(); };
+      TX(g, x0 - 10, y + 18, b.prec + ' (' + b.bpp + ')', 11, `text-anchor:end;font-weight:${on ? 800 : 600};fill:${on ? 'var(--accent)' : 'var(--ink)'}`);
+      R(g, x0, y, b.gb * sc, 28, `fill:${b.col};${on ? 'stroke:var(--ink);stroke-width:2.5' : ''}`, { rx: 6 });
+      const inside = b.gb * sc > 70;
+      TX(g, inside ? x0 + b.gb * sc - 8 : x0 + b.gb * sc + 8, y + 18, b.gb + ' GB', 12, `${inside ? 'text-anchor:end;' + ON : ''};font-weight:800`);
+    });
+    L(svg, budX, 32, budX, 198, 'stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4');
+    TX(svg, budX - 4, 214, '0.92 budget = 73.6 GB', 10.5, 'text-anchor:end;font-weight:800;fill:var(--accent)');
+    L(svg, physX, 32, physX, 198, 'stroke:var(--bad);stroke-width:1.5;stroke-dasharray:2 3');
+    TX(svg, physX + 4, 214, '80 GB physical VRAM', 10.5, 'font-weight:700;fill:var(--bad)');
+    const cur = BARS.find(b => b.prec === sel);
+    $('#q-note').innerHTML = secLink(cur.note);
+    stats($('#q-stats'), [
+      { v: cur.gb + ' GB', l: cur.prec + ' weight-only VRAM' },
+      { v: '73.6 GB', l: '1× H100 budget (80 × 0.92)' },
+      { v: cur.status, l: '1× H100 outcome', c: sel === 'FP8' ? 'tight' : 'warn' }
+    ]);
+  }
+  function updSeg() { [...$('#q-seg').children].forEach((b, i) => b.setAttribute('aria-pressed', String(BARS[i].prec === sel))); }
+  seg($('#q-seg'), BARS.map(b => ({ l: b.prec + ' (' + b.gb + ' GB)', v: b.prec })), sel, v => { sel = v; render(); });
+  render();
+})();
+
+/* ---------- 02 weights ---------- */
+(function () {
+  const svg = $('#w-svg');
+  const FMTS = [
+    { id: 'BF16', l: 'BF16 (2 B)', bpp: 2, col: 'var(--accent)' },
+    { id: 'FP8', l: 'FP8 / INT8 / MXFP8 (1 B)', bpp: 1, col: 'var(--g3)' },
+    { id: 'INT4', l: 'INT4 / NVFP4 / MXFP4 (0.5 B)', bpp: 0.5, col: 'var(--g2)' }
+  ];
+  const PRESETS = [
+    { name: 'Llama-3.1-8B', total: 8, active: 8, fmt: 'BF16', curated: null },
+    { name: 'gemma-4-31B', total: 31, active: 31, fmt: 'BF16', curated: null },
+    { name: 'Qwen3-32B', total: 32, active: 32, fmt: 'BF16', curated: null },
+    { name: 'Llama-3.3-70B', total: 70, active: 70, fmt: 'FP8', curated: null },
+    { name: 'gpt-oss-120b (MoE)', total: 120, active: 5.1, fmt: 'INT4', curated: { fmt: 'INT4', label: 'MXFP4', gb: 63 } },
+    { name: 'DeepSeek-V3.2 (MoE)', total: 671, active: 37, fmt: 'FP8', curated: null }
+  ];
+  let fmt = 'FP8', activeP = 70, curated = null, presetName = 'Llama-3.3-70B';
+
+  function render() {
+    clear(svg);
+    const params = +$('#w-p').value;
+    $('#w-pv').textContent = params + 'B params';
+    const fObj = FMTS.find(f => f.id === fmt);
+    const naiveGB = Math.max(1, Math.round(params * fObj.bpp));
+    const usingCurated = curated && curated.fmt === fmt && params === 120;
+    const gb = usingCurated ? curated.gb : naiveGB;
+
+    TX(svg, 10, 18, 'WEIGHT MEMORY = TOTAL PARAMETERS × BYTES PER PARAMETER', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    /* visual boxes: parameters vs active parameters (if MoE) */
+    const isMoe = activeP < params;
+    R(svg, 10, 34, 740, 62, 'fill:var(--surface-2);stroke:var(--line)', { rx: 9 });
+    TX(svg, 24, 56, isMoe ? `ALL ${params}B WEIGHTS SIT IN VRAM (ONLY ${activeP}B ACTIVE PER TOKEN)` : `ALL ${params}B PARAMETERS SIT IN VRAM`, 11, 'font-weight:800;fill:var(--accent)');
+    const totalW = 540, actW = Math.max(10, (activeP / params) * totalW);
+    R(svg, 24, 66, totalW, 20, `fill:${fObj.col};opacity:${isMoe ? .42 : .9}`, { rx: 5 });
+    if (isMoe) R(svg, 24, 66, actW, 20, `fill:${fObj.col};stroke:var(--ink);stroke-width:1.5`, { rx: 5 });
+    TX(svg, 24 + totalW + 14, 80, `${gb} GB`, 15, 'font-weight:800');
+
+    /* bar vs physical single-GPU sizes */
+    const x0 = 135, W = 580, maxScale = Math.max(200, gb * 1.12), sc = W / maxScale;
+    TX(svg, 10, 124, 'WEIGHTS vs SINGLE-GPU PHYSICAL CAPACITIES', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    R(svg, x0, 138, Math.max(6, gb * sc), 34, `fill:${fObj.col}`, { rx: 6 });
+    TX(svg, Math.min(x0 + gb * sc + 8, 660), 160, `${gb} GB${usingCurated ? ' (curated MXFP4)' : ''}`, 12.5, 'font-weight:800');
+    TX(svg, x0 - 10, 160, usingCurated ? 'MXFP4' : fObj.id, 12, 'text-anchor:end;font-weight:800');
+    [[24, 'L4 24G'], [80, 'A100/H100 80G'], [141, 'H200 141G'], [192, 'B100/B200 192G']].forEach(([v, lab], idx) => {
+      const gx = x0 + v * sc;
+      if (gx > x0 + W + 15) return;
+      const ly = gb > 300 ? [198, 210, 198, 210][idx] : (idx % 2 ? 202 : 216);
+      L(svg, gx, 130, gx, ly - 10, 'stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3');
+      TX(svg, gx, ly, lab, 9.5, `text-anchor:${idx === 0 && gb > 300 ? 'start' : 'middle'};font-weight:700;fill:var(--muted)`);
+    });
+    const formulaText = usingCurated
+      ? `gpt-oss-120b MXFP4: 63 GB curated (naive 120 × 0.5 = 60 GB understates non-expert layers)`
+      : `Formula: ${params}B × ${fObj.bpp} B/param = ${gb} GB (rounded to nearest GB, min 1)`;
+    R(svg, 10, 224, 740, 18, 'fill:transparent', {});
+    TX(svg, 10, 238, formulaText, 11, 'font-weight:700;fill:var(--accent)');
+
+    $('#w-note').innerHTML = secLink(usingCurated
+      ? 'Mixed-precision checkpoints like gpt-oss-120b keep attention/routers higher precision, so data.js stores curated 63 GB rather than 60 GB. All 120B weights stay loaded even though only 5.1B activate per token.'
+      : isMoe
+      ? `MoE models (like DeepSeek-V3.2: ${params}B total, ${activeP}B active) compute faster per token, but GPU memory still pays for all ${params}B weights.`
+      : `Pure formats compute weights as totalParams × bytesPerParam (${fObj.bpp} B/param). Actual checkpoint files run a few percent larger due to quantization scales and unquantized embeddings.`);
+    stats($('#w-stats'), [
+      { v: gb + ' GB', l: 'weight-only VRAM' },
+      { v: fObj.bpp + ' B', l: 'bytes per parameter' },
+      { v: isMoe ? activeP + 'B / ' + params + 'B' : params + 'B', l: isMoe ? 'active / total params (MoE)' : 'total parameters' }
+    ]);
+  }
+  function updFmt() { [...$('#w-fmt').children].forEach((b, i) => b.setAttribute('aria-pressed', String(FMTS[i].id === fmt))); }
+  function updChips() { [...$('#w-presets').children].forEach(c => c.setAttribute('aria-pressed', String(c.dataset.name === presetName))); }
+  seg($('#w-fmt'), FMTS.map(f => ({ l: f.l, v: f.id })), fmt, v => { fmt = v; render(); });
+  PRESETS.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = p.name; b.dataset.name = p.name;
+    b.setAttribute('aria-pressed', String(p.name === presetName));
+    b.onclick = () => {
+      presetName = p.name; activeP = p.active; curated = p.curated; fmt = p.fmt;
+      $('#w-p').value = Math.round(p.total);
+      updFmt(); updChips(); render();
+    };
+    $('#w-presets').appendChild(b);
+  });
+  $('#w-p').addEventListener('input', () => { activeP = +$('#w-p').value; curated = null; presetName = ''; updChips(); render(); });
+  render();
+})();
+
+/* ---------- 03 budget ---------- */
+(function () {
+  const svg = $('#b-svg');
+  const LOADS = [
+    { id: 'l70', label: 'Llama-3.3-70B FP8 @ 32K', model: 'Llama-3.3-70B-Instruct', w: 70, prec: 'FP8', tok: 32768 },
+    { id: 'l8',  label: 'Llama-3.1-8B BF16 @ 32K', model: 'Llama-3.1-8B-Instruct', w: 16, prec: 'BF16', tok: 32768 },
+    { id: 'oss', label: 'gpt-oss-120b MXFP4 @ 32K', model: 'gpt-oss-120b', w: 63, prec: 'MXFP4', tok: 32768 },
+    { id: 'g4',  label: 'gemma-4-31B-it FP8 @ 128K', model: 'gemma-4-31B-it', w: 31, prec: 'FP8', tok: 131072 },
+    { id: 'none', label: 'No model (empty ceiling)', model: null, w: 0, prec: '', tok: 0 }
+  ];
+  const gSel = $('#b-gpu'), mSel = $('#b-mod');
+  Object.entries(GPU_CONFIG).forEach(([k, v]) => gSel.add(new Option(v.name + ' (' + v.architecture + ')', k, false, k === 'H100-80GB')));
+  LOADS.forEach(l => mSel.add(new Option(l.label, l.id, false, l.id === 'l70')));
+
+  function render() {
+    clear(svg);
+    const gpuType = gSel.value, count = +$('#b-c').value, util = +$('#b-u').value;
+    const load = LOADS.find(l => l.id === mSel.value);
+    const mod = load.model ? MODELS_DATA.find(m => m.name === load.model) : null;
+    $('#b-cv').textContent = count + '×';
+    $('#b-uv').textContent = util.toFixed(2);
+
+    const phys = count * GPU_CONFIG[gpuType].vram;
+    const budget = getGPUVRAM(count, gpuType, util);
+    const outside = phys - budget;
+    const kv = mod ? estKVCacheGB(mod, load.tok, 'fp16') : 0;
+    const w = load.w;
+    const used = w + kv;
+    const over = used > budget;
+    const headroom = Math.max(0, budget - used);
+    const tight = !over && mod && headroom < TIGHT_HEADROOM_GB_PER_GPU * count;
+
+    TX(svg, 10, 18, `${count}× ${GPU_CONFIG[gpuType].name.toUpperCase()} (${phys} GB PHYSICAL) AT UTIL ${util.toFixed(2)}`, 10.5, 'fill:var(--muted);letter-spacing:.04em');
+
+    const x0 = 20, W = 720, scaleMax = Math.max(phys, used), sc = W / scaleMax;
+    const segs = [];
+    if (over) {
+      segs.push(['weights (' + load.prec + ')', Math.min(w, budget), 'var(--accent)']);
+      if (w < budget) segs.push(['KV (partial)', budget - w, 'var(--g3)']);
+      segs.push(['overflow past budget', used - budget, 'url(#hatchBad)']);
+    } else {
+      if (w > 0) segs.push(['weights (' + load.prec + ')', w, 'var(--accent)']);
+      if (kv > 0) segs.push(['1 req KV', kv, 'var(--g3)']);
+      if (headroom > 0) segs.push([tight ? 'headroom (tight)' : 'headroom', headroom, tight ? 'var(--warn-fill)' : 'var(--ok)']);
+    }
+    if (outside > 0 && !over) segs.push(['outside budget (1−util)', outside, 'url(#hatchBad)']);
+
+    let x = x0, smallUp = 0, smallDn = 0;
+    const yBar = 82, hBar = 52;
+    segs.forEach(([name, val, fill], sidx) => {
+      const sw = val * sc;
+      R(svg, x, yBar, sw, hBar, `fill:${fill};stroke:var(--line);stroke-width:1`);
+      if (sw > 106) {
+        TM(svg, x + sw / 2, yBar + 22, name, 11, `font-weight:800;${fill.startsWith('url') ? '' : ON}`);
+        TM(svg, x + sw / 2, yBar + 39, fmtGB2(val) + ' GB', 11, `font-weight:700;${fill.startsWith('url') ? '' : ON}`);
+      } else if (sw > 2) {
+        const up = sidx % 2 === 0;
+        const step = up ? smallUp++ : smallDn++;
+        const ly = up ? 58 - (step % 2) * 14 : 158 + (step % 2) * 14;
+        const cx = x + sw / 2;
+        const anc = cx > 600 ? 'end' : cx < 140 ? 'start' : 'middle';
+        L(svg, cx, up ? yBar : yBar + hBar, cx, up ? ly + 4 : ly - 12, 'stroke:var(--muted)');
+        T(svg, cx, ly, `${name}: ${fmtGB2(val)} GB`, { 'text-anchor': anc, style: 'font-size:10.5px;font-weight:700' });
+      }
+      x += sw;
+    });
+
+    const bx = x0 + budget * sc;
+    L(svg, bx, 32, bx, yBar + hBar + 10, 'stroke:var(--ink);stroke-width:2.5;stroke-dasharray:5 4');
+    T(svg, Math.min(bx, x0 + W - 4), 32, `budget = ${fmtGB2(budget)} GB`, { 'text-anchor': bx > 580 ? 'end' : 'middle', style: 'font-size:11.5px;font-weight:800;fill:var(--accent)' });
+    const px = x0 + phys * sc;
+    if (over) {
+      L(svg, px, 64, px, yBar + hBar + 12, 'stroke:var(--bad);stroke-width:2;stroke-dasharray:2 3');
+      TR(svg, px, 206, `physical = ${phys} GB`, 10.5, 'fill:var(--bad);font-weight:700');
+    } else {
+      TR(svg, x0 + W, 206, `physical = ${phys} GB`, 10.5, 'fill:var(--muted);font-weight:700');
+    }
+    TX(svg, x0, 206, '0 GB', 10.5, 'fill:var(--muted)');
+
+    $('#b-note').innerHTML = secLink(over
+      ? `${load.label} needs ${fmtGB2(used)} GB, exceeding the ${fmtGB2(budget)} GB budget (${fmtGB2(outside)} GB remains outside util). Add GPUs or shrink weights/KV (section 12).`
+      : mod
+      ? `The KV pool upper bound (budget − weights) is ${fmtGB2(budget - w)} GB. One ${fmtCtx(load.tok)} request uses ${fmtGB2(kv)} GB, leaving ${fmtGB2(headroom)} GB headroom${tight ? ' (tight: under 8 GB/GPU, see section 7)' : ''}.`
+      : `At util = ${util.toFixed(2)}, vLLM may claim up to ${fmtGB2(budget)} GB total and leaves ${fmtGB2(outside)} GB outside its budget.`);
+    stats($('#b-stats'), [
+      { v: phys + ' GB', l: 'physical VRAM' },
+      { v: fmtGB2(budget) + ' GB', l: 'usable budget (× ' + util.toFixed(2) + ')' },
+      { v: fmtGB2(outside) + ' GB', l: 'outside budget (1 − util)' },
+      { v: over ? 'Overflow' : fmtGB2(Math.max(0, budget - w)) + ' GB', l: over ? 'exceeds budget' : 'KV pool ≤ budget − weights', c: over ? 'warn' : tight ? 'tight' : 'good' }
+    ]);
+  }
+  [gSel, mSel].forEach(el => el.addEventListener('change', render));
+  ['#b-c', '#b-u'].forEach(q => $(q).addEventListener('input', render));
+  render();
+})();
+
+/* ---------- 04 kv ---------- */
+(function () {
+  const svg = $('#kv-svg');
+  const MODS = [
+    { id: 'l8',  l: 'Llama-3.1-8B (GQA)',   bpt: 131072, arch: 'GQA: 32 layers × 2 × 8 KV heads × 128 × 2 B' },
+    { id: 'l70', l: 'Llama-3.3-70B (GQA)',  bpt: 327680, arch: 'GQA: 80 layers × 2 × 8 KV heads × 128 × 2 B' },
+    { id: 'ds',  l: 'DeepSeek-V3.2 (MLA)',  bpt: 70272,  arch: 'MLA: 61 layers × 576 values × 2 B (compressed)' }
+  ];
+  const COMPARE = [
+    { l: 'Full MHA (hypothetical 8B, 32 KV heads)', bpt: 524288, col: 'var(--g0)', tag: '4× larger than GQA' },
+    { l: 'Llama-3.3-70B-Instruct (GQA, 80 layers)', bpt: 327680, col: 'var(--g1)', tag: 'data.js' },
+    { l: 'Llama-3.1-8B-Instruct (GQA, 32 layers)',  bpt: 131072, col: 'var(--g3)', tag: 'data.js' },
+    { l: 'DeepSeek-V3.2 (MLA, 61 layers)',          bpt: 70272,  col: 'var(--accent)', tag: 'data.js' }
+  ];
+  let cur = 'l8', tokens = 8192, timer = null;
+  const MAX_TOK = 32768;
+
+  function render() {
+    clear(svg);
+    const m = MODS.find(x => x.id === cur);
+    const gb = (tokens * m.bpt) / 1e9;
+    const maxGB = (MAX_TOK * 327680) / 1e9; /* 10.74 GB scale */
+
+    TX(svg, 10, 18, `ANIMATION: TOKENS FILLING THE KV CACHE (${m.l.toUpperCase()})`, 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    /* token slots grid (32 blocks of 1,024 tokens each) */
+    const activeBlocks = Math.round((tokens / MAX_TOK) * 32);
+    for (let i = 0; i < 32; i++) {
+      const x = 14 + (i % 16) * 45.5, y = 30 + Math.floor(i / 16) * 24;
+      const on = i < activeBlocks;
+      R(svg, x, y, 40, 18, on ? 'fill:var(--g3);stroke:var(--ok);stroke-width:1' : 'fill:var(--surface-2);stroke:var(--line)', { rx: 4 });
+      if (on && i === activeBlocks - 1) TM(svg, x + 20, y + 13, (i + 1) + 'K', 9.5, 'font-weight:800;' + ON);
+    }
+    TX(svg, 14, 92, `${tokens.toLocaleString('en-US')} / 32,768 tokens cached → ${(gb * 1000).toFixed(0)} MB (${gb.toFixed(2)} GB)`, 11.5, 'font-weight:800;fill:var(--accent)');
+
+    /* bar representing current GB */
+    const bx0 = 14, bW = 732;
+    R(svg, bx0, 102, bW, 18, 'fill:var(--surface-2);stroke:var(--line)', { rx: 6 });
+    R(svg, bx0, 102, Math.min(bW, (gb / maxGB) * bW), 18, 'fill:var(--g3)', { rx: 6 });
+
+    /* comparison chart below */
+    TX(svg, 10, 150, 'ATTENTION DESIGN COMPARISON: BYTES PER TOKEN IN FP16 (LOWER = MORE ROOM FOR CONCURRENCY)', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    const cx0 = 290, cW = 285, cMax = 524288;
+    COMPARE.forEach((c, i) => {
+      const y = 166 + i * 38;
+      const hit = (cur === 'l8' && c.bpt === 131072) || (cur === 'l70' && c.bpt === 327680) || (cur === 'ds' && c.bpt === 70272);
+      TR(svg, cx0 - 10, y + 18, c.l, 10.5, `font-weight:${hit ? 800 : 600};fill:${hit ? 'var(--accent)' : 'var(--ink)'}`);
+      R(svg, cx0, y + 3, (c.bpt / cMax) * cW, 22, `fill:${c.col};${hit ? 'stroke:var(--ink);stroke-width:2' : ''}`, { rx: 5 });
+      TX(svg, cx0 + (c.bpt / cMax) * cW + 8, y + 18, `${c.bpt.toLocaleString('en-US')} B/tok (${(c.bpt / 1e6).toFixed(2)} MB)`, 10.5, 'font-weight:700');
+    });
+
+    $('#kv-note').innerHTML = secLink(`${m.arch}. At 32,768 tokens in FP16, this uses ${gb.toFixed(2)} GB per full request. See Extras (section 14) for GQA and MLA.`);
+    stats($('#kv-stats'), [
+      { v: m.bpt.toLocaleString('en-US') + ' B', l: 'bytes per token (FP16)' },
+      { v: (m.bpt / 1e6).toFixed(2) + ' MB', l: 'approx MB per token' },
+      { v: tokens.toLocaleString('en-US'), l: 'tokens in animated request' },
+      { v: gb.toFixed(2) + ' GB', l: 'request KV cache size' }
+    ]);
+  }
+  function stop() { clearInterval(timer); timer = null; $('#kv-play').textContent = '▶ Play'; }
+  $('#kv-play').onclick = () => {
+    if (timer) { stop(); return; }
+    if (tokens >= MAX_TOK) tokens = 0;
+    $('#kv-play').textContent = '❚❚ Pause';
+    timer = setInterval(() => {
+      tokens = Math.min(MAX_TOK, tokens + 1024);
+      render();
+      if (tokens >= MAX_TOK) stop();
+    }, RM ? 180 : 90);
+  };
+  $('#kv-reset').onclick = () => { stop(); tokens = 0; render(); };
+  seg($('#kv-mod'), MODS.map(m => ({ l: m.l, v: m.id })), cur, v => { cur = v; render(); });
+  render();
+})();
+
+/* ---------- 05 sliding ---------- */
+(function () {
+  const svg = $('#sl-svg');
+  const gemma = MODELS_DATA.find(m => m.name === 'gemma-4-31B-it');
+  const x0 = 68, y0 = 36, W = 450, H = 194;
+  const minExp = 7, maxExp = 18;
+
+  function render() {
+    clear(svg);
+    const exp = +$('#sl-t').value;
+    const tok = Math.round(Math.pow(2, exp));
+    $('#sl-tv').textContent = tok.toLocaleString('en-US') + ' tokens';
+    const scale = SHARED.kvDtype === 'fp8' ? 0.5 : 1;
+    $('#sl-dtype-badge').textContent = 'KV: ' + SHARED.kvDtype.toUpperCase() + (scale === 0.5 ? ' (halved)' : '');
+
+    const realGB = t => (gemma.kvBytesPerToken * t + gemma.kvSlidingBytesPerToken * Math.min(t, gemma.kvWindow)) * scale / 1e9;
+    const fullGB = t => ((gemma.kvBytesPerToken + gemma.kvSlidingBytesPerToken) * t) * scale / 1e9;
+    const maxY = fullGB(262144) * 1.05;
+    const sx = e => x0 + ((e - minExp) / (maxExp - minExp)) * W;
+    const sy = v => y0 + H - (v / maxY) * H;
+
+    TX(svg, 10, 18, `GEMMA-4-31B-IT: REAL SLIDING-WINDOW KV vs NAIVE FULL ATTENTION (${SHARED.kvDtype.toUpperCase()})`, 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    L(svg, x0, y0 + H, x0 + W, y0 + H, 'stroke:var(--line);stroke-width:1.5');
+    L(svg, x0, y0, x0, y0 + H, 'stroke:var(--line);stroke-width:1.5');
+    [0, 50, 100, 150, 200, 250].filter(v => v <= maxY).forEach(v => {
+      L(svg, x0, sy(v), x0 + W, sy(v), 'stroke:var(--line);stroke-dasharray:3 3');
+      TR(svg, x0 - 8, sy(v) + 4, v + ' GB', 10, 'fill:var(--muted)');
+    });
+    [7, 10, 12, 15, 17, 18].forEach(e => {
+      const t = Math.pow(2, e), lab = t >= 1024 ? (t / 1024) + 'K' : String(t);
+      TM(svg, sx(e), y0 + H + 16, lab, 10.5, 'fill:var(--muted)');
+    });
+    TM(svg, x0 + W / 2, y0 + H + 34, 'context length (tokens, log2 scale)', 10.5, 'fill:var(--muted)');
+
+    /* window line at 1024 (exp=10) */
+    L(svg, sx(10), y0, sx(10), y0 + H, 'stroke:var(--warn-fill);stroke-width:1.5;stroke-dasharray:4 3');
+    TX(svg, sx(10) + 4, y0 + 14, 'window = 1,024', 10, 'font-weight:700;fill:var(--warn)');
+
+    let dFull = '', dReal = '';
+    for (let i = 0; i <= 44; i++) {
+      const e = minExp + (i / 44) * (maxExp - minExp), t = Math.pow(2, e);
+      dFull += (i ? 'L' : 'M') + sx(e).toFixed(1) + ',' + sy(fullGB(t)).toFixed(1);
+      dReal += (i ? 'L' : 'M') + sx(e).toFixed(1) + ',' + sy(realGB(t)).toFixed(1);
+    }
+    P(svg, dFull, 'stroke:var(--bad);stroke-width:2.5;stroke-dasharray:6 4;fill:none');
+    P(svg, dReal, 'stroke:var(--g3);stroke-width:3;fill:none');
+
+    const rNow = realGB(tok), fNow = fullGB(tok), ratio = fNow / rNow;
+    L(svg, sx(exp), y0, sx(exp), y0 + H, 'stroke:var(--accent);stroke-width:1.5');
+    C(svg, sx(exp), sy(fNow), 5, 'fill:var(--bad);stroke:var(--surface);stroke-width:1.5');
+    C(svg, sx(exp), sy(rNow), 6, 'fill:var(--g3);stroke:var(--ink);stroke-width:1.5');
+
+    /* right summary panel */
+    const rx = 536;
+    R(svg, rx, 36, 214, 194, 'fill:var(--surface-2);stroke:var(--line)', { rx: 10 });
+    TX(svg, rx + 12, 58, `@ ${tok.toLocaleString('en-US')} TOKENS`, 11, 'font-weight:800;fill:var(--accent)');
+    L(svg, rx + 12, 82, rx + 36, 82, 'stroke:var(--bad);stroke-width:2.5;stroke-dasharray:5 3');
+    TX(svg, rx + 42, 86, 'If all full: ' + fNow.toFixed(1) + ' GB', 11, 'font-weight:700;fill:var(--bad)');
+    L(svg, rx + 12, 108, rx + 36, 108, 'stroke:var(--g3);stroke-width:3');
+    TX(svg, rx + 42, 112, 'Real SWA: ' + rNow.toFixed(1) + ' GB', 11, 'font-weight:700;fill:var(--ok)');
+    TX(svg, rx + 12, 148, `Overcount ratio: ${ratio.toFixed(1)}×`, 12.5, 'font-weight:800');
+    wrapText(svg, rx + 12, 174, 'Past 1,024 tokens, sliding layers freeze at 839 MB while full layers keep growing.', 26, 10.5, 15, 'fill:var(--muted)');
+
+    $('#sl-note').innerHTML = secLink(`At ${tok.toLocaleString('en-US')} tokens (${SHARED.kvDtype.toUpperCase()}): ${rNow.toFixed(1)} GB real vs ${fNow.toFixed(1)} GB if every layer grew with context (${ratio.toFixed(1)}×). At 131,072 tokens in FP16, gemma-4-31B-it is 22.3 GB vs 128.8 GB (5.8×).`);
+    stats($('#sl-stats'), [
+      { v: rNow.toFixed(1) + ' GB', l: 'real KV (' + SHARED.kvDtype.toUpperCase() + ')', c: 'good' },
+      { v: fNow.toFixed(1) + ' GB', l: 'if all layers were full', c: 'warn' },
+      { v: ratio.toFixed(1) + '×', l: 'overestimate factor' }
+    ]);
+  }
+  $('#sl-t').addEventListener('input', render);
+  SHARED.listeners.push(render);
+  render();
+})();
+
+/* ---------- 06 kvdtype ---------- */
+(function () {
+  const svg = $('#kd-svg');
+  const CASES = [
+    { l: 'Llama-3.3-70B @ 131K', m: 'Llama-3.3-70B-Instruct', tok: 131072 },
+    { l: 'gemma-4-31B-it @ 131K', m: 'gemma-4-31B-it', tok: 131072 },
+    { l: 'Llama-3.1-8B @ 131K', m: 'Llama-3.1-8B-Instruct', tok: 131072 },
+    { l: 'Qwen3-32B @ 40K (max)', m: 'Qwen3-32B', tok: 40960 },
+    { l: 'DeepSeek-V3.2 @ 131K', m: 'DeepSeek-V3.2', tok: 131072 }
+  ];
+  function render() {
+    clear(svg);
+    const isFp8 = SHARED.kvDtype === 'fp8';
+    TX(svg, 10, 18, `KV CACHE SIZE PER FULL REQUEST: FP16 (2 B) vs FP8 (1 B) — CURRENTLY ${SHARED.kvDtype.toUpperCase()}`, 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    const x0 = 215, W = 430, maxV = 44, sc = W / maxV;
+    CASES.forEach((c, i) => {
+      const m = MODELS_DATA.find(x => x.name === c.m);
+      const v16 = estKVCacheGB(m, c.tok, 'fp16');
+      const v8 = estKVCacheGB(m, c.tok, 'fp8');
+      const y = 36 + i * 38;
+      TR(svg, x0 - 10, y + 18, c.l, 11, 'font-weight:700');
+      R(svg, x0, y + 2, v16 * sc, 24, `fill:${isFp8 ? 'var(--idle)' : 'var(--g3)'};opacity:${isFp8 ? .55 : 1}`, { rx: 5 });
+      if (isFp8) R(svg, x0, y + 2, v8 * sc, 24, 'fill:var(--accent)', { rx: 5 });
+      const shown = isFp8 ? v8 : v16;
+      TX(svg, x0 + v16 * sc + 8, y + 18, isFp8 ? `${v8.toFixed(2)} GB (was ${v16.toFixed(2)} GB)` : `${v16.toFixed(2)} GB`, 11, `font-weight:800;fill:${isFp8 ? 'var(--accent)' : 'var(--ink)'}`);
+    });
+    $('#kd-note').innerHTML = secLink(isFp8
+      ? 'FP8 KV cache active across section 5, section 7, section 9, and section 10: every request takes half the KV cache memory. Check accuracy on your workload before enabling in production.'
+      : 'FP16 KV cache active (vLLM default auto = 2 bytes per value). Switch to FP8 above to cut KV memory 2× across sections 5, 7, 9, and 10.');
+    const g4 = estKVCacheGB(MODELS_DATA.find(x => x.name === 'gemma-4-31B-it'), 131072, SHARED.kvDtype);
+    const l70 = estKVCacheGB(MODELS_DATA.find(x => x.name === 'Llama-3.3-70B-Instruct'), 32768, SHARED.kvDtype);
+    stats($('#kd-stats'), [
+      { v: isFp8 ? '1 B / value' : '2 B / value', l: '--kv-cache-dtype ' + SHARED.kvDtype },
+      { v: l70.toFixed(2) + ' GB', l: 'Llama-3.3-70B @ 32K' },
+      { v: g4.toFixed(2) + ' GB', l: 'gemma-4-31B-it @ 128K' }
+    ]);
+  }
+  function syncSeg() {
+    seg($('#kd-seg'), [{ l: 'FP16 KV (2 B)', v: 'fp16' }, { l: 'FP8 KV (1 B)', v: 'fp8' }], SHARED.kvDtype, setKVDtype);
+  }
+  SHARED.listeners.push(() => { syncSeg(); render(); });
+  syncSeg(); render();
+})();
+
+/* ---------- 07 fit ---------- */
+(function () {
+  const svg = $('#f-svg');
+  const mSel = $('#f-mod'), gSel = $('#f-gpu'), cSel = $('#f-cnt'), xSel = $('#f-ctx');
+  MODELS_DATA.forEach(m => mSel.add(new Option(m.name + ' (' + m.params + ')', m.name, false, m.name === 'Llama-3.3-70B-Instruct')));
+  Object.entries(GPU_CONFIG).forEach(([k, v]) => gSel.add(new Option(v.name, k, false, k === 'H100-80GB')));
+  for (let i = 1; i <= 8; i++) cSel.add(new Option(i + '×', i, false, i === 2));
+  [[0, 'Off (weights only)'], [4096, '4,096 (4K)'], [8192, '8,192 (8K)'], [16384, '16,384 (16K)'], [32768, '32,768 (32K)'], [65536, '65,536 (64K)'], [131072, '131,072 (128K)'], [163840, '163,840 (160K)'], [262144, '262,144 (256K)']].forEach(([v, l]) => xSel.add(new Option(l, v, false, v === 32768)));
+
+  const CASES = [
+    { id: 'c1', label: '1) 70B · 2× H100 · 32K', m: 'Llama-3.3-70B-Instruct', g: 'H100-80GB', c: 2, t: 32768 },
+    { id: 'c2', label: '2) 70B · 1× H100 · 32K', m: 'Llama-3.3-70B-Instruct', g: 'H100-80GB', c: 1, t: 32768 },
+    { id: 'c3', label: '3) 70B · 1× H100 · 4K',  m: 'Llama-3.3-70B-Instruct', g: 'H100-80GB', c: 1, t: 4096 },
+    { id: 'c4', label: '4) 8B · 1× L4 · 128K',   m: 'Llama-3.1-8B-Instruct',  g: 'L4-24GB',   c: 1, t: 131072 }
+  ];
+
+  function render() {
+    clear(svg);
+    const mod = MODELS_DATA.find(m => m.name === mSel.value);
+    const gpuType = gSel.value, count = +cSel.value, tok = +xSel.value, util = +$('#f-u').value;
+    $('#f-uv').textContent = util.toFixed(2);
+    const res = modelFitsGPU(mod, count, gpuType, tok, util, SHARED.kvDtype);
+    const conc = res.fits ? maxConcurrentRequests(mod, res.weights, count, tok, gpuType, util, SHARED.kvDtype) : null;
+    const tightLimit = TIGHT_HEADROOM_GB_PER_GPU * count;
+
+    /* SVG bar */
+    const phys = count * GPU_CONFIG[gpuType].vram;
+    const maxScale = Math.max(res.usable, res.weights + res.kv, phys);
+    const x0 = 20, W = 720, sc = W / maxScale;
+    const tag = res.fits ? (res.tight ? '✓ FITS (TIGHT)' : '✓ FITS') : '✗ DOES NOT FIT';
+    TX(svg, 10, 18, `${mod.name.toUpperCase()} ON ${count}× ${GPU_CONFIG[gpuType].name.toUpperCase()} @ ${tok ? tok.toLocaleString('en-US') + ' TOKENS' : 'NO KV'} — ${tag}`, 10.5, `font-weight:800;fill:${res.fits ? (res.tight ? 'var(--warn)' : 'var(--ok)') : 'var(--bad)'}`);
+
+    const yB = 46, hB = 44;
+    R(svg, x0, yB, res.usable * sc, hB, 'fill:var(--surface-2);stroke:var(--line)', { rx: 6 });
+    const wDraw = Math.min(res.weights, maxScale);
+    R(svg, x0, yB, wDraw * sc, hB, `fill:${res.fits ? 'var(--accent)' : 'var(--bad)'}`, { rx: 4 });
+    if (res.kv > 0) R(svg, x0 + res.weights * sc, yB, Math.min(res.kv, Math.max(0, maxScale - res.weights)) * sc, hB, `fill:${res.fits ? 'var(--g3)' : 'url(#hatchBad)'}`);
+    if (res.fits && res.headroom > 0) R(svg, x0 + (res.weights + res.kv) * sc, yB, res.headroom * sc, hB, `fill:${res.tight ? 'var(--warn-fill)' : 'var(--ok)'};opacity:.85`);
+    /* tight zone marker inside budget */
+    const tzX = x0 + Math.max(0, res.usable - tightLimit) * sc;
+    if (res.usable > tightLimit) {
+      L(svg, tzX, yB - 8, tzX, yB + hB + 8, 'stroke:var(--warn);stroke-width:2;stroke-dasharray:4 3');
+      T(svg, tzX, yB - 12, `8 GB/GPU tight zone (${tightLimit} GB)`, { 'text-anchor': tzX < 210 ? 'start' : 'middle', style: 'font-size:10px;font-weight:700;fill:var(--warn)' });
+    }
+    const bx = x0 + res.usable * sc;
+    L(svg, bx, yB - 8, bx, yB + hB + 14, 'stroke:var(--ink);stroke-width:2.5;stroke-dasharray:5 4');
+    TR(svg, Math.min(x0 + W, Math.max(x0 + 130, bx)), yB + hB + 28, `budget = ${fmtGB2(res.usable)} GB`, 11, 'font-weight:800;fill:var(--accent)');
+    TX(svg, x0, yB + hB + 28, `${res.fits ? 'Chosen' : 'Smallest'} (${res.prec}): ${fmtGB2(res.weights)} GB weights + ${fmtGB2(res.kv)} GB KV = ${fmtGB2(res.weights + res.kv)} GB${!res.fits && res.reason === 'quant' ? ' — fits VRAM, unsupported on ' + GPU_CONFIG[gpuType].name : ''}`, 11, 'font-weight:700');
+
+    /* Candidate order table */
+    let chosenFound = false;
+    const rowsHtml = res.rows.map((r, idx) => {
+      const isChosen = res.fits && !chosenFound && r.pass;
+      if (isChosen) chosenFound = true;
+      const memBadge = r.memOk
+        ? `<span class="badge b-ok">✓ ${fmtGB2(r.total)} ≤ ${fmtGB2(res.usable)} GB</span>`
+        : `<span class="badge b-bad">✗ ${fmtGB2(r.total)} &gt; ${fmtGB2(res.usable)} GB</span>`;
+      const fmtBadge = r.level === 'native'
+        ? `<span class="badge b-ok">Native</span>`
+        : r.level === 'sw'
+        ? `<span class="badge b-warn">Software path</span>`
+        : `<span class="badge b-bad">Unsupported</span>`;
+      let outcome = '';
+      if (isChosen) outcome = res.tight ? `<span class="badge b-warn">★ CHOSEN (tight)</span>` : `<span class="badge b-ok">★ CHOSEN</span>`;
+      else if (chosenFound) outcome = `<span class="badge b-idle">skipped (earlier hit)</span>`;
+      else if (!r.memOk) outcome = `<span class="badge b-bad">fails memory</span>`;
+      else outcome = `<span class="badge b-bad">fails GPU format</span>`;
+      return `<tr class="${isChosen ? 'chosen' : ''}">
+        <td class="k">${idx + 1}. ${r.prec} ${r.base ? '<span class="mono" style="font-size:11px;color:var(--muted)">(base)</span>' : ''}</td>
+        <td class="mono">${r.vram} GB</td>
+        <td>${memBadge}</td>
+        <td>${fmtBadge}</td>
+        <td>${outcome}</td>
+      </tr>`;
+    }).join('');
+    $('#f-tbl').innerHTML = `<thead><tr><th>Candidate (order tried)</th><th>Weights</th><th>Memory check (w + KV ≤ budget)</th><th>Format on ${GPU_CONFIG[gpuType].name}</th><th>Verdict</th></tr></thead><tbody>${rowsHtml}</tbody>`;
+
+    $('#f-note').innerHTML = secLink(res.fits
+      ? `${res.prec} is the first candidate passing both gates (${res.level === 'sw' ? 'software path: loads without tensor-core speedup' : 'native hardware'}). Headroom is ${fmtGB2(res.headroom)} GB${res.tight ? ` — TIGHT (under ${tightLimit} GB = 8 GB × ${count} GPU); vLLM's measured startup activation peak may not fit` : ' (comfortable above 8 GB/GPU)'}.`
+      : res.reason === 'quant'
+      ? `No candidate passes both gates. ${res.prec} fits inside the ${fmtGB2(res.usable)} GB memory budget, but ${GPU_CONFIG[gpuType].name} cannot run it. See section 12 for fixes.`
+      : `Even the smallest checkpoint (${res.prec}, ${res.weights} GB + ${fmtGB2(res.kv)} GB KV = ${fmtGB2(res.weights + res.kv)} GB) exceeds the ${fmtGB2(res.usable)} GB budget.`);
+
+    stats($('#f-stats'), [
+      { v: res.fits ? (res.tight ? '✓ Tight' : '✓ Fits') : '✗ Miss', l: 'verdict', c: res.fits ? (res.tight ? 'tight' : 'good') : 'warn' },
+      { v: res.prec + (res.fits && res.level === 'sw' ? ' (SW)' : ''), l: res.fits ? 'chosen precision' : 'smallest candidate' },
+      { v: fmtGB2(res.usable) + ' GB', l: 'budget' },
+      { v: fmtGB2(res.kv) + ' GB', l: 'KV @ ' + (tok ? tok.toLocaleString('en-US') : '0') },
+      { v: res.fits ? fmtGB2(res.headroom) + ' GB' : '—', l: 'headroom', c: res.fits ? (res.tight ? 'tight' : 'good') : '' },
+      { v: conc != null ? conc + ' req' + (conc === 1 ? '' : 's') : '—', l: 'worst-case concurrency' }
+    ]);
+
+    /* highlight preset chips if matching */
+    [...$('#f-presets').children].forEach((b, idx) => {
+      const c = CASES[idx];
+      const match = mSel.value === c.m && gSel.value === c.g && +cSel.value === c.c && +xSel.value === c.t && Math.abs(util - 0.92) < 1e-4 && SHARED.kvDtype === 'fp16';
+      b.setAttribute('aria-pressed', String(match));
+    });
+  }
+
+  CASES.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = c.label;
+    b.onclick = () => {
+      mSel.value = c.m; gSel.value = c.g; cSel.value = c.c; xSel.value = c.t;
+      $('#f-u').value = 0.92;
+      if (SHARED.kvDtype !== 'fp16') setKVDtype('fp16'); else render();
+    };
+    $('#f-presets').appendChild(b);
+  });
+  function syncKvdSeg() {
+    seg($('#f-kvd'), [{ l: 'FP16 KV', v: 'fp16' }, { l: 'FP8 KV', v: 'fp8' }], SHARED.kvDtype, setKVDtype);
+  }
+  [mSel, gSel, cSel, xSel].forEach(el => el.addEventListener('change', render));
+  $('#f-u').addEventListener('input', render);
+  SHARED.listeners.push(() => { syncKvdSeg(); render(); });
+  syncKvdSeg(); render();
+})();
+
+/* ---------- 08 quant ---------- */
+(function () {
+  const FMTS = ['BF16', 'FP8', 'INT8', 'INT4', 'NVFP4', 'MXFP4', 'MXFP8'];
+  const LABELS = { INT4: 'INT4 / AWQ / GPTQ (W4A16)', INT8: 'INT8 (W8A8)' };
+  const NOTES = {
+    BF16: 'Native hardware tensor cores on every listed GPU.',
+    FP8: 'Native on Ada (L4), Hopper (H100/H200), Blackwell; software (Marlin) on Ampere (A100).',
+    INT8: 'Native INT8 W8A8 tensor cores on every GPU (all are Ampere sm_80 or newer).',
+    INT4: 'Software dequantization (Marlin) everywhere — weights unpack to FP16 for math.',
+    NVFP4: 'Blackwell FP4 tensor cores only; blocked on Ada, Ampere, and Hopper.',
+    MXFP4: 'Native on Blackwell; software dequantization elsewhere (how gpt-oss-120b fits 1× A100).',
+    MXFP8: 'Native on Blackwell MX tensor cores only; unsupported on earlier GPUs.'
+  };
+  const GPUS = Object.keys(GPU_CONFIG);
+  let activeGpu = 'A100-80GB';
+
+  function render() {
+    const heads = GPUS.map(g => {
+      const cfg = GPU_CONFIG[g], hl = g === activeGpu ? 'col-hl' : '';
+      return `<th class="col-btn ${hl}" data-gpu="${g}">${cfg.name.replace(' ', '<br>')}<br><span style="font-size:10px">${cfg.architecture} (${cfg.sm})</span></th>`;
+    }).join('');
+    const rows = FMTS.map(f => {
+      const cells = GPUS.map(g => {
+        const lvl = GPU_QUANT_COMPAT[g][f];
+        const hl = g === activeGpu ? 'col-hl' : '';
+        const b = lvl === 'native' ? '<span class="badge b-ok">✓ Native</span>'
+          : lvl === 'sw' ? '<span class="badge b-warn">✓* Software</span>'
+          : '<span class="badge b-bad">✗ Unsupported</span>';
+        return `<td class="${hl}">${b}</td>`;
+      }).join('');
+      return `<tr><td class="k">${LABELS[f] || f}</td>${cells}<td style="color:var(--muted);font-size:12.5px">${NOTES[f]}</td></tr>`;
+    }).join('');
+    $('#qt-tbl').innerHTML = `<thead><tr><th>Format</th>${heads}<th>How it runs</th></tr></thead><tbody>${rows}</tbody>`;
+    $('#qt-tbl').querySelectorAll('th.col-btn').forEach(th => {
+      th.onclick = () => { activeGpu = th.dataset.gpu; updSeg(); render(); };
+    });
+
+    const cfg = GPU_CONFIG[activeGpu], map = GPU_QUANT_COMPAT[activeGpu];
+    const nat = FMTS.filter(f => map[f] === 'native'), sw = FMTS.filter(f => map[f] === 'sw'), no = FMTS.filter(f => !map[f]);
+    $('#qt-note').innerHTML = secLink(`Selected GPU: <b>${cfg.name}</b> (${cfg.architecture}, ${cfg.sm}, ${cfg.memory}). Native tensor cores: ${nat.join(', ')}. Software path: ${sw.join(', ')}.${no.length ? ' Unsupported: ' + no.join(', ') + '.' : ' All 7 formats supported!'}`);
+    stats($('#qt-stats'), [
+      { v: nat.length + ' native', l: cfg.name + ' tensor cores', c: 'good' },
+      { v: sw.length + ' software', l: 'loads via Marlin / dequant', c: 'tight' },
+      { v: no.length ? no.join(', ') : 'None', l: 'unsupported formats', c: no.length ? 'warn' : 'good' }
+    ]);
+  }
+  function updSeg() {
+    seg($('#qt-gpus'), GPUS.map(g => ({ l: GPU_CONFIG[g].name.split(' ')[0], v: g })), activeGpu, v => { activeGpu = v; render(); });
+  }
+  updSeg(); render();
+})();
+
+/* ---------- 09 concurrency ---------- */
+(function () {
+  const svg = $('#co-svg');
+  const SETUPS = [
+    { id: 's1', l: 'Llama-3.3-70B FP8 · 2× H100', m: 'Llama-3.3-70B-Instruct', g: 'H100-80GB', c: 2, w: 70, prec: 'FP8' },
+    { id: 's2', l: 'Llama-3.1-8B INT4 · 1× L4',    m: 'Llama-3.1-8B-Instruct',  g: 'L4-24GB',   c: 1, w: 4,  prec: 'INT4' },
+    { id: 's3', l: 'gemma-4-31B-it FP8 · 1× H100', m: 'gemma-4-31B-it',         g: 'H100-80GB', c: 1, w: 31, prec: 'FP8' },
+    { id: 's4', l: 'gpt-oss-120b MXFP4 · 1× A100', m: 'gpt-oss-120b',           g: 'A100-80GB', c: 1, w: 63, prec: 'MXFP4' }
+  ];
+  const sel = $('#co-preset');
+  SETUPS.forEach(s => sel.add(new Option(s.l, s.id, false, s.id === 's1')));
+
+  function render() {
+    clear(svg);
+    const s = SETUPS.find(x => x.id === sel.value);
+    const m = MODELS_DATA.find(x => x.name === s.m);
+    const tok = +$('#co-t').value;
+    $('#co-tv').textContent = tok.toLocaleString('en-US') + ' tokens';
+    $('#co-dtype-badge').textContent = 'KV: ' + SHARED.kvDtype.toUpperCase();
+
+    const budget = getGPUVRAM(s.c, s.g, DEFAULT_MEM_UTIL);
+    const kvPool = Math.max(0, budget - s.w);
+    const perReq = estKVCacheGB(m, tok, SHARED.kvDtype);
+    const conc = maxConcurrentRequests(m, s.w, s.c, tok, s.g, DEFAULT_MEM_UTIL, SHARED.kvDtype);
+
+    TX(svg, 10, 18, `CONCURRENCY FLOOR = FLOOR((${fmtGB2(budget)} − ${s.w}) / KV(TOKENS)) · ${s.l.toUpperCase()}`, 10.5, 'fill:var(--muted);letter-spacing:.04em');
+    const x0 = 60, y0 = 38, W = 380, H = 164;
+    const pts = [];
+    for (let t = 4096; t <= 131072; t += 4096) {
+      const c = maxConcurrentRequests(m, s.w, s.c, t, s.g, DEFAULT_MEM_UTIL, SHARED.kvDtype) || 0;
+      pts.push([t, c]);
+    }
+    const maxY = Math.max(10, Math.min(120, Math.max(...pts.map(p => p[1]))));
+    const sx = t => x0 + ((t - 4096) / (131072 - 4096)) * W;
+    const sy = c => y0 + H - Math.min(1, c / maxY) * H;
+
+    L(svg, x0, y0 + H, x0 + W, y0 + H, 'stroke:var(--line);stroke-width:1.5');
+    L(svg, x0, y0, x0, y0 + H, 'stroke:var(--line);stroke-width:1.5');
+    [0, Math.round(maxY / 2), maxY].forEach(v => {
+      L(svg, x0, sy(v), x0 + W, sy(v), 'stroke:var(--line);stroke-dasharray:3 3');
+      TR(svg, x0 - 8, sy(v) + 4, String(v), 10, 'fill:var(--muted)');
+    });
+    [4096, 32768, 65536, 98304, 131072].forEach(t => TM(svg, sx(t), y0 + H + 16, (t / 1024) + 'K', 10, 'fill:var(--muted)'));
+    TM(svg, x0 + W / 2, y0 + H + 34, 'tokens per request (--max-model-len)', 10.5, 'fill:var(--muted)');
+
+    let d = '';
+    pts.forEach(([t, c], i) => { d += (i ? 'L' : 'M') + sx(t).toFixed(1) + ',' + sy(c).toFixed(1); });
+    P(svg, d, 'stroke:var(--accent);stroke-width:3;fill:none');
+    L(svg, sx(Math.max(4096, tok)), y0, sx(Math.max(4096, tok)), y0 + H, 'stroke:var(--g3);stroke-width:2');
+    C(svg, sx(Math.max(4096, tok)), sy(conc), 6, 'fill:var(--g3);stroke:var(--ink);stroke-width:2');
+
+    /* right box: packing slots into KV pool */
+    const rx = 468;
+    R(svg, rx, 38, 282, 164, 'fill:var(--surface-2);stroke:var(--line)', { rx: 10 });
+    TX(svg, rx + 14, 60, `KV POOL ≤ ${fmtGB2(kvPool)} GB`, 11, 'font-weight:800;fill:var(--accent)');
+    TX(svg, rx + 14, 80, `1 full request = ${perReq.toFixed(2)} GB → ${conc} slot${conc === 1 ? '' : 's'}`, 11, 'font-weight:700');
+    const barW = 254, shownSlots = Math.min(conc, 16);
+    R(svg, rx + 14, 96, barW, 28, 'fill:var(--surface);stroke:var(--line)', { rx: 5 });
+    for (let i = 0; i < shownSlots; i++) {
+      const sw = (perReq / kvPool) * barW;
+      R(svg, rx + 14 + i * sw, 96, Math.max(2, sw - 1.5), 28, 'fill:var(--g3)', { rx: 3 });
+    }
+    if (conc === 0) TM(svg, rx + 14 + barW / 2, 114, '0 full requests fit', 11, 'font-weight:700;fill:var(--bad)');
+    wrapText(svg, rx + 14, 150, 'Floor only: real requests are shorter, and PagedAttention shares prefix blocks.', 36, 10.5, 15, 'fill:var(--muted)');
+
+    $('#co-note').innerHTML = secLink(`KV pool upper bound = ${fmtGB2(kvPool)} GB (${fmtGB2(budget)} − ${s.w}). Each ${tok.toLocaleString('en-US')}-token request takes ${perReq.toFixed(2)} GB (${SHARED.kvDtype.toUpperCase()}), fitting ${conc} full-context requests simultaneously.`);
+    stats($('#co-stats'), [
+      { v: conc + ' req' + (conc === 1 ? '' : 's'), l: 'worst-case full-context floor', c: conc > 0 ? 'good' : 'warn' },
+      { v: fmtGB2(kvPool) + ' GB', l: 'KV pool ≤ budget − weights' },
+      { v: perReq.toFixed(2) + ' GB', l: 'KV per full request' }
+    ]);
+  }
+  sel.addEventListener('change', render);
+  $('#co-t').addEventListener('input', render);
+  SHARED.listeners.push(render);
+  render();
+})();
+
+/* ---------- 10 multigpu ---------- */
+(function () {
+  const mSel = $('#mg-mod'), gSel = $('#mg-gpu'), xSel = $('#mg-ctx');
+  MODELS_DATA.forEach(m => mSel.add(new Option(m.name + ' (' + m.params + ')', m.name, false, m.name === 'Llama-3.3-70B-Instruct')));
+  Object.entries(GPU_CONFIG).forEach(([k, v]) => gSel.add(new Option(v.name, k, false, k === 'H100-80GB')));
+  [[0, 'Off (weights only)'], [4096, '4,096 (4K)'], [32768, '32,768 (32K)'], [131072, '131,072 (128K)']].forEach(([v, l]) => xSel.add(new Option(l, v, false, v === 32768)));
+
+  function render() {
+    const mod = MODELS_DATA.find(m => m.name === mSel.value);
+    const gpuType = gSel.value, tok = +xSel.value;
+    $('#mg-dtype-badge').textContent = 'KV: ' + SHARED.kvDtype.toUpperCase();
+    let minFit = null, firstNative = null;
+    const cards = [];
+    for (let g = 1; g <= 8; g++) {
+      const r = modelFitsGPU(mod, g, gpuType, tok, DEFAULT_MEM_UTIL, SHARED.kvDtype);
+      const conc = r.fits ? maxConcurrentRequests(mod, r.weights, g, tok, gpuType, DEFAULT_MEM_UTIL, SHARED.kvDtype) : null;
+      if (r.fits && !minFit) minFit = g;
+      if (r.fits && r.level === 'native' && !firstNative) firstNative = g;
+      const cls = r.fits ? (r.tight ? 'fit-tight' : 'fit-ok') : 'fit-no';
+      const vcls = r.fits ? (r.tight ? 'tight' : 'ok') : 'no';
+      const vtxt = r.fits ? (r.tight ? '✓ Tight' : '✓ Fits') : '✗ Miss';
+      const sub = r.fits
+        ? `${r.prec}${r.level === 'sw' ? ' (SW)' : ''} · ${fmtGB2(r.headroom)} GB free${conc != null ? ' · ' + conc + ' req' + (conc === 1 ? '' : 's') : ''}`
+        : (r.reason === 'quant' ? `${r.prec} unsupported` : `needs ${fmtGB2(r.weights + r.kv)} GB`);
+      cards.push(`<div class="gcard ${cls}"><div class="gcard-top"><span>${g}× ${GPU_CONFIG[gpuType].name.split(' ')[0]}</span><span>${fmtGB2(r.usable)} GB</span></div><div class="gcard-v ${vcls}">${vtxt}</div><div class="gcard-sub">${sub}</div></div>`);
+    }
+    $('#mg-grid').innerHTML = cards.join('');
+    $('#mg-note').innerHTML = secLink(minFit
+      ? `${mod.name} first fits on ${minFit}× ${GPU_CONFIG[gpuType].name}. Watch counts like 3, 5, 6, or 7: tensor parallelism requires attention and KV head counts to divide evenly by GPU count.`
+      : `${mod.name} does not fit on 8× ${GPU_CONFIG[gpuType].name} at ${tok.toLocaleString('en-US')} tokens. Try a larger GPU (H200/B200) or shorter context.`);
+    stats($('#mg-stats'), [
+      { v: minFit ? minFit + '×' : 'None (1–8×)', l: 'minimum GPU count', c: minFit ? 'good' : 'warn' },
+      { v: firstNative ? firstNative + '×' : 'None', l: 'first native-kernel fit' }
+    ]);
+  }
+  [mSel, gSel, xSel].forEach(el => el.addEventListener('change', render));
+  SHARED.listeners.push(render);
+  render();
+})();
+
+/* ---------- 11 provenance ---------- */
+(function () {
+  const svg = $('#pr-svg');
+  let tab = 'markers';
+  const MARKERS = [
+    { m: '(none)', src: 'config', ex: 'Qwen3-32B, gemma-4-31B-it, gpt-oss-120b, DeepSeek-V3.2', desc: 'KV geometry parsed directly from the model’s own HuggingFace config.json.' },
+    { m: '°', src: 'mirror', ex: 'Llama-3.1-8B-Instruct, Llama-3.3-70B-Instruct', desc: 'Original HuggingFace repo is gated; config read from an ungated same-architecture mirror.' },
+    { m: '†', src: 'estimate', ex: 'plamo-3-nict-31b-base', desc: 'Gated with no public mirror; layer and head counts hand-sourced from model documentation.' },
+    { m: '‡', src: 'proxy', ex: 'Missing geometry fallback', desc: 'Coarse totalParams × tokens × 3.3e-6 proxy; ignores GQA/MLA and over-counts MoE.' },
+    { m: '—', src: 'none', ex: 'GLM-Image, stable-diffusion-3.5-medium', desc: 'Single-pass diffusion / generative models with no autoregressive KV cache at any context.' }
+  ];
+  function render() {
+    clear(svg);
+    if (tab === 'markers') {
+      TX(svg, 10, 18, 'PROVENANCE SOURCES & KV CONFIDENCE MARKERS IN DATA.JS', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+      MARKERS.forEach((r, i) => {
+        const y = 34 + i * 44;
+        R(svg, 10, y, 740, 38, 'fill:var(--surface-2);stroke:var(--line)', { rx: 7 });
+        TM(svg, 46, y + 24, r.m, 14, 'font-weight:800;fill:var(--accent)');
+        TX(svg, 88, y + 24, r.src, 11.5, 'font-weight:800');
+        TX(svg, 168, y + 18, r.desc, 10.5, '');
+        TX(svg, 168, y + 32, 'Example: ' + r.ex, 9.5, 'fill:var(--muted)');
+      });
+      TX(svg, 10, 272, 'Upstream truth: recipes.vllm.ai (specs/variants) + HuggingFace config.json (KV) + vLLM docs (compat)', 10.5, 'font-weight:700;fill:var(--muted)');
+      $('#pr-note').innerHTML = 'Hovering or opening any model card in the live tool surfaces its exact marker so estimated numbers never masquerade as direct config reads.';
+    } else {
+      TX(svg, 10, 18, 'WHY BENCHMARK SCORES WERE REMOVED (NOT HIDDEN)', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+      R(svg, 10, 38, 740, 62, 'fill:var(--surface-2);stroke:var(--line)', { rx: 9 });
+      TX(svg, 24, 62, '115 MODELS IN LIVE TOOL', 12, 'font-weight:800');
+      R(svg, 24, 72, 712, 16, 'fill:var(--idle)', { rx: 4 });
+      R(svg, 24, 72, Math.max(12, (2 / 115) * 712), 16, 'fill:var(--bad)', { rx: 4 });
+      TX(svg, 44, 84, 'Only 2 of 115 exposed structured HF evals (cardData.model-index) — and on incomparable unnamed tasks', 10.5, 'font-weight:700;fill:var(--bad)');
+      R(svg, 10, 120, 740, 104, 'fill:var(--surface-2);stroke:var(--bad);stroke-width:1.5', { rx: 10 });
+      TX(svg, 24, 146, 'POLICY ENFORCED BY AUTOMATED TEST (TESTS/LOGIC.TEST.MJS)', 11, 'font-weight:800;fill:var(--bad)');
+      wrapText(svg, 24, 172, 'Previous MMLU/HumanEval bars had no verifiable source yet drove sorting and model selection. Unsourced scores mislead deployment choices, so they were deleted completely.', 88, 12, 18, 'font-weight:600');
+      $('#pr-note').innerHTML = 'Every number displayed by vLLM Model Chooser traces directly to vLLM recipes, HuggingFace config.json, NVIDIA datasheets, or documented math.';
+    }
+  }
+  seg($('#pr-seg'), [{ l: 'KV confidence markers', v: 'markers' }, { l: 'Why no benchmark scores', v: 'bench' }], tab, v => { tab = v; render(); });
+  render();
+})();
+
+/* ---------- 13 run (Pyodide pure Python, no numpy) ---------- */
+const PYCODE = `# vLLM Model Chooser — pure-Python fit calculator (no NumPy required)
+# Snapshot of vllm-model-chooser data.js (synced 2026-09-08)
+
+DEFAULT_MEM_UTIL = 0.92
+TIGHT_HEADROOM_GB_PER_GPU = 8
+
+GPU_CONFIG = {
+    "L4-24GB":    {"vram": 24,  "arch": "Ada Lovelace"},
+    "A100-80GB":  {"vram": 80,  "arch": "Ampere"},
+    "H100-80GB":  {"vram": 80,  "arch": "Hopper"},
+    "H200-141GB": {"vram": 141, "arch": "Hopper"},
+    "B100-192GB": {"vram": 192, "arch": "Blackwell"},
+    "B200-192GB": {"vram": 192, "arch": "Blackwell"},
+}
+
+GPU_QUANT_COMPAT = {
+    "L4-24GB":    {"BF16": "native", "FP8": "native", "INT8": "native", "INT4": "sw", "MXFP4": "sw"},
+    "A100-80GB":  {"BF16": "native", "FP8": "sw",     "INT8": "native", "INT4": "sw", "MXFP4": "sw"},
+    "H100-80GB":  {"BF16": "native", "FP8": "native", "INT8": "native", "INT4": "sw", "MXFP4": "sw"},
+    "H200-141GB": {"BF16": "native", "FP8": "native", "INT8": "native", "INT4": "sw", "MXFP4": "sw"},
+    "B100-192GB": {"BF16": "native", "FP8": "native", "INT8": "native", "INT4": "sw", "NVFP4": "native", "MXFP4": "native", "MXFP8": "native"},
+    "B200-192GB": {"BF16": "native", "FP8": "native", "INT8": "native", "INT4": "sw", "NVFP4": "native", "MXFP4": "native", "MXFP8": "native"},
+}
+
+MODELS = {
+    "Llama-3.1-8B-Instruct": {
+        "prec": "BF16", "vram": 16,
+        "variants": [("FP8", 8), ("NVFP4", 4), ("INT8", 8), ("INT4", 4)],
+        "kv_full": 131072, "kv_sliding": 0, "kv_window": 0,
+    },
+    "Llama-3.3-70B-Instruct": {
+        "prec": "BF16", "vram": 140,
+        "variants": [("FP8", 70), ("NVFP4", 35)],
+        "kv_full": 327680, "kv_sliding": 0, "kv_window": 0,
+    },
+    "Qwen3-32B": {
+        "prec": "BF16", "vram": 64,
+        "variants": [("FP8", 32), ("AWQ", 16)],
+        "kv_full": 262144, "kv_sliding": 0, "kv_window": 0,
+    },
+    "gemma-4-31B-it": {
+        "prec": "BF16", "vram": 62,
+        "variants": [("FP8", 31), ("NVFP4", 16), ("W4A16", 16)],
+        "kv_full": 163840, "kv_sliding": 819200, "kv_window": 1024,
+    },
+    "gpt-oss-120b": {
+        "prec": "MXFP4", "vram": 63,
+        "variants": [("AMD-FP8", 80)],
+        "kv_full": 36864, "kv_sliding": 36864, "kv_window": 128,
+    },
+    "DeepSeek-V3.2": {
+        "prec": "FP8", "vram": 671,
+        "variants": [("NVFP4", 336)],
+        "kv_full": 70272, "kv_sliding": 0, "kv_window": 0,
+    },
+}
+
+def normalize_prec(prec):
+    u = (prec or "").upper()
+    if not u: return None
+    if "NVFP4" in u: return "NVFP4"
+    if "MXFP4" in u: return "MXFP4"
+    if "MXFP8" in u: return "MXFP8"
+    if u == "FP4+FP8" or ("FP4" in u and "FP8" not in u): return "NVFP4"
+    if "FP8" in u: return "FP8"
+    if u == "BF16": return "BF16"
+    if "INT8" in u or "W8A8" in u: return "INT8"
+    if any(k in u for k in ("INT4", "AWQ", "GPTQ", "W4A16")): return "INT4"
+    return None
+
+def prec_support_level(prec, gpu_type):
+    compat = GPU_QUANT_COMPAT.get(gpu_type)
+    if compat is None: return "native"
+    norm = normalize_prec(prec)
+    if norm is None: return "native"
+    return compat.get(norm)
+
+def est_kv_cache_gb(model, tokens, kv_dtype="fp16"):
+    if not tokens:
+        return 0.0
+    scale = 0.5 if kv_dtype == "fp8" else 1.0
+    full = model["kv_full"] * tokens
+    win = model["kv_window"]
+    sliding = model["kv_sliding"] * (min(tokens, win) if win else 0)
+    return (full + sliding) * scale / 1e9
+
+def evaluate_fit(model_name, gpu_type, gpus, context_len, util=DEFAULT_MEM_UTIL, kv_dtype="fp16"):
+    m = MODELS[model_name]
+    budget = gpus * GPU_CONFIG[gpu_type]["vram"] * util
+    kv = est_kv_cache_gb(m, context_len, kv_dtype)
+    scale = 0.5 if kv_dtype == "fp8" else 1.0
+    avg_b_tok = (kv * 1e9 / context_len) if context_len else 0.0
+
+    print(f"=== {model_name} on {gpus}x {gpu_type} @ {context_len:,} tok (util={util}, kv={kv_dtype}) ===")
+    print(f"Budget : {gpus} x {GPU_CONFIG[gpu_type]['vram']} GB x {util} = {budget:.2f} GB")
+    print(f"KV/tok : full={int(m['kv_full']*scale):,} B, sliding={int(m['kv_sliding']*scale):,} B (win={m['kv_window']}), avg={avg_b_tok:,.0f} B/tok")
+    print(f"KV req : {kv:.2f} GB for {context_len:,} tokens")
+
+    candidates = [(m["prec"], m["vram"])] + m["variants"]
+    chosen = None
+    for prec, w in candidates:
+        mem_ok = (w + kv) <= budget
+        level = prec_support_level(prec, gpu_type)
+        tag = level if level else "unsupported"
+        status = "PASS" if (mem_ok and level) else ("FAIL(quant)" if mem_ok else "FAIL(mem)")
+        print(f"  candidate {prec:<8} weights={w:>4} GB | w+kv={w+kv:>6.2f} GB | format={tag:<11} -> {status}")
+        if chosen is None and mem_ok and level:
+            chosen = (prec, w, level)
+
+    if chosen is None:
+        print("VERDICT: DOES NOT FIT")
+    else:
+        prec, w, level = chosen
+        headroom = budget - w - kv
+        tight = headroom < TIGHT_HEADROOM_GB_PER_GPU * gpus
+        conc = int((budget - w) // kv) if kv > 0 else None
+        print(f"VERDICT: FITS ({prec}, {level}) {'[TIGHT < 8 GB/GPU]' if tight else '[OK]'}")
+        print(f"Headroom: {headroom:.2f} GB | Worst-case full-context concurrency: {conc} req{'s' if conc != 1 else ''}")
+
+# Edit any parameter below and press Run:
+MODEL_NAME  = "Llama-3.3-70B-Instruct"
+GPU_TYPE    = "H100-80GB"
+GPU_COUNT   = 2
+CONTEXT_LEN = 32768
+UTIL        = 0.92
+KV_DTYPE    = "fp16"
+
+evaluate_fit(MODEL_NAME, GPU_TYPE, GPU_COUNT, CONTEXT_LEN, UTIL, KV_DTYPE)
+`;
+
+(function () {
+  const ta = $('#py-code'), out = $('#py-out'), st = $('#py-status');
+  ta.value = PYCODE;
+  let py = null, loading = null;
+  function load() {
+    if (loading) return loading;
+    st.textContent = 'loading Python via Pyodide (first run only)…';
+    loading = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+      s.onload = res;
+      s.onerror = () => rej(new Error('Could not load Pyodide from cdn.jsdelivr.net'));
+      document.head.appendChild(s);
+    }).then(() => loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/' }))
+      .then(p => { py = p; return py; });
+    return loading;
+  }
+  function tidy(msg) { const i = msg.indexOf('File "<exec>"'); return i < 0 ? msg : 'Traceback (most recent call last):\n  ' + msg.slice(i); }
+  $('#py-run').onclick = async () => {
+    $('#py-run').disabled = true;
+    let buf = '', ns = null;
+    try {
+      await load();
+      st.textContent = 'running…';
+      py.setStdout({ batched: s => { buf += s + '\n'; } });
+      py.setStderr({ batched: s => { buf += s + '\n'; } });
+      ns = py.globals.get('dict')();
+      const t0 = performance.now();
+      await py.runPythonAsync(ta.value, { globals: ns });
+      out.textContent = buf || '(no output)';
+      st.textContent = `done in ${((performance.now() - t0) / 1000).toFixed(1)} s · Python ${py.version}`;
+    } catch (e) {
+      out.textContent = py ? buf + tidy(String(e.message || e)) : String(e.message || e);
+      st.textContent = py ? 'error in the code (see output)' : 'Python could not load here (offline or blocked CDN). Use the Colab link below.';
+      loading = py ? loading : null;
+    } finally {
+      if (ns) ns.destroy();
+      $('#py-run').disabled = false;
+    }
+  };
+  $('#py-reset').onclick = () => { ta.value = PYCODE; };
+})();
+
+/* ---------- Split layout, section cross-links, back button & nav rail highlight ---------- */
+document.querySelectorAll('main section').forEach(sec => {
+  if (!sec.querySelector(':scope > .fig')) return;
+  const t = document.createElement('div'), f = document.createElement('div');
+  t.className = 'col-text'; f.className = 'col-fig';
+  [...sec.children].forEach(ch => { (ch.classList.contains('fig') ? f : t).appendChild(ch); });
+  sec.append(t, f); sec.classList.add('split');
+});
+
+(function () {
+  const skip = el => el.closest('a,svg,script,style,nav,button,.formula,textarea,pre');
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => /\b[Ss]ection (?:0?[1-9]|1[0-4])\b/.test(n.nodeValue) && !skip(n.parentElement) ? 1 : 2
+  });
+  const list = []; while (walk.nextNode()) list.push(walk.currentNode);
+  list.forEach(n => {
+    const span = document.createElement('span');
+    span.innerHTML = secLink(n.nodeValue.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+    n.replaceWith(...span.childNodes);
+  });
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'backbtn'; back.textContent = '← back'; back.hidden = true;
+  document.body.appendChild(back);
+  let ret = null;
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a || a.closest('nav')) return;
+    ret = window.scrollY; back.hidden = false;
+  }, true);
+  back.onclick = () => { if (ret !== null) window.scrollTo({ top: ret, behavior: 'smooth' }); ret = null; back.hidden = true; };
+})();
+
+(function () {
+  const links = [...document.querySelectorAll('nav.rail a')], secs = [...document.querySelectorAll('main section[id]')], rail = document.querySelector('nav.rail');
+  let cur = null, tick = 0;
+  function upd() {
+    tick = 0; const line = innerHeight * 0.3; let act = null;
+    for (const s of secs) { if (s.getBoundingClientRect().top <= line) act = s; else break; }
+    if (secs.length && secs[0].getBoundingClientRect().top > line) act = null;
+    if (act === cur) return; cur = act;
+    links.forEach(l => l.classList.toggle('on', !!act && l.getAttribute('href') === '#' + act.id));
+    const on = links.find(l => l.classList.contains('on'));
+    if (on && rail) {
+      const r = on.getBoundingClientRect(), rr = rail.getBoundingClientRect();
+      if (r.top < rr.top + 40 || r.bottom > rr.bottom - 40) rail.scrollTo({ top: rail.scrollTop + (r.top - rr.top) - rr.height / 2, behavior: RM ? 'auto' : 'smooth' });
+    }
+  }
+  addEventListener('scroll', () => { if (!tick) tick = requestAnimationFrame(upd); }, { passive: true });
+  addEventListener('resize', upd);
+  links.forEach(l => l.addEventListener('click', () => {
+    const s = document.querySelector(l.getAttribute('href'));
+    setTimeout(() => { cur = s; links.forEach(x => x.classList.toggle('on', x === l)); }, RM ? 0 : 700);
+  }));
+  upd();
+})();
+
+/* contrast guard: after any SVG redraw, re-colour labels that are too faint on what sits behind them */
+(function () {
+  const rgb = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+  const lum = c => { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; return .2126 * f(c.r) + .7152 * f(c.g) + .0722 * f(c.b); };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const mix = (f, b, a) => ({ r: f.r * a + b.r * (1 - a), g: f.g * a + b.g * (1 - a), b: f.b * a + b.b * (1 - a) });
+  const probe = document.createElement('span'); probe.style.display = 'none'; document.body.appendChild(probe);
+  const col = v => { probe.style.color = `var(${v})`; return rgb(getComputedStyle(probe).color); };
+  function bgOf(el) { while (el && el !== document.documentElement) { const c = rgb(getComputedStyle(el).backgroundColor); if (c && c.a > 0.5) return c; el = el.parentElement; } return col('--bg'); }
+  function fix(svg) {
+    if (!svg.isConnected) return;
+    const sr = svg.getBoundingClientRect(); if (!sr.width) return;
+    const ink = col('--ink'), onf = col('--on-fill'), page = bgOf(svg);
+    const shapes = [...svg.querySelectorAll('rect,circle,ellipse,polygon,path')];
+    const boxes = shapes.map(s => {
+      const cs = getComputedStyle(s), f = rgb(cs.fill); if (!f || f.a === 0) return null;
+      const own = parseFloat((s.getAttribute('style') || '').match(/(?:^|;)\s*opacity\s*:\s*([\d.]+)/)?.[1] ?? '1');
+      const op = own * (+cs.fillOpacity || 1) * f.a; if (op < 0.3) return null;
+      const r = s.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return null;
+      return { s, r, c: mix(f, page, Math.min(op, 1)) };
+    });
+    svg.querySelectorAll('text').forEach(t => {
+      if (t.dataset.of === undefined) t.dataset.of = t.style.fill || '';
+      t.style.fill = t.dataset.of;
+      const r = t.getBoundingClientRect(); if (!r.width) return;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      let bg = page;
+      for (let i = boxes.length - 1; i >= 0; i--) {
+        const b = boxes[i]; if (!b) continue;
+        if (!(b.s.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        if (cx >= b.r.left && cx <= b.r.right && cy >= b.r.top && cy <= b.r.bottom) {
+          let inside = true;
+          try { const m = b.s.getScreenCTM(); if (m && b.s.isPointInFill) { const q = new DOMPoint(cx, cy).matrixTransform(m.inverse()); inside = b.s.isPointInFill(q); } } catch (e) {}
+          if (inside) { bg = b.c; break; }
+        }
+      }
+      const tc = rgb(getComputedStyle(t).fill); if (!tc) return;
+      const vb = svg.viewBox && svg.viewBox.baseVal, sc = vb && vb.width ? sr.width / vb.width : 1;
+      const need = parseFloat(getComputedStyle(t).fontSize) * sc < 14 ? 4.5 : 3;
+      if (cr(mix(tc, bg, tc.a), bg) >= need) return;
+      const cands = [['var(--ink)', ink], ['var(--on-fill)', onf], ['#ffffff', { r: 255, g: 255, b: 255 }], ['#16141f', { r: 22, g: 20, b: 31 }]];
+      let best = null, bc = cr(mix(tc, bg, tc.a), bg);
+      for (const [v, c] of cands) { const x = cr(c, bg); if (x > bc + 0.05) { bc = x; best = v; } }
+      if (best) t.style.fill = best;
+    });
+  }
+  const pend = new Set(); let raf = 0;
+  const queue = svg => { pend.add(svg); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const a = [...pend]; pend.clear(); a.forEach(fix); }); };
+  document.querySelectorAll('main svg').forEach(svg => {
+    new MutationObserver(() => queue(svg)).observe(svg, { childList: true, subtree: true });
+    queue(svg);
+    ['animationend', 'transitionend'].forEach(ev => svg.addEventListener(ev, () => queue(svg), true));
+  });
+  addEventListener('resize', () => document.querySelectorAll('main svg').forEach(queue));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => document.querySelectorAll('main svg').forEach(queue));
+  new MutationObserver(() => document.querySelectorAll('main svg').forEach(queue)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})();
+</script>
+</body>
+</html>
