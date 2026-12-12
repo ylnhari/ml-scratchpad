@@ -886,13 +886,19 @@ function makeWorld(canvas){
   /* the frame loop */
   let last=performance.now(),running=true,userMoved=false;
   controls.addEventListener('start',()=>{userMoved=true;camAnim=null;});
-  const io=new IntersectionObserver(es=>{running=es[0].isIntersecting;if(running){last=performance.now();requestAnimationFrame(frame);}});io.observe(canvas);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&running){last=performance.now();requestAnimationFrame(frame);}});
+  let looping=false;
+  function kick(){if(looping||!running||document.hidden)return;looping=true;last=performance.now();requestAnimationFrame(frame);}
+  const io=new IntersectionObserver(es=>{running=es[0].isIntersecting;kick();});io.observe(canvas);
+  document.addEventListener('visibilitychange',kick);
   const tmp=new THREE.Vector3();
   function approach(k,rate,dt){const d=target[k]-state[k];if(RM){state[k]=target[k];return;}state[k]+=Math.sign(d)*Math.min(Math.abs(d),dt*rate);}
   function frame(now){
-    if(!running||document.hidden)return;
+    if(!running||document.hidden){looping=false;return;}
     const dt=Math.min(.05,(now-last)/1000)*speed;last=now;
+    advance(dt);
+    requestAnimationFrame(frame);
+  }
+  function advance(dt){
     state.t+=dt;
     approach('fold',0.55,dt);approach('smallV',1.6,dt);approach('bigV',1.6,dt);approach('reuseV',1.6,dt);
     if(camAnim){camAnim.t+=dt/camAnim.d;const e=ease(clamp(camAnim.t));camera.position.lerpVectors(camAnim.p0,camAnim.p1,e);controls.target.lerpVectors(camAnim.l0,camAnim.l1,e);if(camAnim.t>=1)camAnim=null;}
@@ -908,12 +914,11 @@ function makeWorld(canvas){
         if(L.on!==vis){L.el.classList.toggle('on',vis);L.on=vis;}
       }else if(L.on){L.el.classList.remove('on');L.on=false;}
     }
-    ui.tick&&ui.tick();
-    requestAnimationFrame(frame);
+    ui.tick&&ui.tick(dt);
   }
-  requestAnimationFrame(frame);
+  kick();
 
-  window.__mmc={camera,controls,state};
+  window.__mmc={camera,controls,state,advance(sec){for(let t=0;t<sec;t+=1/30)advance(1/30);}};
   return {
     state,setStep,
     setT(v){state.T=v;},
@@ -953,9 +958,8 @@ function stopPlay(){playing=false;$('#play').setAttribute('aria-pressed','false'
 $('#play').onclick=()=>{playing=!playing;$('#play').setAttribute('aria-pressed',String(playing));$('#play').textContent=playing?'Pause':'Play';playT=0;};
 [['0.5×',.5],['1×',1],['2×',2]].forEach(([l,v])=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=l;b.setAttribute('aria-pressed',String(v===1));
   b.onclick=()=>{speed=v;[...$('#speed').children].forEach(c=>c.setAttribute('aria-pressed',String(c===b)));};$('#speed').appendChild(b);});
-let lastTick=performance.now();
-ui.tick=function(){const now=performance.now(),dt=(now-lastTick)/1000;lastTick=now;
-  if(!playing||!world)return;playT+=dt*speed;
+ui.tick=function(dt){
+  if(!playing||!world)return;playT+=dt;
   if(playT>world.stepDuration(cur)+1.2){if(cur===STEPS.length-1)stopPlay();else go(cur+1);}
 };
 document.addEventListener('keydown',e=>{if(e.target.closest('input'))return;if(e.key==='ArrowRight'){stopPlay();go(cur+1);}if(e.key==='ArrowLeft'&&cur>0){stopPlay();go(cur-1);}});
