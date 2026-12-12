@@ -856,7 +856,7 @@ function makeWorld(){
 
   /* ---------- levels: 0 whole cache, 1 inside one cube, 2 one number ---------- */
   const st={level:0,open:null,cell:null,saved:null,leaving:false,tf:1,tfTo:1};
-  function setOpacity(a){for(const k of ['K','V']){const m=towers[k].material;m.transparent=a<0.999;m.opacity=a;m.depthWrite=a>0.5;}
+  function setOpacity(a){for(const k of ['K','V']){const m=towers[k].material,tr=a<0.999;if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true;}m.opacity=a;m.depthWrite=a>0.5;towers[k].castShadow=a>0.5;}
     restMat.opacity=0.16*a;poolMat.opacity=0.3*lay.m*a;}
   function openCube(k,l,h,b){
     if(play.on)stopPlay();
