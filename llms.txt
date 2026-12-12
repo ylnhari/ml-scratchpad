@@ -97,6 +97,21 @@ Shipping and running ML systems: pipelines, metrics, monitoring, skew and iterat
 
 Running a trained model fast: KV cache, batching, paged memory, speculative decoding, serving engines.
 
+- [vLLM Model Chooser, Visualized](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/) (interactive): How vLLM Model Chooser decides whether an LLM fits on a GPU setup: weights, memory budget, KV cache geometry, sliding windows, FP8 KV, dual format check, tight headroom, concurrency, and multi-GPU scaling.
+  - [01 Will it fit?](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#question)
+  - [02 Weights: parameters × bytes per parameter](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#weights)
+  - [03 The memory budget](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#budget)
+  - [04 The key/value (KV) cache per token](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#kv)
+  - [05 Sliding-window layers (and two config traps)](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#sliding)
+  - [06 Halving the cache with FP8 KV dtype](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#kvdtype)
+  - [07 The dual fit check and the 8 GB tight warning](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#fit)
+  - [08 Formats × GPUs: native silicon vs software path](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#quant)
+  - [09 Worst-case concurrency](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#concurrency)
+  - [10 Scaling from 1 to 8 GPUs](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#multigpu)
+  - [11 Provenance: where every number comes from](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#provenance)
+  - [12 It doesn't fit: what to change](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#fixes)
+  - [13 Run it yourself in Python](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#run)
+  - [14 Extras: terms and flags](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#extras)
 - [LLM Inference, Visualized](https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/) (interactive): The transformer, attention, KV cache, batching, parallelism, disaggregated serving and every other serving trick, as live step-through figures.
   - [00.1 The transformer, end to end](https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#architecture)
   - [00.2 Attention, the core idea](https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#attention-explained)

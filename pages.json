@@ -1,5 +1,32 @@
 [
   {
+    "path": "vllm-model-chooser-visualized/",
+    "title": "vLLM Model Chooser, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-12",
+    "tags": [
+      "inference",
+      "serving",
+      "gpu memory",
+      "quantization"
+    ],
+    "desc": "How vLLM Model Chooser decides whether an LLM fits on a GPU setup: weights, memory budget, KV cache geometry, sliding windows, FP8 KV, dual format check, tight headroom, concurrency, and multi-GPU scaling.",
+    "category": "inference",
+    "keywords": [
+      "gpu memory",
+      "kv cache",
+      "quantization",
+      "gpu-memory-utilization",
+      "sliding window",
+      "mla",
+      "gqa",
+      "concurrency",
+      "nvfp4",
+      "mxfp4",
+      "tensor parallel"
+    ]
+  },
+  {
     "path": "rules-of-ml-visualized/",
     "title": "Rules of ML, Visualized",
     "kind": "interactive",
