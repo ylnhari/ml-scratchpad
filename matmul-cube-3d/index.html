@@ -453,7 +453,7 @@ const STEPS=[
   body:()=>{const t=A[pick.i].map((a,k)=>`<span class="a">${a}</span>·<span class="b">${B[k][pick.j]}</span>`).join(' + ');
   return `<p>The products in one column add up straight down into the tile under them.</p>
   <div class="eq"><span class="c">C</span>[${pick.i}, ${pick.j}] = ${t} = <span class="c">${C[pick.i][pick.j]}</span></div>
-  <p class="dim">Click any green floor tile to pick another output.</p>`}},
+  <p class="dim">Tap any green floor tile to pick another output.</p>`}},
  {title:'Work is volume, data is the walls',
   body:()=>`<p>All 64 products at once. The inputs are the two walls; the work fills the space between them.</p>
   <div class="stats"><div class="stat"><b>32</b><span>numbers in (two 4 × 4 walls)</span></div><div class="stat"><b>64</b><span>multiply-adds (the volume)</span></div><div class="stat"><b>4</b><span>uses of each number (once per row or column it meets)</span></div></div>
@@ -687,7 +687,7 @@ function makeWorld(canvas){
       {pos:V(12.5,10.5,15),look:V(-.4,3.6,0)},
     ][step];
     const off=S3.pos.clone().sub(S3.look);
-    if(asp<1)off.multiplyScalar(Math.min(1.9,1.12/asp));                // tall screens: step back
+    if(asp<1)off.multiplyScalar(Math.min(1.8,0.98/asp));                // tall screens: step back
     const look=S3.look.clone();
     // on wide screens the card covers the left side: slide the view so the object sits in the free part
     const card=$('#card').getBoundingClientRect(),cw=canvas.clientWidth;
