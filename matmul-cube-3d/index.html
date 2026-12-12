@@ -869,13 +869,13 @@ function makeWorld(canvas){
   canvas.addEventListener('pointerup',e=>{
     if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6||state.step!==2)return;
     const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
-    ray.setFromCamera(ndc,camera);const hit=ray.intersectObject(mC)[0];
+    ray.setFromCamera(ndc,camera);mC.computeBoundingSphere();const hit=ray.intersectObject(mC)[0];
     if(hit){pick.i=Math.floor(hit.instanceId/N);pick.j=hit.instanceId%N;state.t=0;ui.refresh();}
   });
   canvas.addEventListener('pointermove',e=>{
     if(state.step!==2){canvas.style.cursor='';return;}
     const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
-    ray.setFromCamera(ndc,camera);canvas.style.cursor=ray.intersectObject(mC).length?'pointer':'';
+    ray.setFromCamera(ndc,camera);mC.computeBoundingSphere();canvas.style.cursor=ray.intersectObject(mC).length?'pointer':'';
   });
 
   /* resize */
