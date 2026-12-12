@@ -426,7 +426,7 @@ async function start3d(){
       return 0.5*Math.hypot(X,dims.y,dims.z)/Math.sin(Math.min(vf,hf)/2)*1.02;}
     const w=X,h=dir.y>0.9?dims.z:dims.y;
     const r=Math.max(w/2/Math.tan(hf/2),h/2/Math.tan(vf/2));
-    return r*1.1+Math.max(dims.z,4);
+    return r*1.25+Math.max(dims.z,4);
   }
   let tween=null,fitX=64,userMoved=false,refit=false;
   controls.addEventListener('start',()=>{userMoved=true;tween=null;});
@@ -451,7 +451,7 @@ async function start3d(){
     const w=stage.clientWidth,h=stage.clientHeight,px=(P.x+1)/2*w,py=(1-P.y)/2*h;
     const vis=P.z<1&&px>-20&&px<w+20&&py>-20&&py<h+20;el.style.visibility=vis?'visible':'hidden';el.style.transform=`translate(${px}px,${py}px)`;}
   function labels(){const X=dims.x/2,Y=dims.y/2,Z=S.KV_HEADS/2;
-    place(lab.x,0,-Y-1.5,Z,true);place(lab.y,-X-1.2,Y+1.5,Z,UI.view!=='top');place(lab.z,X+0.6,-Y,-Z+0.4,UI.view!=='front');
+    const T=UI.view==='top';place(lab.x,0,T?Y:-Y-1.5,T?Z+1.5:Z,true);place(lab.y,-X-1.2,Y+1.5,Z,!T);place(lab.z,X+1,T?Y:-Y,T?0:-Z+0.4,UI.view!=='front');
     place(lab.k,-X-1.2,Y-S.LAYERS/2,Z,UI.show!=='V'&&UI.view!=='top');place(lab.v,-X-1.2,-Y+S.LAYERS/2,Z,UI.show!=='K'&&UI.view!=='top');}
   /* resize with the box */
   function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();req();}
