@@ -184,6 +184,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 .stage canvas{display:block;width:100%;height:100%;outline:none;cursor:grab;touch-action:none}
 .stage canvas:active{cursor:grabbing}
 .stage canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
+[hidden]{display:none!important}
 .axis{position:absolute;left:0;top:0;pointer-events:none;font:600 12px var(--f-mono);color:var(--muted);white-space:nowrap;margin:-8px 0 0 -4px;visibility:hidden}
 .axis.slab{font-weight:700;color:var(--ink);margin-left:-70px}
 .tip{position:absolute;left:0;top:0;pointer-events:none;max-width:280px;font:500 12px/1.45 var(--f-mono);background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 9px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
@@ -476,7 +477,7 @@ async function start3d(){
   /* theme changes recolour the cubes */
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colors();req();});
 
-  view3d={rebuild(){build();layout();if(refit){refit=false;goView(UI.view,true);}req();}};
+  view3d={rebuild(){tip.hidden=true;build();layout();if(refit){refit=false;goView(UI.view,true);}req();}};
   build();layout();resize();goView('3d',true);
   seg($('#view'),[{l:'3D',v:'3d'},{l:'Front',v:'front'},{l:'Top',v:'top'}],'3d',v=>{userMoved=false;fitX=Math.max(64,dims.x);goView(v);});
   seg($('#show'),[{l:'K and V',v:'both'},{l:'K',v:'K'},{l:'V',v:'V'}],'both',v=>{UI.show=v;layout();req();});
