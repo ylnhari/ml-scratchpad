@@ -145,7 +145,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
       <h2>One request's KV cache</h2>
       <p>For every token it reads, the model stores a <b class="k">key</b> and a <b class="v">value</b> in every layer and every key/value head, so it never has to recompute them. One cube is one 16-token block of one layer and one head.</p>
       <div class="stats" id="stats"></div>
-      <div class="row"><span class="lab">tokens</span><input type="range" id="t-r" min="1" max="2048" step="1" value="400" aria-label="Tokens in the request"><output id="t-v">400</output></div>
+      <div class="row"><span class="lab">tokens</span><input type="range" id="t-r" min="1" max="2048" step="1" value="200" aria-label="Tokens in the request"><output id="t-v">200</output></div>
       <div class="row"><span class="lab">decode</span><button class="btn pri" id="play" type="button">▶ Play</button><span class="seg" id="speed" role="group" aria-label="Animation speed"></span></div>
       <div class="row"><span class="lab">layout</span><span class="seg" id="lay" role="group" aria-label="Layout"></span></div>
       <div class="row"><span class="lab">view</span><span class="seg" id="view" role="group" aria-label="Camera view"></span><span class="seg" id="show" role="group" aria-label="Show keys or values"></span></div>
@@ -183,7 +183,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
     <section id="cube">
       <h3>What you are looking at</h3>
       <p>The model is <strong>Llama-3.1-8B</strong>: 32 layers, each with 8 key/value heads of 128 numbers, stored in BF16 (2 bytes a number). Its 32 query heads share those 8, which is called grouped-query attention (GQA).</p>
-      <p><strong>Across</strong> are tokens, in blocks of 16: vLLM, the serving engine, hands out memory one 16-token block at a time. <strong>Up</strong> are the layers, <b class="k">keys</b> on top and <b class="v">values</b> below. <strong>Deep</strong> are the heads. The last block is only partly full; its empty part is still reserved.</p>
+      <p><strong>Across</strong> are tokens, in blocks of 16: vLLM, the serving engine, hands out memory one 16-token block at a time. <strong>Up</strong> are the layers; <b class="k">keys</b> and <b class="v">values</b> are two towers, side by side on a wide screen and stacked on a phone. <strong>Deep</strong> are the heads. The last block is only partly full; its empty part is still reserved.</p>
     </section>
     <section id="explore">
       <h3>Things to try</h3>
@@ -220,7 +220,7 @@ setTimeout(function(){if(window.__kvReady)return;if(window.__kvFlat)window.__kvF
 <script>
 /* ---------- model shape, the KV formula, controls that do not need three.js ---------- */
 var KV=(function(){
-const DEF={LAYERS:32,KV_HEADS:8,HEAD_DIM:128,BYTES:2,BLOCK:16,TOKENS:400};
+const DEF={LAYERS:32,KV_HEADS:8,HEAD_DIM:128,BYTES:2,BLOCK:16,TOKENS:200};
 const S=Object.assign({},DEF);
 const MAX_SHOW=32768;                  /* cubes per tower we draw at most (phones stay smooth) */
 const MAXT=2048;
@@ -674,9 +674,12 @@ function makeWorld(){
     phys=perm.slice(0,POOL/2);
     others=perm.slice(POOL/2).filter((s,i)=>hash(s,3)<0.62);
   }
-  const towerY=k=>k==='K'?L*PY+KVGAP:0;
+  const GAPX=3.2;let SIDE=true;
+  const towerW=()=>lerp(FILL.nb,POOL,lay.m)*PX;
+  const tOffX=k=>SIDE&&k==='V'?towerW()+GAPX:0;
+  const towerY=k=>!SIDE&&k==='K'?L*PY+KVGAP:0;
   function cubePos(k,b,l,h,out){
-    const x=lerp(b,phys[b]??b,lay.m)*PX;
+    const x=lerp(b,phys[b]??b,lay.m)*PX+tOffX(k);
     let y=towerY(k)+l*PY,z=h*PZ;
     if(lay.ex>0){
       if(lay.pull==='layer'&&l===lay.pullIdx)z+=lay.ex*(H*PZ+1.2);
@@ -685,8 +688,8 @@ function makeWorld(){
     return out.set(x,y,z).sub(lay.center);
   }
   function measure(){
-    const nb=calc().shownBlocks,wN=nb*PX,wP=POOL*PX;
-    const w=lerp(wN,wP,lay.m),hgt=2*L*PY+KVGAP,d=H*PZ;
+    SIDE=viewAspect()>1.15;const tw=towerW();
+    const w=SIDE?2*tw+GAPX:tw,hgt=SIDE?L*PY:2*L*PY+KVGAP,d=H*PZ;
     lay.ext.set(w,hgt,d);
     lay.center.set(w/2-PX/2,hgt/2-PY/2,d/2-PZ/2);
     catcher.position.set(0,-hgt/2-0.05,0);catcher.scale.set(w+40,d+60,1);
@@ -713,7 +716,7 @@ function makeWorld(){
     /* other requests' blocks, shown only in the GPU memory layout */
     let q=0;
     if(lay.m>0.01){const hgt=L*PY-0.12;for(const k of ['K','V'])for(const s of others){
-      P.set(s*PX,towerY(k)+(L-1)*PY/2,(H-1)*PZ/2).sub(lay.center);SC.set(BW*0.96,hgt,H*PZ-0.2);M4.compose(P,Q,SC);pool.setMatrixAt(q++,M4);}}
+      P.set(s*PX+tOffX(k),towerY(k)+(L-1)*PY/2,(H-1)*PZ/2).sub(lay.center);SC.set(BW*0.96,hgt,H*PZ-0.2);M4.compose(P,Q,SC);pool.setMatrixAt(q++,M4);}}
     pool.count=q;pool.instanceMatrix.needsUpdate=true;poolMat.opacity=0.3*lay.m;poolMat.color.copy(COL.ghost);
   }
   function colourTowers(){
@@ -772,7 +775,7 @@ function makeWorld(){
     if(Math.abs(dir.x)<0.1)return Math.max(ext.x/2/Math.tan(hf/2),ext.y/2/Math.tan(vf/2))*1.12+ext.z;
     return 0.5*ext.length()/Math.sin(Math.min(vf,hf)/2)*0.98;
   }
-  function viewFor(v){measure();const d=DIRS[v],c=new THREE.Vector3(0,0,lay.pull!=='none'&&lay.exTo>0?2:0);return {pos:d.clone().multiplyScalar(fitDist(d,lay.ext)).add(c),tgt:c};}
+  function viewFor(v){setFill();measure();const d=DIRS[v],c=new THREE.Vector3(0,0,lay.pull!=='none'&&lay.exTo>0?2:0);return {pos:d.clone().multiplyScalar(fitDist(d,lay.ext)).add(c),tgt:c};}
   let W=1,Hh=1,offX=0;
   function viewAspect(){return Math.max(0.3,(W-offX*2)/Hh);}
   function resize(){
@@ -792,12 +795,13 @@ function makeWorld(){
   const tmpV=new THREE.Vector3();
   function labels(){
     const l0=st.level===0&&!st.leaving,X=lay.ext.x/2,Y=lay.ext.y/2,Z=lay.ext.z/2,top=UI.view==='top';
-    const kY=towerY('K')+(L-1)*PY/2-lay.center.y,vY=(L-1)*PY/2-lay.center.y;
-    place(lab('ax','ax',lay.m>0.5?'GPU memory, one slot per block →':'tokens, 16 per block →'),tmpV.set(0,-Y-0.9,Z+0.6),l0);
+    const kY=towerY('K')+(L-1)*PY/2-lay.center.y,vY=(L-1)*PY/2-lay.center.y,tw=towerW();
+    const kP=SIDE?tmpV.clone().set(tw/2-PX/2-lay.center.x,Y+1.0,Z):new THREE.Vector3(-X-2.4,kY,Z),vP=SIDE?new THREE.Vector3(tw+GAPX+tw/2-PX/2-lay.center.x,Y+1.0,Z):new THREE.Vector3(-X-2.4,vY,Z);
+    place(lab('ax','ax',lay.m>0.5?'GPU memory, one slot per block →':'tokens, 16 per block →'),tmpV.set(SIDE?tw/2-PX/2-lay.center.x:0,-Y-0.9,Z+0.6),l0);
     place(lab('ay','ax','layers ↑'),tmpV.set(-X-1.6,Y+0.6,Z),l0&&!top);
     place(lab('az','ax','heads'),tmpV.set(X+1.4,-Y,0),l0&&UI.view!=='front');
-    place(lab('k','pill k','K · keys'),tmpV.set(-X-2.4,kY,Z),l0&&!top&&UI.show!=='V');
-    place(lab('v','pill v','V · values'),tmpV.set(-X-2.4,vY,Z),l0&&!top&&UI.show!=='K');
+    place(lab('k','pill k','K · keys'),kP,l0&&UI.show!=='V'&&(SIDE||!top));
+    place(lab('v','pill v','V · values'),vP,l0&&UI.show!=='K'&&(SIDE||!top));
     place(lab('oth','pill','other requests'),tmpV.set(X*0.55,Y+0.8,0),l0&&lay.m>0.6&&others.length>0);
     const nb=calc().shownBlocks,f=fillOf(nb-1);
     if(f<1){cubePos('K',nb-1,L-1,H-1,tmpV);tmpV.x+=BW/2;tmpV.y+=1.1;}
@@ -828,17 +832,17 @@ function makeWorld(){
     let n=0;
     if(play.on&&st.level===0){
       const nb=calc().shownBlocks,band=play.p*(L+3)-1.5;
-      const hot=COL.dark?1:0.75;
+      const hot=COL.dark?1.25:0.9;
       for(const k of ['K','V']){if(!(UI.show==='both'||UI.show===k))continue;const c0=k==='K'?COL.k0:COL.v0;
         for(let l=Math.max(0,Math.floor(band-1));l<=Math.min(L-1,Math.ceil(band+1));l++){const w=clamp(1-Math.abs(l-band)/1.4);if(w<0.05)continue;
           for(let b=0;b<nb;b++)for(let h=0;h<H;h++){if(n>=glow.instanceMatrix.count)break;
             const a=attention(b,h,nb)*w*hot;if(a<0.08)continue;
             cubePos(k,b,l,h,P);const f=fillOf(b);if(f<1)P.x-=(1-f)*BW/2;
-            SC.set(BW*f*1.06,LH*1.12,HD*1.06);M4.compose(P,Q,SC);glow.setMatrixAt(n,M4);
+            SC.set(BW*f*1.1,LH*1.25,HD*1.1);M4.compose(P,Q,SC);glow.setMatrixAt(n,M4);
             C.copy(c0).lerp(COL.white,b===nb-1?0.7:0.35).multiplyScalar(a);glow.setColorAt(n,C);n++;}}}
     }
     glow.count=n;glow.instanceMatrix.needsUpdate=true;if(glow.instanceColor)glow.instanceColor.needsUpdate=true;
-    glowMat.blending=COL.dark?THREE.AdditiveBlending:THREE.NormalBlending;glowMat.opacity=COL.dark?0.9:0.45;
+    glowMat.blending=COL.dark?THREE.AdditiveBlending:THREE.NormalBlending;glowMat.opacity=COL.dark?1:0.6;
   }
   function addToken(){
     const nb0=calc().blocks;
