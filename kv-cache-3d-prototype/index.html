@@ -760,6 +760,7 @@ function makeWorld(){
       SC.set(lerp(BW/PL.C,sx,e),lerp(LH,hgt,e),lerp(HD/PL.R,sz,e));
       M4.compose(P,Q,SC);plate.setMatrixAt(i,M4);
       if(PL.valid[i]){const a=clamp(Math.abs(v)/1.6);C.copy(COL.mid).lerp(v<0?COL.neg:COL.pos,Math.pow(a,0.6));}else C.copy(COL.ghost);
+      if(st.level===2&&st.cell&&!(st.cell.r===r&&st.cell.c===c))C.lerp(COL.bg,st.cell.r===r?0.35:0.72);
       plate.setColorAt(i,C);}
     plate.count=n;plate.instanceMatrix.needsUpdate=true;plate.instanceColor.needsUpdate=true;
   }
@@ -815,7 +816,7 @@ function makeWorld(){
     const l1=st.level>=1&&PL.u>0.85;
     for(let r=0;r<32;r++){const e=lab('r'+r,'row');
       const show=l1&&r<PL.R&&(PL.R<=16||r%4===0);
-      if(show){const t=st.open.b*S.BLOCK+r;e.innerHTML=t<S.TOKENS?`${t+1} · <i>${word(t)}</i>`:`${t+1} · empty`;cellBase(r,0,tmpV);tmpV.x-=0.25;}
+      if(show){const t=st.open.b*S.BLOCK+r,html=t<S.TOKENS?`${t+1} · <i>${word(t)}</i>`:`${t+1} · empty`;if(e.dataset.t!==html){e.innerHTML=html;e.dataset.t=html;}cellBase(r,0,tmpV);tmpV.x-=0.25;}
       place(e,tmpV,show);}
     cellBase(-1.3,(PL.C-1)/2,tmpV);
     place(lab('cols','ax',`${PL.C} numbers per token →`),tmpV,l1&&st.level===1);
@@ -883,10 +884,10 @@ function makeWorld(){
     st.level=2;st.cell={r,c};
     cellBase(r,c,P);const hgt=0.05+Math.abs(PL.val[r*PL.C+c])*0.75;
     pick.position.set(P.x,P.y+hgt/2,P.z);pick.scale.set(PL.cpx*1.05,hgt+0.08,PL.rpz*1.05);pick.visible=true;
-    if(!stay)flyTo(new THREE.Vector3(P.x+0.6,P.y+hgt+2.6,P.z+3.6),new THREE.Vector3(P.x,P.y+hgt/2,P.z),1.2);
-    ui();
+    if(!stay)flyTo(new THREE.Vector3(P.x+1.2,P.y+hgt+4.2,P.z+5.8),new THREE.Vector3(P.x,P.y+hgt/2,P.z),1.2);
+    writePlate();ui();
   }
-  function toCube(){if(st.level!==2)return;st.level=1;pick.visible=false;
+  function toCube(){if(st.level!==2)return;st.level=1;pick.visible=false;writePlate();
     const dir=new THREE.Vector3(0,0.8,0.6).normalize(),w=PL.C*PL.cpx;
     const vf=THREE.MathUtils.degToRad(camera.fov),hf=2*Math.atan(Math.tan(vf/2)*viewAspect());
     const d=Math.max(w/2/Math.tan(hf/2)*1.32,(PL.R*PL.rpz+3)/2/Math.tan(vf/2)*1.5);
@@ -934,7 +935,7 @@ function makeWorld(){
     }
     $('#hint').textContent=st.level===0?'Drag to turn · tap a cube, or pinch into it, to open it':st.level===1?'Tap a bar, or pinch into it · pinch out or Esc to go back':'Pinch out or Esc to go back';
   }
-  const fmtNum=v=>{if(v===0)return '0';const a=Math.abs(v);let s=a>=100?a.toFixed(1):a>=1?a.toPrecision(5):a.toPrecision(4);s=s.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');return (v<0?'−':'')+s;};
+  const fmtNum=v=>{if(v===0)return '0';const a=Math.abs(v);let s=a>=100?a.toFixed(2):a.toPrecision(7);s=s.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');return (v<0?'−':'')+s;};
 
   /* ---------- pointer: hover tip, tap to open, pinch or scroll to dive ---------- */
   const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),tip=$('#tip');
@@ -973,7 +974,7 @@ function makeWorld(){
     else if(st.level===1){const h=hitAt(last.x,last.y);
       if(h&&h.kind==='cell'&&h.dist<2.4&&PL.valid[h.r*PL.C+h.c])openCell(h.r,h.c);
       else if(camera.position.distanceTo(PL.centre)>PL.C*PL.cpx*2.4)toCache();}
-    else if(st.level===2&&camera.position.distanceTo(controls.target)>11)toCube();
+    else if(st.level===2&&camera.position.distanceTo(controls.target)>16)toCube();
   }
   canvas.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();if(st.level===2)toCube();else toCache();return;}
