@@ -794,7 +794,7 @@ function makeWorld(canvas){
       setI(bC,idx,_p,qC,_s.set(s,s,s),_c);
       // step 5 columns (glass) for the lit band
       let ch=0;if(state.step===4){const band=r;ch=t5>band*RT&&t5<band*RT+RT*1.6?Math.sin(Math.PI*clamp((t5-band*RT)/(RT*1.6))):0;}
-      setI(bCol,idx,_p.set(r*SB,byOf(G-1)-SB/2+G*SB*ch*sc/2,c*SB),Q0,_s.set(SB*.9,G*SB*ch*sc,SB*.9),COL.p);
+      const cz=ch*sc>.01?1:0;setI(bCol,idx,_p.set(r*SB,byOf(G-1)-SB/2+G*SB*ch*sc/2,c*SB),Q0,_s.set(SB*.9*cz,G*SB*ch*sc,SB*.9*cz),COL.p);
     }
     bA.instanceMatrix.needsUpdate=bB.instanceMatrix.needsUpdate=bC.instanceMatrix.needsUpdate=bCol.instanceMatrix.needsUpdate=true;
     bA.instanceColor.needsUpdate=bB.instanceColor.needsUpdate=bC.instanceColor.needsUpdate=true;
@@ -857,7 +857,7 @@ function makeWorld(canvas){
     }
     for(let i=0;i<D;i++)for(let j=0;j<D;j++)for(let k=0;k<D;k++){
       const idx=(i*D+j)*D+k;const on=Math.min(clamp(T-(D-1-i)),clamp(T-(D-1-j)));
-      const s=SR*.6*on*sc;setI(rP,idx,_p.set(i*SR,ryOf(k),j*SR),Q0,_s.set(s,s,s),COL.p);
+      const s=SR*.8*on*sc;setI(rP,idx,_p.set(i*SR,ryOf(k),j*SR),Q0,_s.set(s,s,s),COL.p);
     }
     rA.instanceMatrix.needsUpdate=rB.instanceMatrix.needsUpdate=rC.instanceMatrix.needsUpdate=rP.instanceMatrix.needsUpdate=true;
     rA.instanceColor.needsUpdate=rB.instanceColor.needsUpdate=rC.instanceColor.needsUpdate=rP.instanceColor.needsUpdate=true;
