@@ -43,7 +43,7 @@
 
 <section id="example">
   <div class="sh"><span class="n">00</span><h2>The worked example</h2></div>
-  <p class="cap">Llama-3.1-8B-Instruct in BF16 on one NVIDIA H100 80 GB, with vLLM's default flags except where noted. Change any of these in §09 and re-run the code.</p>
+  <p class="cap">Llama-3.1-8B-Instruct in BF16 on one NVIDIA H100 80 GB, with vLLM's default flags except where noted. Change any of these in <a href="#run">section 9</a> and re-run the code.</p>
   <details class="code"><summary>The notebook's setup cell</summary><pre id="code-setup"></pre></details>
   <div class="fig"><div id="ex-cards" class="excards"></div></div>
 </section>
@@ -137,7 +137,7 @@
 
 <section id="limits">
   <div class="sh"><span class="n">07</span><h2>The three concurrency limits</h2></div>
-  <p class="cap">"How many users at once?" has several answers, and the smallest wins. Short requests hit <code>--max-num-seqs</code>; long ones run out of KV pool. <code>--max-num-batched-tokens</code> never limits how many run, only how fast prompts get in. The pool here follows the settings you chose in §04.</p>
+  <p class="cap">"How many users at once?" has several answers, and the smallest wins. Short requests hit <code>--max-num-seqs</code>; long ones run out of KV pool. <code>--max-num-batched-tokens</code> never limits how many run, only how fast prompts get in. The pool here follows the settings you chose in <a href="#pool">section 4</a>.</p>
   <details class="code"><summary>The notebook's code</summary><pre id="code-limits"></pre></details>
   <div class="fig">
     <div class="controls"><span class="mono" style="font-size:12px;color:var(--muted)">--max-num-seqs</span><div class="seg" id="lm-seg"></div></div>

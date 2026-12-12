@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>vLLM Memory, Visualized</title>
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
@@ -226,7 +227,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 
 <section id="example">
   <div class="sh"><span class="n">00</span><h2>The worked example</h2></div>
-  <p class="cap">Llama-3.1-8B-Instruct in BF16 on one NVIDIA H100 80 GB, with vLLM's default flags except where noted. Change any of these in §09 and re-run the code.</p>
+  <p class="cap">Llama-3.1-8B-Instruct in BF16 on one NVIDIA H100 80 GB, with vLLM's default flags except where noted. Change any of these in <a href="#run">section 9</a> and re-run the code.</p>
   <details class="code"><summary>The notebook's setup cell</summary><pre id="code-setup"></pre></details>
   <div class="fig"><div id="ex-cards" class="excards"></div></div>
 </section>
@@ -320,7 +321,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 
 <section id="limits">
   <div class="sh"><span class="n">07</span><h2>The three concurrency limits</h2></div>
-  <p class="cap">"How many users at once?" has several answers, and the smallest wins. Short requests hit <code>--max-num-seqs</code>; long ones run out of KV pool. <code>--max-num-batched-tokens</code> never limits how many run, only how fast prompts get in. The pool here follows the settings you chose in §04.</p>
+  <p class="cap">"How many users at once?" has several answers, and the smallest wins. Short requests hit <code>--max-num-seqs</code>; long ones run out of KV pool. <code>--max-num-batched-tokens</code> never limits how many run, only how fast prompts get in. The pool here follows the settings you chose in <a href="#pool">section 4</a>.</p>
   <details class="code"><summary>The notebook's code</summary><pre id="code-limits"></pre></details>
   <div class="fig">
     <div class="controls"><span class="mono" style="font-size:12px;color:var(--muted)">--max-num-seqs</span><div class="seg" id="lm-seg"></div></div>
@@ -605,10 +606,13 @@ const path=(pts)=>pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)
     loading=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';s.onload=res;s.onerror=()=>rej(new Error('could not load Pyodide'));document.head.appendChild(s);})
       .then(()=>loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'})).then(p=>{py=p;st.textContent='loading NumPy…';return p.loadPackage('numpy');}).then(()=>py);
     return loading;}
-  $('#py-run').onclick=async()=>{$('#py-run').disabled=true;try{await load();st.textContent='running…';let buf='';py.setStdout({batched:s=>{buf+=s+'\n';}});py.setStderr({batched:s=>{buf+=s+'\n';}});
-      const t0=performance.now();await py.runPythonAsync(ta.value);out.textContent=buf||'(no output)';st.textContent=`done in ${((performance.now()-t0)/1000).toFixed(1)} s · Python ${py.version}`;}
-    catch(e){out.textContent=String(e.message||e);st.textContent=py?'error in the code (see output)':'Python could not load here. Use the Colab link above, or open this page from GitHub Pages.';loading=py?loading:null;}
-    finally{$('#py-run').disabled=false;}};
+  /* keep only the user's own frames: drop Pyodide's internal lines above File "<exec>" */
+  function tidy(msg){const i=msg.indexOf('File "<exec>"');return i<0?msg:'Traceback (most recent call last):\n  '+msg.slice(i);}
+  $('#py-run').onclick=async()=>{$('#py-run').disabled=true;let buf='',ns=null;try{await load();st.textContent='running…';py.setStdout({batched:s=>{buf+=s+'\n';}});py.setStderr({batched:s=>{buf+=s+'\n';}});
+      ns=py.globals.get('dict')(); /* a fresh namespace each run, so a deleted line cannot leave an old value behind */
+      const t0=performance.now();await py.runPythonAsync(ta.value,{globals:ns});out.textContent=buf||'(no output)';st.textContent=`done in ${((performance.now()-t0)/1000).toFixed(1)} s · Python ${py.version}`;}
+    catch(e){out.textContent=py?buf+tidy(String(e.message||e)):String(e.message||e);st.textContent=py?'error in the code (see output)':'Python could not load here. Use the Colab link above, or open this page from GitHub Pages.';loading=py?loading:null;}
+    finally{if(ns)ns.destroy();$('#py-run').disabled=false;}};
   $('#py-reset').onclick=()=>{ta.value=PYCODE;};})();
 
 /* ---------- code panels ---------- */
