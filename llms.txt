@@ -317,6 +317,7 @@ How numbers are stored, and how models are shrunk to fewer bits.
 
 The hardware stack under the models, and how to test services under load.
 
+- [The Matmul Cube: one GPU matrix multiply in 3D](https://ylnhari.github.io/ml-scratchpad/matmul-cube-3d/) (interactive): A matrix multiply folded into a 3D cube: one output is a column, work is the volume, and a GPU tile walks down k through shared memory and tensor cores.
 - [Load Testing, Visualized](https://ylnhari.github.io/ml-scratchpad/load-testing-visualized/) (interactive): Open vs closed load and coordinated omission, arrival patterns, queueing laws, the six test types, what to watch (CPU throttling, GC, GPU metrics, probes), sizing, autoscaling lag, guardrails and LLM serving, as live simulations.
   - [01 Open vs closed load, and the lie called coordinated omission](https://ylnhari.github.io/ml-scratchpad/load-testing-visualized/#open-closed)
   - [02 How requests arrive: constant, Poisson, bursty](https://ylnhari.github.io/ml-scratchpad/load-testing-visualized/#arrivals)
