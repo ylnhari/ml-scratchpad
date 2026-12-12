@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules of ML, Visualized</title>
+<meta name="description" content="Interactive guide to Martin Zinkevich's 43 Rules of Machine Learning: the four-step approach, terminology, heuristics vs ML, pipelines and independent tests, freshness and silent failures, proxy objectives, feature scaling, model deltas, training-serving skew, Phase III refinement, and how the rules map to LLM systems today.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  
+/* layout: sticky left rail + one wide column of live figures; text is captions only */
+  --bg:#f6f5f9; --surface:#ffffff; --surface-2:#efedf5; --ink:#1c1a2b; --muted:#66637d; --line:#e2dfeb;
+  --accent:#6a4fd0; --accent-soft:#ece6ff; --on-accent:#ffffff; --on-fill:#1c1a2b;
+  --g0:#ffaa9c; --g1:#ffd073; --g2:#f5a3d6; --g3:#86dbbf;
+  --ok:#1f7d52; --bad:#c9302c; --idle:#d9d6e3;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+    --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+    --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+    --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12111a; --surface:#1b1a26; --surface-2:#24222f; --ink:#ece9f6; --muted:#a19db6; --line:#2f2c3d;
+  --accent:#b7a3ff; --accent-soft:#2c2647; --on-accent:#1c1a2b; --on-fill:#1c1a2b;
+  --g0:#ff9e8f; --g1:#ffcf6b; --g2:#f29bd0; --g3:#7ed6b8;
+  --ok:#5fd39a; --bad:#ff6b6b; --idle:#3a3749; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body)}
+a{color:var(--accent)}
+
+h1{font:800 clamp(34px,5vw,58px)/1.02 var(--f-display);margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}
+.dek{color:var(--muted);max-width:70ch;margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px;font:500 13px var(--f-mono)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block}
+.wrap{max-width:1640px;margin:0 auto;padding:0 24px 60px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px}
+nav.rail{position:sticky;top:16px;align-self:start;font-size:13.5px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+nav.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+nav.rail a{display:flex;gap:8px;padding:5px 8px;border-radius:7px;text-decoration:none;color:var(--muted)}
+nav.rail a b{font:600 12px var(--f-mono);color:var(--accent);min-width:20px}
+nav.rail a:hover,nav.rail a.on{background:var(--surface);color:var(--ink)}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}nav.rail{display:none}}
+@media (max-width:700px){.svgbox::before{content:'swipe sideways to see the whole figure →';display:block;position:sticky;left:0;font:600 11px var(--f-mono);color:var(--muted);margin:0 0 4px}}
+.wrap>*{min-width:0}
+section{padding:30px 0 10px;scroll-margin-top:10px}
+.sh{display:block}
+.sh .n{display:block;margin-bottom:4px}
+.sh .n{font:700 13px var(--f-mono);color:var(--accent)}
+h2{font:700 26px/1.15 var(--f-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.cap{color:var(--muted);margin:6px 0 0;max-width:80ch}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.fig svg{width:100%;height:auto;display:block}
+.svgbox{overflow-x:auto}
+.svgbox svg{min-width:640px}
+.e2cfg{display:inline-flex;align-items:center;gap:6px}.e2cfg>.mono{font-size:11.5px;color:var(--muted)}.e2cfg .seg .btn{font-size:12px;padding:3px 8px}
+.backbtn{position:fixed;right:18px;bottom:18px;z-index:50;font:600 12px var(--f-mono,monospace);padding:6px 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)}a.xref{color:var(--accent);text-decoration:underline dotted;text-underline-offset:3px}
+.spd{display:inline-flex;align-items:center;gap:2px;font:500 11px var(--f-mono,monospace);color:var(--muted)}.spd button{font:600 11px var(--f-mono,monospace);padding:2px 5px;border-radius:6px;border:1px solid var(--surface-2);background:transparent;color:var(--muted);cursor:pointer}.spd button[aria-pressed=true]{background:var(--accent);color:var(--on-fill);border-color:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--surface-2);padding:3px;border-radius:10px}
+.btn{font:500 13.5px var(--f-body);padding:6px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);cursor:pointer}
+.btn.solid{background:var(--surface-2);border-color:var(--line)}
+.btn:hover{border-color:var(--line)}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.glossc{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:2px 14px;margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--surface-2);font:400 12px/1.5 var(--f-body);color:var(--muted)}.glossc b{font:600 12px var(--f-mono);color:var(--ink);margin-right:6px}
+.gl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px 22px;margin:16px 0 0}.gl-i{padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);scroll-margin-top:20px}.gl-i:target{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.gl-i dt{font-weight:700;margin-bottom:3px}.gl-i dd{margin:0;color:var(--muted);font-size:14px;line-height:1.5}a.gl{color:inherit;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.stat{background:var(--surface-2);border-radius:10px;padding:7px 12px;min-width:120px}
+.stat b{display:block;font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.good b{color:var(--ok)} .stat.warn b{color:var(--bad)}
+.note{font:500 13.5px var(--f-body);color:var(--ink);background:var(--accent-soft);border-radius:10px;padding:8px 12px;margin-top:10px}
+label.ctl{display:grid;gap:3px;font-size:12px;color:var(--muted)}
+select,input[type=range]{font:500 13px var(--f-body);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+input[type=range]{padding:0;accent-color:var(--accent);width:170px}
+.mono{font-family:var(--f-mono)}
+.fgl{float:right;margin:0 0 4px 16px;padding:4px 10px;border-left:2px solid var(--accent);font:500 12px/1.5 var(--f-display);color:var(--muted)}.fgl b{color:var(--ink)}
+.formula{font:500 13.5px/1.6 var(--f-mono);background:var(--surface-2);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere;margin-top:10px}
+.formula b{color:var(--accent)}
+svg text{font-family:var(--f-mono);fill:var(--ink);font-size:12px}
+svg .lbl{font-size:10.5px;fill:var(--muted);letter-spacing:.06em}
+svg .big{font-size:15px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{font:500 11.5px var(--f-mono);padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{outline:2px solid var(--ink)}
+.chip.q{color:var(--muted);border-style:dashed}
+.chips.rules{margin-top:10px;gap:5px}
+.chips.rules .chip{cursor:default;white-space:normal;text-align:left;line-height:1.35;border-radius:8px;padding:3px 9px}
+.spec{display:grid;gap:10px}
+.spec-row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center}
+.spec-k{font:600 12px var(--f-mono);color:var(--muted);letter-spacing:.05em}
+.pills{display:flex;flex-wrap:wrap;gap:6px;min-height:32px}
+.pill{font:600 14px var(--f-mono);padding:5px 10px;border-radius:8px;background:var(--surface-2);border:1.5px solid var(--line)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);border-color:var(--ok)}
+.pill.no{background:color-mix(in srgb,var(--bad) 15%,transparent);border-color:var(--bad);text-decoration:line-through}
+.pill.fix{border-style:dashed;border-color:var(--accent);background:var(--accent-soft)}
+.pill.draft{border-color:var(--g1)}
+.pill.ver{border-color:var(--g0)}
+@media (max-width:560px){.spec-row{grid-template-columns:1fr}}
+@keyframes pdIn{from{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.08)}to{opacity:1;transform:none}}
+.part{margin-top:30px;padding-top:18px;border-top:2px solid var(--ink)}
+.part span{font:700 12px var(--f-mono);color:var(--accent);letter-spacing:.14em}
+.part h3{font:800 32px/1.1 var(--f-display);margin:2px 0 0;letter-spacing:-.01em}
+nav.rail li.grp{font:700 10.5px var(--f-mono);color:var(--muted);letter-spacing:.12em;padding:12px 8px 3px}
+nav.rail a.sub{padding:3px 8px 3px 22px;font-size:12.5px}
+table.sum{width:100%;min-width:640px;border-collapse:collapse;font-size:13.5px}
+table.sum th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.sum td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sum td.k{font-weight:700}
+table.sum td.ok{color:var(--ok);font-weight:600}
+table.sum td.no{color:var(--bad);font-weight:600}
+/* wide screens: text column (sticky) beside the figure column */
+@media (min-width:1280px){
+  section.split{display:grid;grid-template-columns:minmax(300px,370px) minmax(0,1fr);gap:44px;align-items:start}
+}
+@media (min-width:1280px) and (max-width:1439px){
+  section.split{grid-template-columns:290px minmax(0,1fr);gap:32px}
+}
+@media (min-width:1280px){
+  section.split .svgbox svg{min-width:0}
+  section.split table.sum{min-width:0}
+  section.split>.col-text{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  section.split>.col-fig{min-width:0}
+  section.split>.col-fig>.fig:first-child{margin-top:0}
+  section.split .col-text .note{margin-top:14px}
+  .dek{max-width:90ch}
+}
+.col-text .cap{max-width:none}
+/* text column is the reading column: larger type on wide screens, where the figure leaves room */
+@media (min-width:1280px){body{font-size:16px}.note{font-size:15px;line-height:1.55}nav.rail a{font-size:14px}.col-text .cap,.col-text li,.col-text .note{font-size:17px;line-height:1.6}.col-text h2{font-size:30px}.notation .cap,.notation dd,.part .cap{font-size:17px}.nota-h{font-size:20px}}
+@media (min-width:1900px){.col-text .cap,.col-text li,.col-text .note{font-size:18.5px}.notation .cap,.notation dd,.part .cap{font-size:18px}}
+ul.cap{padding-left:20px}
+header.top{padding:40px 0 8px}
+.wrap{padding-top:0}
+nav.rail{margin-top:44px;max-height:calc(100vh - 60px)}
+.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.parts a{display:block;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s,transform .15s}
+.parts a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.parts span{font:700 11px var(--f-mono);letter-spacing:.12em;color:var(--accent)}
+.parts b{display:block;font:700 18px var(--f-display);margin:2px 0 4px}
+.parts small{display:block;color:var(--muted);font-size:13px;line-height:1.45}
+@media (max-width:700px){.parts{grid-template-columns:1fr}}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 6px);border:1px solid var(--muted)}
+.legend .lk{color:var(--muted);font-family:var(--f-body)}
+.notation{display:grid;grid-template-columns:300px minmax(0,1fr);gap:28px;align-items:center;margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+.notation svg{width:100%;height:auto}
+.nota-h{font:700 17px var(--f-display);margin:0 0 4px}
+.notation dl{display:grid;grid-template-columns:28px 1fr;gap:6px 10px;margin:0}
+.notation dt{font:800 18px var(--f-mono);color:var(--accent)}
+.notation dd{margin:0;color:var(--ink)}
+@media (max-width:760px){.notation{grid-template-columns:1fr}}
+ul.rows{margin:6px 0;padding-left:20px}
+ul.rows li{margin:2px 0}
+footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+.sub-h{font-size:18px;margin:22px 0 4px;font-weight:800}
+.to{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:4px 0 8px;font:500 13px/1.45 var(--f-body);color:var(--ink);max-width:90ch}.to span{white-space:normal}.to .g{color:var(--ok)}.to .c{color:var(--bad)}.to .u,.to .x{color:var(--muted)}.v{font:800 10.5px var(--f-mono);letter-spacing:.04em;padding:2px 7px;border-radius:5px;color:#fff}.v-d{background:#1f7d52}.v-t{background:#5b3fc4}.v-c{background:#9a5a06}
+.qa{display:grid;gap:8px;margin-top:14px;max-width:110ch}
+.qa details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.qa details[open]{border-color:var(--accent)}
+.qa summary{cursor:pointer;font-weight:600;list-style:none}
+.qa summary::before{content:'+';display:inline-block;width:18px;font:700 15px var(--f-mono);color:var(--accent)}
+.qa details[open] summary::before{content:'−'}
+.qa p{margin:8px 0 2px 18px;color:var(--ink)}
+.cap .mono{overflow-wrap:anywhere}
+svg text{font-variant-ligatures:none}
+.pill{font:600 13px var(--f-sans,inherit);padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;align-self:flex-end}
+.pill:hover{border-color:var(--accent)}
+.chunkview{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;line-height:2.05;font-size:15px;max-height:none}
+.chunkview p{margin:0 0 6px}.chunkview .cv-h{font:800 12px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:8px 0 2px}
+.cv-w{border-bottom:4px solid var(--c);padding-bottom:1px}.cv-ov{background:repeating-linear-gradient(135deg,transparent 0 4px,color-mix(in srgb,var(--accent) 22%,transparent) 4px 8px)}
+.cv-tag{display:inline-block;font:800 11px var(--f-mono);color:var(--on-fill);padding:0 6px;border-radius:6px;margin-right:4px;line-height:1.6}
+
+pre.code{font:500 12.5px/1.55 var(--f-mono);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0 0;overflow-x:auto;white-space:pre}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--muted);stroke-width:1.6;opacity:.55"/></pattern>
+    <pattern id="hatchBad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--bad);stroke-width:2"/></pattern>
+    <pattern id="part0" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g0);stroke-width:4"/></pattern>
+    <pattern id="part1" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="7" height="7" style="fill:var(--surface)"/><line x1="0" y1="0" x2="0" y2="7" style="stroke:var(--g1);stroke-width:4"/></pattern>
+  </defs>
+</svg>
+
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <ol>
+    <li class="grp">OVERVIEW</li>
+    <li><a href="#overview"><b>01</b>Four-step approach</a></li>
+    <li><a href="#terms"><b>02</b>Terminology, traced</a></li>
+    <li class="grp">BEFORE ML</li>
+    <li><a href="#before-ml"><b>03</b>Before ML (1–3)</a></li>
+    <li class="grp">PHASE I</li>
+    <li><a href="#first-pipeline"><b>04</b>First pipeline (4–7)</a></li>
+    <li><a href="#monitoring"><b>05</b>Monitoring (8–11)</a></li>
+    <li><a href="#objective"><b>06</b>First objective (12–15)</a></li>
+    <li class="grp">PHASE II</li>
+    <li><a href="#features"><b>07</b>Features (16–22)</a></li>
+    <li><a href="#human-analysis"><b>08</b>Human analysis (23–28)</a></li>
+    <li><a href="#skew"><b>09</b>Train–serve skew (29–37)</a></li>
+    <li class="grp">PHASE III</li>
+    <li><a href="#phase-three"><b>10</b>Slowed growth (38–43)</a></li>
+    <li class="grp">TODAY</li>
+    <li><a href="#llm-era"><b>11</b>LLM era mapping</a></li>
+    <li class="grp">EXTRAS</li>
+    <li><a href="#interview"><b>X1</b>Interview questions</a></li>
+    <li><a href="#x-glossary"><b>X2</b>Glossary</a></li>
+    <li><a href="#sources"><b>X3</b>Sources</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="top-in">
+    <h1>Rules of ML, Visualized</h1>
+    <p class="dek">Why production ML succeeds or silently breaks, taught through all 43 engineering rules: ship without ML first, keep the end-to-end pipeline solid, scale features with data, diagnose training–serving skew, and know when your objective is wrong. Based on Martin Zinkevich, <a href="https://developers.google.com/machine-learning/guides/rules-of-ml">Rules of Machine Learning</a> (Google for Developers), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+    <nav class="parts" aria-label="Parts">
+      <a href="#before-ml"><span>BEFORE ML</span><b>Ship &amp; log first</b><small>Four-step approach, core terms on one search result, heuristics, and pre-ML logging (Rules 1–3).</small></a>
+      <a href="#first-pipeline"><span>PHASE I</span><b>First solid pipeline</b><small>Independent infra tests, freshness, silent failures, and simple observable objectives (Rules 4–15).</small></a>
+      <a href="#features"><span>PHASE II</span><b>Features &amp; skew</b><small>Rule 21 data-to-feature scaling, model deltas, error clusters, and training–serving skew (Rules 16–37).</small></a>
+      <a href="#phase-three"><span>PHASE III &amp; TODAY</span><b>Plateaus &amp; LLMs</b><small>Objective fixes, multi-metric launches, new signals, and applying the rules to LLM systems (Rules 38–43).</small></a>
+    </nav>
+  </div>
+</header>
+
+<div class="part"><span>OVERVIEW</span><h3>Why engineering beats fancy models</h3><p class="cap">Most gains in production ML come from reliable pipelines, clean labels, and intuitive features rather than complex algorithms. Start by seeing the whole four-stage arc and tracing one search query through ten core terms.</p></div>
+
+<section id="overview">
+  <div class="sh"><span class="n">01</span><h2>The four-step approach to ML engineering</h2></div>
+  <ul class="cap">
+    <li>Make the end-to-end <a class="gl" href="#g-pipeline"><b>pipeline</b></a> solid before chasing better algorithms: a simple <a class="gl" href="#g-model"><b>model</b></a> fed clean data routinely beats a deep architecture wired into a fragile system.</li>
+    <li>Start with an observable proxy <a class="gl" href="#g-objective"><b>objective</b></a>, harvest high-leverage common-sense <a class="gl" href="#g-feature"><b>features</b></a>, and keep testing that training matches live serving.</li>
+    <li>Only enter sophisticated refinement (ensembles, objective redesign, qualitatively new data feeds) once simple features plateau.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ov-seg"></div></div>
+    <div class="svgbox"><svg id="ov-svg" viewBox="0 0 760 350" role="img" aria-label="Four ML engineering phases plotted as quality gain over engineering effort"></svg></div>
+    <div class="note" id="ov-note"></div>
+    <div class="stats" id="ov-stats"></div>
+  </div>
+</section>
+
+<section id="terms">
+  <div class="sh"><span class="n">02</span><h2>Terminology: one search result traced end to end</h2></div>
+  <ul class="cap">
+    <li>An <a class="gl" href="#g-instance"><b>instance</b></a> is the item you want to predict about (a search result shown for query <span class="mono">"timer app"</span>); a <a class="gl" href="#g-label"><b>label</b></a> is the answer (clicked = 1 or not = 0).</li>
+    <li>A <a class="gl" href="#g-feature"><b>feature</b></a> is one property of that instance (e.g. <span class="mono">category=Tools</span>), grouped inside a <a class="gl" href="#g-feature-column"><b>feature column</b></a> (the full namespace <span class="mono">{Tools, Games, Finance}</span>). Pairing features with a label creates one training <a class="gl" href="#g-example"><b>example</b></a>.</li>
+    <li>Your <a class="gl" href="#g-model"><b>model</b></a> optimizes an <a class="gl" href="#g-objective"><b>objective</b></a> (such as <a class="gl" href="#g-log-loss"><b>log loss</b></a>, measuring error on predicted click probabilities), while humans judge launches by broader <a class="gl" href="#g-metric"><b>metrics</b></a> such as <a class="gl" href="#g-ctr"><b>click-through rate</b></a> (CTR) and retention across the whole <a class="gl" href="#g-pipeline"><b>pipeline</b></a>.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="tm-seg"></div></div>
+    <div class="svgbox"><svg id="tm-svg" viewBox="0 0 760 390" role="img" aria-label="Ten core ML terms traced on a single search ranking example"></svg></div>
+    <div class="note" id="tm-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>BEFORE ML</span><h3>Launch, measure, and earn the right to train</h3><p class="cap">Machine learning needs real training examples and a yardstick. Before writing a single training job, launch with a heuristic and log what users actually see and do.</p></div>
+
+<section id="before-ml">
+  <div class="sh"><span class="n">03</span><h2>Heuristics vs ML, and logging before training</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 1 · Don't be afraid to launch a product without machine learning</span>
+    <span class="chip">Rule 2 · First, design and implement metrics</span>
+    <span class="chip">Rule 3 · Choose machine learning over a complex heuristic</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rule 1:</b> A simple <a class="gl" href="#g-heuristic"><b>heuristic</b></a> (ranking apps by install rate or total installs, blocking known spam publishers, or sorting contacts by recency) gets roughly 50% of the way quickly and starts generating logs.</li>
+    <li><b>Rule 2:</b> Instrument <a class="gl" href="#g-metric"><b>metrics</b></a> before ML—getting user permission to log data is easier early on, you accumulate historical data, you clarify what to measure, and you see what actually changes once ML ships.</li>
+    <li><b>Rule 3:</b> Past a handful of hand-written rules, every threshold tweak breaks edge cases; once maintenance explodes and logged examples exist, switch to ML.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="bm-seg"></div>
+      <span id="bm-ctrl" style="display:contents"><label class="ctl">number of hand-written rules <span class="mono" id="bm-rv"></span><input type="range" id="bm-r" min="1" max="30" step="1" value="6"></label></span>
+    </div>
+    <div class="svgbox"><svg id="bm-svg" viewBox="0 0 760 350" role="img" aria-label="Heuristic quality vs maintenance cost curve and pre-ML metrics checklist"></svg></div>
+    <div class="note" id="bm-note"></div>
+    <div class="stats" id="bm-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PHASE I · YOUR FIRST PIPELINE</span><h3>Build the road before tuning the engine</h3><p class="cap">Get one simple model flowing cleanly from raw logs to live serving, test the plumbing separately from the learning math, monitor freshness, and pick a simple objective.</p></div>
+
+<section id="first-pipeline">
+  <div class="sh"><span class="n">04</span><h2>Your first pipeline and independent tests</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 4 · Keep the first model simple and get the infrastructure right</span>
+    <span class="chip">Rule 5 · Test the infrastructure independently from the machine learning</span>
+    <span class="chip">Rule 6 · Be careful about dropped data when copying pipelines</span>
+    <span class="chip">Rule 7 · Turn heuristics into features, or handle them externally</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rule 4:</b> The leap from heuristic to a simple first ML <a class="gl" href="#g-model"><b>model</b></a> delivers the biggest product boost; keep the model simple and make the end-to-end <a class="gl" href="#g-pipeline"><b>pipeline</b></a> rock-solid.</li>
+    <li><b>Rule 5:</b> Test plumbing independently from learning: verify populated <a class="gl" href="#g-feature"><b>features</b></a>, manually inspect training inputs, compare pipeline statistics against another processing path, test example creation, and load a fixed model to assert training vs serving score parity.</li>
+    <li><b>Rule 6:</b> Copying another team's pipeline carries its filters along—the Google+ What's Hot pipeline dropped older posts, and copying it to Stream kept dropping older posts; logging only shown items likewise drops all negatives.</li>
+    <li><b>Rule 7:</b> Never discard domain heuristics—use them to preprocess data, add them as features, mine their underlying raw inputs, modify training labels, or enforce hard rules externally.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="fp-seg"></div></div>
+    <div class="svgbox"><svg id="fp-svg" viewBox="0 0 760 370" role="img" aria-label="ML pipeline stages with independent infrastructure test points, dropped data example, and heuristics toggle"></svg></div>
+    <div class="note" id="fp-note"></div>
+  </div>
+</section>
+
+<section id="monitoring">
+  <div class="sh"><span class="n">05</span><h2>Freshness, export gates, and silent failures</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 8 · Know the freshness requirements of your system</span>
+    <span class="chip">Rule 9 · Detect problems before exporting models</span>
+    <span class="chip">Rule 10 · Watch for silent failures</span>
+    <span class="chip">Rule 11 · Give feature columns owners and documentation</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rule 8:</b> Required <a class="gl" href="#g-freshness"><b>model freshness</b></a> depends on how fast data shifts: ad models need daily updates, Google Play Search hurts within a month, and some <span class="mono">"What's Hot"</span> models omit post identifiers so they can export infrequently (while models with post IDs need frequent updates).</li>
+    <li><b>Rule 9:</b> Run pre-export sanity checks (such as <a class="gl" href="#g-auc"><b>AUC</b></a> on held-out data) before users see the model—pre-export bugs only need an email alert, whereas live serving errors trigger a pager.</li>
+    <li><b>Rule 10:</b> ML models adapt around stale tables via <a class="gl" href="#g-silent-failure"><b>silent failures</b></a> instead of crashing; track data statistics and inspect rows periodically—refreshing a six-month-stale Play table lifted installs by +2%.</li>
+    <li><b>Rule 11:</b> Give every <a class="gl" href="#g-feature-column"><b>feature column</b></a> an owner and documentation (what it is, where it came from, how it helps) so knowledge survives hand-overs when engineers leave.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="mn-seg"></div>
+      <span id="mn-fctl" style="display:contents"><label class="ctl">model age (days) <span class="mono" id="mn-dv"></span><input type="range" id="mn-d" min="0" max="45" step="1" value="14"></label></span>
+      <span id="mn-sctl" style="display:none"><div class="seg" id="mn-sseg"></div></span>
+      <span id="mn-gctl" style="display:none"><label class="ctl">new model score <span class="mono" id="mn-mv"></span><input type="range" id="mn-m" min="0.70" max="0.86" step="0.005" value="0.795"></label><div class="seg" id="mn-nseg"></div></span>
+    </div>
+    <div class="svgbox"><svg id="mn-svg" viewBox="0 0 760 360" role="img" aria-label="Model freshness decay curves, silent table staleness recovery, and export gate"></svg></div>
+    <div class="note" id="mn-note"></div>
+    <div class="stats" id="mn-stats"></div>
+  </div>
+</section>
+
+<section id="objective">
+  <div class="sh"><span class="n">06</span><h2>Picking your first objective and separating policy</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 12 · Don't overthink which objective you choose to directly optimize</span>
+    <span class="chip">Rule 13 · Choose a simple, observable and attributable metric for your first objective</span>
+    <span class="chip">Rule 14 · Starting with an interpretable model makes debugging easier</span>
+    <span class="chip">Rule 15 · Separate Spam Filtering and Quality Ranking in a Policy Layer</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rules 12–13:</b> In early iterations, desirable metrics move together, so optimize an <a class="gl" href="#g-objective"><b>objective</b></a> that is directly observable, attributable to one shown item, and simple (clicks or installs), not vague goals like <span class="mono">"user happiness"</span>.</li>
+    <li><b>Rule 14:</b> Start with linear, logistic, or Poisson regression because they produce <a class="gl" href="#g-calibration"><b>calibration</b></a> checks (average predicted probability matches observed rates on slices), exposing pipeline errors immediately—unlike zero-one, hinge, or ranking losses.</li>
+    <li><b>Rule 15:</b> Quality ranking models assume good-faith content; adversarial spam and racy-content filters belong in a separate <a class="gl" href="#g-policy-layer"><b>policy layer</b></a> so gaming doesn't corrupt relevance weights.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="ob-seg"></div>
+      <span id="ob-pctl" style="display:contents"><div class="seg" id="ob-obj"></div></span>
+      <span id="ob-lctl" style="display:none"><div class="seg" id="ob-pol"></div></span>
+    </div>
+    <div class="svgbox"><svg id="ob-svg" viewBox="0 0 760 360" role="img" aria-label="Proxy objective evaluation rubric and policy layer separation"></svg></div>
+    <div class="note" id="ob-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>PHASE II · FEATURE ENGINEERING &amp; SKEW</span><h3>Scale features with data, then keep train aligned with serve</h3><p class="cap">Once the pipeline is reliable, most product wins come from turning error analysis into clean features—while guarding against the silent gap between offline training and live serving.</p></div>
+
+<section id="features">
+  <div class="sh"><span class="n">07</span><h2>Feature engineering and scaling capacity with data</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 16 · Plan to launch and iterate</span>
+    <span class="chip">Rule 17 · Start with directly observed and reported features as opposed to learned features</span>
+    <span class="chip">Rule 18 · Explore with features of content that generalize across contexts</span>
+    <span class="chip">Rule 19 · Use very specific features when you can</span>
+    <span class="chip">Rule 20 · Combine and modify existing features to create new features in human-understandable ways</span>
+    <span class="chip">Rule 21 · The number of feature weights you can learn in a linear model is roughly proportional to the amount of data you have</span>
+    <span class="chip">Rule 22 · Clean up features you are no longer using</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rules 16 &amp; 22:</b> Design for rapid launches and delete dead features aggressively so old columns don't slow down every experiment.</li>
+    <li><b>Rule 17:</b> Start with <a class="gl" href="#g-observed-feature"><b>observed features</b></a> (raw counts, age, category) before <a class="gl" href="#g-learned-feature"><b>learned features</b></a> from upstream models, which create cascading retraining fragility.</li>
+    <li><b>Rules 18–20:</b> Pair cross-context signals with specific ID-level features when data is large, using <a class="gl" href="#g-discretization"><b>discretization</b></a> and <a class="gl" href="#g-feature-cross"><b>feature crosses</b></a> to capture nonlinear interactions transparently.</li>
+    <li><b>Rule 21:</b> Learnable weights scale with examples: ~1,000 examples support about a dozen hand-made features (<a class="gl" href="#g-dot-product"><b>dot product</b></a>, <a class="gl" href="#g-tfidf"><b>TF-IDF</b></a>, and ~half-dozen others); at ~1M examples, intersecting document and query columns yields millions of candidate features pruned by <a class="gl" href="#g-regularization"><b>regularization</b></a> and <a class="gl" href="#g-feature-selection"><b>feature selection</b></a>; ~10M examples support ~100,000 features; billions crossed with document/query tokens support ~10M features after selection/regularization.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="ft-seg"></div>
+      <span id="ft-cctl" style="display:contents"><label class="ctl">number of training examples <span class="mono" id="ft-nv"></span><input type="range" id="ft-n" min="3" max="10" step="0.25" value="6"></label></span>
+    </div>
+    <div class="svgbox"><svg id="ft-svg" viewBox="0 0 760 390" role="img" aria-label="Rule 21 scaling calculator, observed vs learned features, and feature cross grid"></svg></div>
+    <div class="note" id="ft-note"></div>
+    <div class="stats" id="ft-stats"></div>
+  </div>
+</section>
+
+<section id="human-analysis">
+  <div class="sh"><span class="n">08</span><h2>Human analysis, model deltas, and error patterns</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 23 · You are not a typical end user</span>
+    <span class="chip">Rule 24 · Measure the delta between models</span>
+    <span class="chip">Rule 25 · When choosing models, utilitarian performance trumps predictive power</span>
+    <span class="chip">Rule 26 · Look for patterns in the measured errors, and create new features</span>
+    <span class="chip">Rule 27 · Try to quantify observed undesirable behavior</span>
+    <span class="chip">Rule 28 · Be aware that identical short-term behavior does not imply identical long-term behavior</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rules 23 &amp; 27:</b> Engineers carry confirmation bias; validate with crowd raters or live traffic, and convert qualitative complaints (<span class="mono">"too many gag apps"</span>) into labelled counts.</li>
+    <li><b>Rule 24:</b> Before running an <a class="gl" href="#g-ab-test"><b>A/B test</b></a>, measure the <a class="gl" href="#g-model-delta"><b>model delta</b></a>—the position-weighted <a class="gl" href="#g-sym-diff"><b>symmetric difference</b></a> across sample queries. Comparing a model with itself should give ~0; a non-zero self-delta means the system is unstable.</li>
+    <li><b>Rules 25 &amp; 28:</b> Favor <a class="gl" href="#g-utilitarian"><b>utilitarian performance</b></a> (how well downstream decisions rank items) over raw predictive power like log loss, and remember short-term parity can hide broken long-term discovery loops.</li>
+    <li><b>Rule 26:</b> Cluster errors into new features—with the key caveat that a feature only helps on mistakes the model itself recognizes as errors under its labels and objective.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="ha-seg"></div>
+      <span id="ha-dctl" style="display:contents"><div class="seg" id="ha-pre"></div></span>
+      <span id="ha-ectl" style="display:none"><div class="seg" id="ha-estep"></div></span>
+    </div>
+    <div class="svgbox"><svg id="ha-svg" viewBox="0 0 760 380" role="img" aria-label="Rule 24 live position-weighted symmetric difference and Rule 26 error pattern clustering"></svg></div>
+    <div class="note" id="ha-note"></div>
+    <div class="stats" id="ha-stats"></div>
+  </div>
+</section>
+
+<section id="skew">
+  <div class="sh"><span class="n">09</span><h2>Training–serving skew and how to measure it</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 29 · The best way to make sure that you train like you serve is to save the set of features used at serving time, and then pipe those features to a log to use them at training time</span>
+    <span class="chip">Rule 30 · Importance-weight sampled data, don't arbitrarily drop it!</span>
+    <span class="chip">Rule 31 · Beware that if you join data from a table at training and serving time, the data in the table may change</span>
+    <span class="chip">Rule 32 · Re-use code between your training pipeline and your serving pipeline whenever possible</span>
+    <span class="chip">Rule 33 · If you produce a model based on the data until January 5th, test the model on the data from January 6th and after</span>
+    <span class="chip">Rule 34 · In binary classification for filtering (such as spam detection or determining interesting emails), make small short-term sacrifices in performance for very clean data</span>
+    <span class="chip">Rule 35 · Beware of the inherent skew in ranking problems</span>
+    <span class="chip">Rule 36 · Avoid feedback loops with positional features</span>
+    <span class="chip">Rule 37 · Measure Training/Serving Skew</span>
+  </div>
+  <ul class="cap">
+    <li><a class="gl" href="#g-skew"><b>Training–serving skew</b></a> arises from three causes: training and serving compute features differently (Rules 29, 32), joined lookup tables mutate between train and serve (Rule 31), or predictions feed back into future clicks and <a class="gl" href="#g-position-bias"><b>positional features</b></a> (Rules 35–36).</li>
+    <li><b>Rule 30:</b> When sampling examples at probability <span class="mono">p</span> (any class, not just negatives), apply <a class="gl" href="#g-importance-weight"><b>importance weighting</b></a> <span class="mono">1/p</span> (e.g. 30% → weight 10/3) to preserve calibration; data never shown to users can be dropped directly.</li>
+    <li><b>Rules 33–34:</b> Use a <a class="gl" href="#g-time-split"><b>time split</b></a> (train through Jan 5, test Jan 6+) rather than random leakage, and keep an unfiltered <a class="gl" href="#g-holdout"><b>holdout</b></a> (1% bypassed → a filter blocking 75% still blocks ≥74%; tiny slices like 0.1% or 0.001% suffice, though it gets harder above 95% block rates).</li>
+    <li><b>Rule 37:</b> Compare training, holdout, next-day (tuning regularization to maximize next-day performance and catch time-sensitive features), and live performance—next-day vs live gaps signal engineering bugs.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="sk-seg"></div>
+      <span id="sk-wctl" style="display:none"><label class="ctl">sampling probability p <span class="mono" id="sk-pv"></span><input type="range" id="sk-p" min="5" max="100" step="5" value="30"></label></span>
+      <span id="sk-tctl" style="display:none"><div class="seg" id="sk-tseg"></div></span>
+      <span id="sk-hctl" style="display:none"><label class="ctl">unfiltered holdout % <span class="mono" id="sk-hv"></span><input type="range" id="sk-h" min="0" max="5" step="0.1" value="1"></label></span>
+      <span id="sk-lctl" style="display:none"><div class="seg" id="sk-lseg"></div></span>
+    </div>
+    <div class="svgbox"><svg id="sk-svg" viewBox="0 0 760 400" role="img" aria-label="Training-serving skew causes, importance weighting, time split, clean holdout, and four-level skew chart"></svg></div>
+    <div class="note" id="sk-note"></div>
+    <div class="stats" id="sk-stats"></div>
+  </div>
+</section>
+
+<div class="part"><span>PHASE III · SLOWED GROWTH &amp; REFINEMENT</span><h3>When features plateau, question the objective and add new signals</h3><p class="cap">Eventually incremental feature tweaks yield less than 1% gains. At that point, check whether your objective matches real user goals, balance multiple launch metrics, and bring in qualitatively new information.</p></div>
+
+<section id="phase-three">
+  <div class="sh"><span class="n">10</span><h2>Plateaus, multi-metric launches, ensembles, and new signals</h2></div>
+  <div class="chips rules">
+    <span class="chip">Rule 38 · Don't waste time on new features if unaligned objectives have become the issue</span>
+    <span class="chip">Rule 39 · Launch decisions are a proxy for long-term product goals</span>
+    <span class="chip">Rule 40 · Keep ensembles simple</span>
+    <span class="chip">Rule 41 · When performance plateaus, look for qualitatively new sources of information to add rather than refining existing signals</span>
+    <span class="chip">Rule 42 · Don't expect diversity, personalization, or relevance to be as correlated with popularity as you think they are</span>
+    <span class="chip">Rule 43 · Your friends tend to be the same across different products. Your interests tend not to be.</span>
+  </div>
+  <ul class="cap">
+    <li><b>Rules 38–39:</b> Stop grinding on features when rising CTR no longer improves product health; fix the objective and weigh multiple conflicting metrics during launch reviews (e.g. installs up while DAU drops −5%).</li>
+    <li><b>Rule 40:</b> Keep an <a class="gl" href="#g-ensemble"><b>ensemble</b></a> strictly layered—each model takes either raw features or only calibrated base outputs (never tangled <a class="gl" href="#g-cace"><b>CACE</b></a> coupling), respecting monotonicity so a higher base score never lowers the ensemble score.</li>
+    <li><b>Rules 41–43:</b> Break plateaus with qualitatively new data (history over a day/week/year, another property, knowledge graph entities, deep learning); add diversity/personalization via post-processing only if long-term metrics improve (since the ordinary is hard to beat); and reuse friends—plus raw activity levels on another product—more readily than topical interests.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls">
+      <div class="seg" id="p3-seg"></div>
+      <span id="p3-lctl" style="display:none"><div class="seg" id="p3-cand"></div></span>
+      <span id="p3-dctl" style="display:none"><label class="ctl">post-process diversity boost <span class="mono" id="p3-pv"></span><input type="range" id="p3-p" min="0" max="50" step="10" value="0"></label></span>
+    </div>
+    <div class="svgbox"><svg id="p3-svg" viewBox="0 0 760 360" role="img" aria-label="Phase III plateau, multi-metric launch, ensemble layering, new sources, popularity vs diversity, and friends vs interests"></svg></div>
+    <div class="note" id="p3-note"></div>
+  </div>
+</section>
+
+<div class="part"><span>TODAY · LLM SYSTEMS</span><h3>What stays true in the LLM and RAG era</h3><p class="cap">This section is this page's own interpretation of how Zinkevich's classical ML rules map onto prompt engineering, retrieval-augmented generation, fine-tuning, and production LLM serving today.</p></div>
+
+<section id="llm-era">
+  <div class="sh"><span class="n">11</span><h2>The rules applied to LLM systems today (our mapping)</h2></div>
+  <ul class="cap">
+    <li><b>Our interpretation:</b> Martin Zinkevich wrote these rules for supervised ranking and classification; yet nearly every failure mode repeats in LLM and RAG stacks when teams skip baselines, evals, or prompt logging.</li>
+    <li><b>Baselines &amp; evals first (Rules 1, 2, 4, 15):</b> Ship prompt + retrieval (<a href="../rag-visualized/">RAG, Visualized</a>) before paying <a class="gl" href="#g-sft"><b>SFT</b></a> or <a class="gl" href="#g-rl"><b>RL</b></a> debt; build golden <a href="../rag-visualized/#eval">retrieval</a> and <a href="../llm-training-visualized/#eval">task eval sets</a> first; keep <a class="gl" href="#g-pii"><b>PII</b></a> and <a class="gl" href="#g-prompt-injection"><b>prompt-injection</b></a> filters in an external guardrail layer.</li>
+    <li><b>Deltas, skew &amp; multi-metric launches (Rules 24, 29, 33, 37, 39):</b> Diff answers across swaps, log rendered prompts to eliminate template/quantization/sampling skew (<a href="../llm-inference-visualized/">LLM Inference</a>), prevent <a class="gl" href="#g-contamination"><b>data contamination</b></a> via time splits, and balance quality against <a class="gl" href="#g-ttft"><b>TTFT</b></a>, cost, and refusals.</li>
+  </ul>
+  <div class="fig">
+    <div class="controls"><div class="seg" id="ll-seg"></div></div>
+    <div class="svgbox"><svg id="ll-svg" viewBox="0 0 760 420" role="img" aria-label="This page's interpretation mapping nine classic Rules of ML to modern LLM engineering"></svg></div>
+    <div class="note" id="ll-note"></div>
+  </div>
+</section>
+
+<section id="interview">
+  <div class="sh"><span class="n">X1</span><h2>Interview questions, with answers</h2></div>
+  <p class="cap">Click a question to open a concise Staff/Senior-level answer.</p>
+  <div class="qa">
+    <details><summary>When do you push back on using ML for a new product feature, and what do you build first?</summary><p>Push back at launch when there are no logged user impressions or labels yet, or when a simple heuristic captures ~50% of the value in days (Rule 1: e.g. ranking by install rate or total installs, blocking spam publishers, sorting contacts by recency). Ship the heuristic, instrument logs first—getting user permission is easier early on, building historical data, clarifying metrics, and letting you measure what changes (Rule 2)—and switch to ML once hand-written rules grow entangled (Rule 3, section 03).</p></details>
+    <details><summary>How do you test an ML pipeline without relying on real training data converging?</summary><p>Test the infrastructure independently from the learning algorithm (Rule 5): verify that features expected to be populated are populated, manually inspect training inputs where privacy permits, compare pipeline statistics against the same data processed elsewhere, unit-test example-creation code, and load a fixed model in serving to verify training vs serving scores match (section 04).</p></details>
+    <details><summary>An upstream feature table silently stopped updating six months ago, yet the pipeline never threw an alert. Why didn't it fail loudly, and how do you prevent it?</summary><p>Stale joined tables retain frozen old values, so the model gradually adapts as real items drift away and quality decays silently without crashes (Rule 10: refreshing a six-month-stale Play table lifted installs +2%). Prevent this by tracking data statistics and manually inspecting rows periodically (Rule 10), running pre-export AUC/sanity gates with email vs live pager alerts (Rule 9), matching export cadence to freshness needs (Rule 8), and documenting feature column owners for smooth hand-over when engineers leave (Rule 11, section 05).</p></details>
+    <details><summary>Why separate spam/abuse filtering from quality ranking, and how do you collect clean training data once a filter is live?</summary><p>Quality rankers assume good-faith content; mixing adversarial spam distorts good relevance weights, so keep spam and racy-content filters in a separate policy layer (Rule 15, section 06). To avoid sampling bias on blocked items, hold out e.g. 1% unfiltered (even 0.1% or 0.001% / ~10K examples often suffices, though it gets harder above 95% block rates): a filter blocking 75% still blocks at least 74% while supplying clean labels (Rule 34, section 09).</p></details>
+    <details><summary>You sample a large class down to 30% to speed up training. What breaks if you don't re-weight it?</summary><p>Unweighted sampling shifts class odds upward, destroying probability calibration. Apply importance weighting w = 1/p (at p = 30%, weight = 10/3) to kept examples so expectations stay unbiased; data never shown to users can be dropped without re-weighting (Rule 30, section 09).</p></details>
+    <details><summary>How do you diagnose training–serving skew across offline and online metrics?</summary><p>Compare four performance levels in sequence (Rule 37): training → holdout (always some gap), holdout → next-day time split (Rule 33: large drop signals time-sensitive features; tune regularization to maximize next-day performance), and next-day → live serving (should be ~0; a gap here signals an engineering bug). Fix bugs by reusing transform code (Rule 32), logging serving-time features (Rule 29), snapshotting joined tables (Rule 31), and separating positional features (Rules 35–36, section 09).</p></details>
+    <details><summary>Offline loss and CTR keep improving, yet launch reviews keep rejecting your models. What should you stop doing?</summary><p>Stop adding features toward a misaligned proxy objective (Rule 38). Weigh multiple competing metrics as proxies for long-term product goals (Rule 39: e.g. installs up while DAU drops −5%), keep ensembles strictly layered and monotonic (Rule 40), and once feature tweaks plateau look for qualitatively new information sources (Rule 41, section 10).</p></details>
+    <details><summary>How do Zinkevich's classical rules apply to a modern RAG or LLM product?</summary><p>In our LLM mapping (section 11): launch with prompt + retrieval before SFT or RL fine-tuning (Rules 1, 4), build attributed evals before tweaking prompts (Rule 2), keep PII and prompt-injection checks in a policy layer (Rule 15), diff answers on a fixed query set before rollout (Rule 24), eliminate offline vs serving prompt/template/quantization/sampling skew (Rules 29, 37), prevent data contamination with time-split evals (Rule 33), and trade off quality against TTFT, cost, and refusals (Rule 39).</p></details>
+  </div>
+</section>
+
+<section id="x-glossary">
+  <div class="sh"><span class="n">X2</span><h2>Glossary</h2></div>
+  <dl class="gl-list">
+    <div class="gl-i" id="g-instance"><dt>instance</dt><dd>The entity about which you want to make a prediction, such as one candidate app shown for a search query. Section 02.</dd></div>
+    <div class="gl-i" id="g-label"><dt>label</dt><dd>The ground-truth answer for a prediction task (for example clicked = 1 or not = 0) or the predicted answer. Section 02.</dd></div>
+    <div class="gl-i" id="g-feature"><dt>feature</dt><dd>A single measurable property of an instance used as model input, such as <span class="mono">category=Tools</span>. Section 02.</dd></div>
+    <div class="gl-i" id="g-feature-column"><dt>feature column</dt><dd>Google/TensorFlow term for a named namespace of related features, such as all possible categories or country codes. Section 02.</dd></div>
+    <div class="gl-i" id="g-example"><dt>example</dt><dd>One complete training or evaluation record: an instance (with its features) paired with its label. Section 02.</dd></div>
+    <div class="gl-i" id="g-model"><dt>model</dt><dd>A learned statistical representation trained on examples to map features to predictions at serving time. Section 02.</dd></div>
+    <div class="gl-i" id="g-metric"><dt>metric</dt><dd>Any quantity you track to judge system health (such as retention or CTR), whether or not the trainer optimizes it directly. Section 02.</dd></div>
+    <div class="gl-i" id="g-objective"><dt>objective</dt><dd>The specific mathematical loss or metric that the training algorithm directly optimizes. Section 02.</dd></div>
+    <div class="gl-i" id="g-pipeline"><dt>pipeline</dt><dd>The end-to-end flow connecting raw logs, feature extraction, training, validation, export, and live serving. Section 02.</dd></div>
+    <div class="gl-i" id="g-ctr"><dt>click-through rate</dt><dd>CTR: fraction of shown impressions that receive a click (clicks / impressions). Section 02.</dd></div>
+    <div class="gl-i" id="g-heuristic"><dt>heuristic</dt><dd>A hand-written rule or formula used to make decisions before or alongside machine learning. Section 03.</dd></div>
+    <div class="gl-i" id="g-freshness"><dt>model freshness</dt><dd>How recently a served model was retrained and exported relative to how fast live data shifts. Section 05.</dd></div>
+    <div class="gl-i" id="g-silent-failure"><dt>silent failure</dt><dd>Data corruption or staleness that degrades model quality gradually without raising pipeline errors or crashes. Section 05.</dd></div>
+    <div class="gl-i" id="g-policy-layer"><dt>policy layer</dt><dd>A separate stage outside the core quality model that enforces spam, safety, and hard business rules. Section 06.</dd></div>
+    <div class="gl-i" id="g-observed-feature"><dt>observed feature</dt><dd>A signal recorded directly from logs or metadata (counts, age, category) without passing through another learned model. Section 07.</dd></div>
+    <div class="gl-i" id="g-learned-feature"><dt>learned feature</dt><dd>A feature produced by another model or clustering step (embeddings, upstream predictions) rather than raw observation. Section 07.</dd></div>
+    <div class="gl-i" id="g-feature-cross"><dt>feature cross</dt><dd>A synthetic feature combining two or more features (like <span class="mono">device × category</span>) so a linear model captures interactions. Section 07.</dd></div>
+    <div class="gl-i" id="g-discretization"><dt>discretization</dt><dd>Bucketing a continuous number (such as age in days) into discrete bins so linear models can fit nonlinear shapes. Section 07.</dd></div>
+    <div class="gl-i" id="g-model-delta"><dt>model delta</dt><dd>How much a candidate model's predictions or rankings differ from the production model (e.g. position-weighted symmetric difference). Section 08.</dd></div>
+    <div class="gl-i" id="g-utilitarian"><dt>utilitarian performance</dt><dd>How well a model performs on the downstream decision (ranking top items) rather than raw predictive error. Section 08.</dd></div>
+    <div class="gl-i" id="g-skew"><dt>training–serving skew</dt><dd>A mismatch between model performance or feature distributions in offline training versus live serving. Section 09.</dd></div>
+    <div class="gl-i" id="g-importance-weight"><dt>importance weighting</dt><dd>Multiplying sampled examples by <span class="mono">1/p</span> (inverse sampling probability) to preserve unbiased counts and probabilities. Section 09.</dd></div>
+    <div class="gl-i" id="g-time-split"><dt>time split</dt><dd>Training on data before a cutoff date and testing strictly on later dates to prevent future leakage. Section 09.</dd></div>
+    <div class="gl-i" id="g-holdout"><dt>holdout</dt><dd>Data excluded from training for evaluation—or a small live traffic slice kept unfiltered to collect unbiased labels. Section 09.</dd></div>
+    <div class="gl-i" id="g-position-bias"><dt>positional feature</dt><dd>Features encoding where an item appeared (like rank 1 vs rank 5); must be isolated at serving to prevent feedback loops. Section 09.</dd></div>
+    <div class="gl-i" id="g-ensemble"><dt>ensemble</dt><dd>A model combining outputs of separate base models; kept simple by feeding combiner models only calibrated base predictions monotonically. Section 10.</dd></div>
+    <div class="gl-i" id="g-auc"><dt>AUC</dt><dd>Area Under the ROC Curve: probability a classifier ranks a random positive higher than a random negative; widely used in Rule 9 pre-export checks. Section 05.</dd></div>
+    <div class="gl-i" id="g-log-loss"><dt>log loss</dt><dd>Cross-entropy classification loss penalizing overconfident wrong probability estimates; produces calibrated probabilities when minimized. Section 02.</dd></div>
+    <div class="gl-i" id="g-calibration"><dt>calibration</dt><dd>Property that average predicted probability matches the observed positive rate across slices (linear, logistic, and Poisson regression are calibrated). Section 06.</dd></div>
+    <div class="gl-i" id="g-regularization"><dt>regularization</dt><dd>Penalty (such as L1 or L2) added to the training loss to shrink or zero out noisy feature weights and prevent overfitting. Section 07.</dd></div>
+    <div class="gl-i" id="g-feature-selection"><dt>feature selection</dt><dd>Pruning sparse or low-signal candidate features (especially after crossing namespaces) to keep model complexity proportional to data. Section 07.</dd></div>
+    <div class="gl-i" id="g-ab-test"><dt>A/B test</dt><dd>Randomized live traffic split comparing a candidate model against production on user metrics before full launch. Section 08.</dd></div>
+    <div class="gl-i" id="g-sym-diff"><dt>symmetric difference</dt><dd>Items present in one ranked list or set but not the other (<span class="mono">A △ B</span>); weighted by rank position in Rule 24 to measure model delta. Section 08.</dd></div>
+    <div class="gl-i" id="g-tfidf"><dt>TF-IDF</dt><dd>Term frequency–inverse document frequency: classic text relevance score weighting rare query words higher than common words. Section 07.</dd></div>
+    <div class="gl-i" id="g-dot-product"><dt>dot product</dt><dd>Elementwise product summed over two vectors (e.g. query and document term weights), a classic simple baseline feature in Rule 21. Section 07.</dd></div>
+    <div class="gl-i" id="g-cace"><dt>CACE</dt><dd>"Changing Anything Changes Everything" (Sculley et al.): modifying one feature or upstream model silently shifts behavior across coupled models. Section 10.</dd></div>
+    <div class="gl-i" id="g-ttft"><dt>TTFT</dt><dd>Time to first token: latency from sending an LLM request until the first streamed token arrives at the user. Section 11.</dd></div>
+    <div class="gl-i" id="g-sft"><dt>SFT</dt><dd>Supervised fine-tuning: training a pretrained LLM on curated input–output demonstrations rather than relying purely on prompting. Section 11.</dd></div>
+    <div class="gl-i" id="g-rl"><dt>RL</dt><dd>Reinforcement learning (e.g. RLHF / GRPO): tuning an LLM from preference or verifiable reward signals after SFT. Section 11.</dd></div>
+    <div class="gl-i" id="g-pii"><dt>PII</dt><dd>Personally identifiable information (names, emails, IDs) filtered or redacted by safety guardrails before prompts or answers leave the system. Section 11.</dd></div>
+    <div class="gl-i" id="g-prompt-injection"><dt>prompt injection</dt><dd>Untrusted text in retrieved docs or user input attempting to hijack system instructions; defended in a policy/guardrail layer. Section 11.</dd></div>
+    <div class="gl-i" id="g-contamination"><dt>data contamination</dt><dd>Benchmark leakage when evaluation questions appear in a model's pretraining corpus, inflating scores unless tested on fresh time-split evals. Section 11.</dd></div>
+  </dl>
+</section>
+
+<section id="sources">
+  <div class="sh"><span class="n">X3</span><h2>Sources</h2></div>
+  <ul class="cap rows">
+    <li>Based on Martin Zinkevich, <a href="https://developers.google.com/machine-learning/guides/rules-of-ml">Rules of Machine Learning: Best Practices for ML Engineering</a> (Google for Developers), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+    <li>D. Sculley et al., <a href="https://research.google/pubs/hidden-technical-debt-in-machine-learning-systems/">Hidden Technical Debt in Machine Learning Systems</a> (NeurIPS 2015).</li>
+    <li>Google for Developers, <a href="https://developers.google.com/machine-learning/crash-course">Machine Learning Crash Course</a>.</li>
+  </ul>
+  <p class="cap">All phase curves (section 01), heuristic cost/quality curves and checklists (03), dropped-data and synthetic-overfit additions (04), freshness decay shapes, baseline install rates, and export scores/thresholds (05), error-cluster counts (08), skew bar heights (09), and launch-metric deltas / post-processing list (10) are illustrative or our examples. Rule 21 curves between guide tiers are interpolated (illustrative); Rule 24 position-weighted symmetric difference uses one possible weighting (our formula: <span class="mono">Σ (|Top_r(old) △ Top_r(new)| / 2) / r</span>); Rule 30 importance weights, Rule 34 holdout block rates, and section 02 CTR arithmetic are computed live. Section 11 is this page's own interpretation applying the rules to LLM systems today.</p>
+</section>
+
+<section id="next">
+  <div class="sh"><span class="n">→</span><h2>Companion pages</h2></div>
+  <nav class="parts" aria-label="Companion pages" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <a href="../llm-training-visualized/"><span>COMPANION</span><b>LLM Training, Visualized</b><small>Pretraining, SFT, RLHF/DPO/GRPO, memory math, clusters, monitoring, and evaluation (including contamination checks).</small></a>
+    <a href="../rag-visualized/"><span>COMPANION</span><b>RAG, Visualized</b><small>Parsing, chunking, BM25, embeddings, HNSW, hybrid search, reranking, retrieval evaluation, and debugging.</small></a>
+    <a href="https://ylnhari.github.io/system-design/"><span>SYSTEM DESIGN</span><b>System Design, Visualized</b><small>Production architecture designs built from real interview questions: scale estimates, storage, serving, and trade-offs.</small></a>
+  </nav>
+</section>
+</main>
+</div>
+<footer>Built as a teaching page in <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>. Based on Martin Zinkevich, Rules of Machine Learning (CC BY 4.0). Sources: section X3.</footer>
+
+<script>
+let SPEED=1;const _st=setTimeout,_ct=clearTimeout,_ci=clearInterval;
+window.setInterval=(f,ms)=>{const hd={x:0};const run=()=>{hd.t=_st(()=>{if(hd.x)return;f();if(!hd.x)run();},ms/SPEED);};run();return hd;};
+window.clearInterval=hd=>{if(hd&&typeof hd==='object'){hd.x=1;_ct(hd.t);}else _ci(hd);};
+const rateAll=()=>document.getAnimations().forEach(a=>{a.playbackRate=SPEED;});
+['animationstart','transitionrun'].forEach(ev=>document.addEventListener(ev,e=>{e.target.getAnimations().forEach(a=>{a.playbackRate=SPEED;});},true));
+document.addEventListener('DOMContentLoaded',()=>{const SP=[0.5,1,2,3];const all=[...document.querySelectorAll('.spd')];
+  all.forEach(sp=>SP.forEach(v=>{const b=document.createElement('button');b.type='button';b.textContent=v+'×';b.dataset.v=v;b.setAttribute('aria-pressed',String(v===1));
+    b.onclick=()=>{SPEED=v;all.forEach(s=>s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(+x.dataset.v===v))));rateAll();};sp.appendChild(b);}));});
+
+const NS="http://www.w3.org/2000/svg";
+const $=q=>document.querySelector(q);
+function S(tag,a,p){const e=document.createElementNS(NS,tag);if(a)for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+function T(p,x,y,str,a){const t=S('text',Object.assign({x,y},a||{}),p);t.textContent=str;return t;}
+function R(p,x,y,w,h,style,extra){return S('rect',Object.assign({x,y,width:Math.max(0,w),height:Math.max(0,h),style},extra||{}),p);}
+function clear(e){while(e.firstChild)e.removeChild(e.firstChild);}
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=i=>`var(--g${i})`;
+const PAL=i=>`hsl(${(i*47+205)%360} 78% 76%)`;
+function seg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
+const GLT=[["symmetric difference","sym-diff"],["training–serving skew","skew"],["importance weighting","importance-weight"],["utilitarian performance","utilitarian"],["click-through rate","ctr"],["data contamination","contamination"],["feature selection","feature-selection"],["feature column","feature-column"],["feature cross","feature-cross"],["observed feature","observed-feature"],["learned feature","learned-feature"],["positional feature","position-bias"],["model freshness","freshness"],["silent failure","silent-failure"],["prompt injection","prompt-injection"],["policy layer","policy-layer"],["model delta","model-delta"],["dot product","dot-product"],["regularization","regularization"],["discretization","discretization"],["calibration","calibration"],["time split","time-split"],["heuristic","heuristic"],["instance","instance"],["log loss","log-loss"],["A/B test","ab-test"],["feature","feature"],["example","example"],["objective","objective"],["pipeline","pipeline"],["holdout","holdout"],["ensemble","ensemble"],["TF-IDF","tfidf"],["metric","metric"],["model","model"],["label","label"],["CACE","cace"],["TTFT","ttft"],["AUC","auc"],["SFT","sft"],["PII","pii"],["RL","rl"]];
+function secLink(s){return String(s).replace(/(<a\b[\s\S]*?<\/a>)|\b([Ss]ection|Extras) ((?:0\d|1\d|A\d|X\d)(?:\.\d)?)\b/g,(m,a,w,n)=>{if(a)return a;const id=SECID[n];return id?`<a class="xref" href="#${id}">${w} ${n}</a>`:m;});}
+const SECID={};document.querySelectorAll('section[id] .sh .n').forEach(n=>{SECID[n.textContent.trim()]=n.closest('section').id;});
+function glink(s){return secLink(glink0(s));}
+function glink0(s){s=String(s);const used=new Set(),toks=[];return s.split(/(<a\b[\s\S]*?<\/a>|<[^>]+>)/).map(part=>{if(part.startsWith('<'))return part;for(const [t,k] of GLT){if(used.has(k))continue;const esc=t.replace(/[-]/g,'\\-');const re=new RegExp('(^|[^A-Za-z-])('+esc+')(?![A-Za-z])',t===t.toUpperCase()?'':'i');const m=part.match(re);if(m){used.add(k);const i=m.index+m[1].length;toks.push(`<a class="gl" href="#g-${k}">${m[2]}</a>`);part=part.slice(0,i)+'\u0000'+(toks.length-1)+'\u0002'+part.slice(i+m[2].length);}}return part.replace(/\u0000(\d+)\u0002/g,(_,idx)=>toks[+idx]);}).join('');}
+function stats(box,arr){box.innerHTML=arr.map(s=>`<div class="stat ${s.c||''}"><b>${s.v}</b><span>${glink(s.l)}</span></div>`).join('');}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+function fmt(n,d){return n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});}
+
+/* ---------- shared helpers ---------- */
+const L=(p,x1,y1,x2,y2,st)=>S('line',{x1,y1,x2,y2,style:st||'stroke:var(--muted);stroke-width:1'},p);
+const P=(p,d,st)=>S('path',{d,style:st},p);
+const C=(p,cx,cy,r,st)=>S('circle',{cx,cy,r,style:st},p);
+const A=d=>RM?'':`animation:pdIn .5s cubic-bezier(.2,.8,.2,1) ${d}s both;transform-box:fill-box;transform-origin:center;`;
+const TX=(p,x,y,s,size,extra)=>T(p,x,y,s,{style:`font-size:${size||12}px;${extra||''}`});
+const TM=(p,x,y,s,size,extra)=>T(p,x,y,s,{'text-anchor':'middle',style:`font-size:${size||12}px;${extra||''}`});
+const ON='fill:var(--on-fill)';
+function arrow(p,x1,y1,x2,y2,col,dash){col=col||'var(--muted)';L(p,x1,y1,x2,y2,`stroke:${col};stroke-width:2;${dash?'stroke-dasharray:5 4':''}`);const a=Math.atan2(y2-y1,x2-x1),s=8;P(p,`M${x2},${y2} L${x2-s*Math.cos(a-.45)},${y2-s*Math.sin(a-.45)} L${x2-s*Math.cos(a+.45)},${y2-s*Math.sin(a+.45)} Z`,`fill:${col}`);}
+function box(p,x,y,w,h,fill,lines,opt){opt=opt||{};R(p,x,y,w,h,`fill:${fill};${opt.stroke?'stroke:'+opt.stroke+';stroke-width:'+(opt.sw||2):''};${opt.anim===false?'':A(opt.d||0)}`,{rx:opt.rx||9});
+  const n=lines.length,lh=opt.lh||16,y0=y+h/2-(n-1)*lh/2+5;lines.forEach((t,i)=>TM(p,x+w/2,y0+i*lh,t,i===0?(opt.fs||13):(opt.fs2||11),(i===0||opt.bold)?`font-weight:800;${opt.ink?'':ON}`:`${opt.ink?'fill:var(--muted)':ON+';opacity:.85'}`));}
+const fmtB=b=>b<1e3?Math.round(b)+' B':b<1e6?(b/1e3).toFixed(b<1e4?1:0)+' KB':b>=1e12?(b/1e12).toFixed(1)+' TB':b>=1e9?(b/1e9).toFixed(b>=1e11?0:1)+' GB':(b/1e6).toFixed(0)+' MB';
+const fmtN=n=>n>=1e12?(n/1e12).toFixed(n>=1e13?0:1)+'T':n>=1e9?(n/1e9).toFixed(n>=1e10?0:1)+'B':n>=1e6?(n/1e6).toFixed(0)+'M':n>=1e3?(n/1e3).toFixed(0)+'K':String(Math.round(n));
+const fmtT=h=>h<1/60?Math.round(h*3600)+' s':h<1?Math.round(h*60)+' min':h<48?h.toFixed(1)+' h':h<24*400?(h/24).toFixed(0)+' days':(h/24/365).toFixed(1)+' years';
+function wrapText(p,x,y,str,maxChars,size,lh,extra){const words=str.split(' ');let line='',cy=y;words.forEach(w=>{if(line&&(line+' '+w).length>maxChars){TX(p,x,cy,line,size,extra);cy+=lh;line=w;}else line=line?line+' '+w:w;});if(line)TX(p,x,cy,line,size,extra);return cy;}
+
+/* ---------- 01 overview ---------- */
+(function(){
+  const svg=$('#ov-svg');let sel=1;
+  const PH=[
+    {id:0,name:'Before ML',rules:'Rules 1–3',x:60,w:115,col:'var(--g0)',lever:'Heuristics + logs',risk:'Missing baseline',
+      goal:'Ship product with a simple heuristic (~50% gain) and log impressions + user actions before building any model.',
+      note:'Main trap avoided: training with zero baseline or historical logs. Without an initial launch and metric logs, you have neither training data nor a yardstick to prove ML helps (section 03).'},
+    {id:1,name:'Phase I',rules:'Rules 4–15',x:175,w:180,col:'var(--g1)',lever:'Solid pipeline',risk:'Silent data bugs',
+      goal:'Get a simple calibrated model running end to end, test infra separately, watch freshness, and optimize an observable proxy.',
+      note:'Main trap avoided: silent failures and uncalibrated v1 objectives. Linear/logistic/Poisson models give calibration checks so data bugs show up immediately (sections 04–06).'},
+    {id:2,name:'Phase II',rules:'Rules 16–37',x:355,w:210,col:'var(--g2)',lever:'Features + skew checks',risk:'Train–serve skew',
+      goal:'Iterate fast on common-sense features, analyze model deltas and error clusters, and eliminate training–serving skew.',
+      note:'Main trap avoided: training–serving skew and leaked random splits. Most sustained gains come from feature scaling and verifying training matches serving (sections 07–09).'},
+    {id:3,name:'Phase III',rules:'Rules 38–43',x:565,w:165,col:'var(--g3)',lever:'Aligned goals + signals',risk:'Wrong objective',
+      goal:'When feature gains flatten, question misaligned proxy objectives, weigh multi-metric launches, and add new data sources.',
+      note:'Main trap avoided: polishing features on an unaligned objective. Step back to launch metrics, simple monotonic ensembles, and qualitatively new feeds (section 10).'}
+  ];
+  function render(){clear(svg);
+    TX(svg,10,18,'QUALITY GAIN vs ENGINEERING TIME & EFFORT (illustrative curve — click any phase band)',10.5,'fill:var(--muted);letter-spacing:.04em');
+    const y0=34,h=184,x0=60,W=670;
+    PH.forEach((p,i)=>{const on=i===sel;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{sel=i;render();};
+      R(g,p.x,y0,p.w,h,`fill:${p.col};opacity:${on?.34:.11};${on?'stroke:var(--accent);stroke-width:2':''}`,{rx:4});
+      TM(g,p.x+p.w/2,y0+20,p.name,12,`font-weight:800;fill:${on?'var(--ink)':'var(--muted)'}`);
+      TM(g,p.x+p.w/2,y0+36,p.rules,10.5,`font-weight:700;fill:${on?'var(--accent)':'var(--muted)'}`);});
+    L(svg,x0,y0+h,x0+W,y0+h,'stroke:var(--line);stroke-width:1.5');
+    L(svg,x0,y0,x0,y0+h,'stroke:var(--line);stroke-width:1.5');
+    TX(svg,12,y0+16,'quality',10.5,'fill:var(--muted)');TX(svg,12,y0+30,'gain ↑',10.5,'fill:var(--muted)');
+    TX(svg,x0+W-150,y0+h+18,'time & engineering effort →',10.5,'fill:var(--muted)');
+    const pts=[];for(let i=0;i<=80;i++){const t=i/80,x=x0+t*W,y=y0+h-16-(h-64)*(1-Math.exp(-4.2*t));pts.push([x,y]);}
+    const d=pts.map(([x,y],i)=>(i?'L':'M')+x.toFixed(1)+','+y.toFixed(1)).join(' ');
+    P(svg,d,'stroke:var(--accent);stroke-width:3;fill:none');
+    const cp=PH[sel],cx=cp.x+cp.w/2,ct=(cx-x0)/W,cy=y0+h-16-(h-64)*(1-Math.exp(-4.2*ct));
+    C(svg,cx,cy,7,'fill:var(--accent);stroke:var(--surface);stroke-width:2.5');
+    R(svg,10,248,740,92,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+    TX(svg,24,272,`${cp.name.toUpperCase()} (${cp.rules}) — GOAL`,11,'font-weight:800;fill:var(--accent);letter-spacing:.05em');
+    wrapText(svg,24,296,cp.goal,92,12.5,18,'font-weight:600');
+    $('#ov-note').innerHTML=glink(cp.note);
+    stats($('#ov-stats'),[{v:cp.rules,l:'rules covered'},{v:cp.lever,l:'primary lever'},{v:cp.risk,l:'trap avoided',c:'warn'}]);
+  }
+  seg($('#ov-seg'),PH.map(p=>({l:p.name,v:p.id})),sel,v=>{sel=v;render();});render();
+})();
+
+/* ---------- 02 terminology ---------- */
+(function(){
+  const svg=$('#tm-svg');let sel='instance';
+  const TERMS=[
+    {id:'instance',l:'instance',def:'The thing you predict on: query "timer app" paired with candidate app "FocusTimer".'},
+    {id:'feature',l:'feature',def:'One individual attribute of the instance, such as category=Tools or rating=4.8.'},
+    {id:'feature-column',l:'feature column',def:'A whole namespace of related features: category ∈ {Tools, Games, Finance, …}.'},
+    {id:'label',l:'label',def:'The ground-truth target observed after serving: clicked = 1 (or 0 if skipped).'},
+    {id:'example',l:'example',def:'One complete row for training or eval: an instance (with its features) plus its label.'},
+    {id:'model',l:'model',def:'Statistical function learned from examples that scores new instances, e.g. P(click) = 0.24 (our example).'},
+    {id:'objective',l:'objective',def:'The exact mathematical loss the training loop optimizes directly (minimize click log loss).'},
+    {id:'metric',l:'metric',def:'Any business or health number you track—whether or not the model trains directly on it.'},
+    {id:'pipeline',l:'pipeline',def:'The full path from serving logs → feature extraction → training → export → live serving.'},
+    {id:'ctr',l:'click-through rate',def:'CTR = clicks / impressions (here 24 / 100 = 24% illustrative): a classic ranking metric.'}
+  ];
+  function render(){clear(svg);
+    const hl=k=>sel===k;
+    const bx=(x,y,w,h,keys,fill,lines,opt)=>{const hit=keys.includes(sel);
+      const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{sel=keys[0];render();updSeg();};
+      box(g,x,y,w,h,hit?'var(--accent)':fill,lines,Object.assign({stroke:hit?'var(--ink)':'var(--line)',sw:hit?2.5:1,anim:false},opt||{}));
+      if(hit){g.querySelectorAll('text').forEach(t=>t.style.fill='var(--on-accent)');}};
+    TX(svg,10,18,'CLICK ANY TERM OR BLOCK TO SEE HOW ONE SEARCH RANKING EXAMPLE FITS TOGETHER',10.5,'fill:var(--muted);letter-spacing:.04em');
+    /* pipeline across top */
+    const plHit=hl('pipeline');
+    const plG=S('g',{style:'cursor:pointer'},svg);plG.onclick=()=>{sel='pipeline';render();updSeg();};
+    R(plG,10,28,740,42,`fill:${plHit?'var(--accent-soft)':'var(--surface-2)'};stroke:${plHit?'var(--accent)':'var(--line)'};stroke-width:${plHit?2:1}`,{rx:8});
+    TX(plG,22,53,'PIPELINE',10.5,`font-weight:800;fill:${plHit?'var(--accent)':'var(--muted)'};letter-spacing:.06em`);
+    ['1. Logs','2. Features','3. Train','4. Export','5. Serve'].forEach((s,i)=>{
+      const sx=108+i*128;TX(plG,sx,53,s,11.5,'font-weight:700');if(i<4)arrow(plG,sx+84,49,sx+120,49,plHit?'var(--accent)':'var(--muted)');});
+    /* left: example wrapper */
+    const exHit=hl('example');
+    const exG=S('g',{style:'cursor:pointer'},svg);exG.onclick=()=>{sel='example';render();updSeg();};
+    R(exG,10,88,310,196,`fill:${exHit?'var(--accent-soft)':'var(--surface-2)'};stroke:${exHit?'var(--accent)':'var(--line)'};stroke-width:${exHit?2.5:1.5};stroke-dasharray:${exHit?'none':'5 4'}`,{rx:10});
+    TX(exG,22,108,'EXAMPLE = INSTANCE + FEATURES + LABEL',10.5,`font-weight:800;fill:${exHit?'var(--accent)':'var(--muted)'}`);
+    bx(22,118,286,44,['instance'],'var(--g0)',['INSTANCE','query="timer app", app="FocusTimer"'],{fs:11.5,fs2:10.5,lh:14});
+    /* feature column outer + features inner */
+    const fcHit=hl('feature-column');
+    const fcG=S('g',{style:'cursor:pointer'},svg);
+    fcG.onclick=()=>{sel='feature-column';render();updSeg();};
+    R(fcG,22,170,286,62,`fill:${fcHit?'var(--accent)':'var(--surface)'};stroke:${fcHit?'var(--ink)':'var(--line)'};stroke-width:${fcHit?2.5:1.2}`,{rx:8});
+    TX(fcG,32,186,'FEATURE COLUMN: category',10.5,`font-weight:800;fill:${fcHit?'var(--on-accent)':'var(--muted)'}`);
+    bx(32,194,132,30,['feature'],'var(--g1)',['category=Tools'],{fs:11,lh:12});
+    bx(172,194,126,30,['feature'],'var(--g1)',['rating=4.8'],{fs:11,lh:12});
+    bx(22,238,286,36,['label'],'var(--g3)',['LABEL: clicked = 1'],{fs:12});
+    /* middle: model */
+    arrow(svg,322,184,352,184,'var(--muted)');
+    bx(354,132,162,104,['model'],'var(--g2)',['MODEL','calibrated logistic','P(click) = 0.24'],{fs:13,fs2:10.5,lh:16});
+    arrow(svg,518,158,548,136,'var(--muted)');
+    arrow(svg,518,208,548,230,'var(--muted)');
+    /* right: objective + metric/CTR */
+    bx(550,94,200,76,['objective'],'var(--g0)',['OBJECTIVE','minimize log loss','on click labels'],{fs:12.5,fs2:10.5,lh:15});
+    bx(550,186,200,98,['metric','ctr'],'var(--g3)',['METRIC & CTR','CTR = 24/100 = 24%','7-day retention'],{fs:12.5,fs2:10.5,lh:15});
+    if(hl('ctr')){R(svg,558,224,184,22,'fill:var(--on-fill);opacity:.15',{rx:4});}
+    /* bottom detail strip */
+    const cur=TERMS.find(t=>t.id===sel);
+    R(svg,10,300,740,76,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+    TX(svg,24,324,`SELECTED TERM: ${cur.l.toUpperCase()}`,11,'font-weight:800;fill:var(--accent);letter-spacing:.05em');
+    wrapText(svg,24,348,cur.def,92,12.5,18,'font-weight:600');
+    $('#tm-note').innerHTML=glink(`<b>${cur.l}.</b> ${cur.def} Notice the critical split on the right: gradient descent minimizes the <b>objective</b> (log loss on clicks), while the team tracks broader <b>metrics</b> like <b>click-through rate</b> (illustrative 24%) and retention.`);}
+  function updSeg(){[...$('#tm-seg').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(TERMS[i].id===sel)));}
+  seg($('#tm-seg'),TERMS.map(t=>({l:t.l,v:t.id})),sel,v=>{sel=v;render();});render();
+})();
+
+/* ---------- 03 before-ml ---------- */
+(function(){
+  const svg=$('#bm-svg');let view='curve';
+  const ITEMS=[
+    {id:0,t:'Impressions & display order',why:'Logs what items users actually saw and ignored—essential for negative examples later.',on:true},
+    {id:1,t:'Direct actions (clicks, installs, skips)',why:'Produces immediate, attributable labels for your first supervised objective.',on:true},
+    {id:2,t:'Context & timestamps (device, locale, surface)',why:'Prevents time-travel leakage and supports Rule 33 time-split validation.',on:true},
+    {id:3,t:'North-star & guardrail counters (retention, churn)',why:'Gives you baseline metrics before ML launches so you see what changes.',on:true}
+  ];
+  function render(){clear(svg);
+    $('#bm-ctrl').style.display=view==='curve'?'contents':'none';
+    if(view==='curve'){
+      const n=+$('#bm-r').value;$('#bm-rv').textContent=n+' rules';
+      TX(svg,10,18,'HEURISTIC QUALITY & MAINTENANCE COST AS RULES GROW OVER TIME (illustrative)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const x0=58,y0=36,w=430,h=216;
+      const sx=r=>x0+(r-1)/29*w,sy=v=>y0+h-Math.min(100,Math.max(0,v))/100*h;
+      L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');
+      L(svg,x0,y0,x0,y0+h,'stroke:var(--line);stroke-width:1.5');
+      /* ML reference band at top (independent of heuristic rule count) */
+      R(svg,x0,sy(92),w,sy(84)-sy(92),'fill:var(--ok);opacity:.15',{rx:3});
+      L(svg,x0,sy(88),x0+w,sy(88),'stroke:var(--ok);stroke-width:2;stroke-dasharray:6 4');
+      TX(svg,x0+8,sy(88)-6,'Eventual ML ceiling once logs exist (illustrative reference)',10.5,'font-weight:700;fill:var(--ok)');
+      [0,50,100].forEach(v=>{L(svg,x0,sy(v),x0+w,sy(v),'stroke:var(--line);stroke-dasharray:3 3');TX(svg,x0-36,sy(v)+4,v+'%',11,'fill:var(--muted)');});
+      [1,5,10,15,20,25,30].forEach(r=>TM(svg,sx(r),y0+h+16,String(r),11,'fill:var(--muted)'));
+      TM(svg,x0+w/2,y0+h+36,'time / heuristic complexity (hand-written rules added)',11,'fill:var(--muted)');
+      /* heuristic starts near 50% of ML (~45% vs ~88% ML ceiling) and flattens around ~59% */
+      const hq=r=>45+14*(1-Math.exp(-0.18*(r-1)));
+      const cost=r=>Math.min(96,6+0.10*r*r);
+      let dq='',dc='';
+      for(let r=1;r<=30;r++){dq+=(r===1?'M':'L')+sx(r)+','+sy(hq(r));dc+=(r===1?'M':'L')+sx(r)+','+sy(cost(r));}
+      P(svg,dq,'stroke:var(--g1);stroke-width:3;fill:none');
+      P(svg,dc,'stroke:var(--bad);stroke-width:3;fill:none;stroke-dasharray:6 4');
+      L(svg,sx(n),y0,sx(n),y0+h,'stroke:var(--accent);stroke-width:2');
+      C(svg,sx(n),sy(hq(n)),5,'fill:var(--g1);stroke:var(--ink);stroke-width:1.5');
+      C(svg,sx(n),sy(cost(n)),5,'fill:var(--bad);stroke:var(--ink);stroke-width:1.5');
+      /* legend + status box on right */
+      const rx=510;
+      R(svg,rx,36,240,216,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      [['var(--ok)','ML reference (once logged)',1],['var(--g1)','Heuristic quality',0],['var(--bad)','Maintenance cost',1]].forEach(([c,l,d],i)=>{
+        L(svg,rx+14,62+i*24,rx+38,62+i*24,`stroke:${c};stroke-width:3;${d?'stroke-dasharray:6 4':''}`);TX(svg,rx+46,66+i*24,l,11,'font-weight:700');});
+      const rec=n<=5?'Low cost, ~50% of ML: launch & log data (Rules 1–2)':n<=12?'Cost climbing: finish logs & prep v1 ML':'High rule debt + logs ready → switch to ML (Rule 3)';
+      TX(svg,rx+14,142,'REGIME (COST & DATA)',10.5,'fill:var(--muted);letter-spacing:.05em');
+      wrapText(svg,rx+14,164,rec,25,12,17,`font-weight:800;fill:${n<=5?'var(--ok)':n<=12?'var(--accent)':'var(--bad)'}`);
+      TX(svg,rx+14,224,'Rule 1 (guide):',10.5,'fill:var(--muted)');
+      TX(svg,rx+14,240,'simple heuristic ≈ 50% of way',11,'font-weight:700');
+      $('#bm-note').innerHTML=glink(n<=5?'Rule 1 examples: rank apps by install rate or total installs, block spam publishers, or sort contacts by recency—getting roughly halfway while Rule 2 logs metrics and permissions.':n<=12?'Rule 2 pays off here: getting user permission early, accumulating historical logs, clarifying metrics, and measuring baselines before training ML.':'At '+n+' rules, maintenance cost dominates and logs are ready—replace the complex heuristic with ML (Rule 3).');
+      stats($('#bm-stats'),[{v:Math.round(hq(n))+'%',l:'heuristic quality (illustrative)'},{v:Math.round(cost(n))+'%',l:'maintenance cost (illustrative)',c:cost(n)>40?'warn':''},{v:n<=5?'Launch + log':n<=12?'Prep v1 ML':'Switch to ML',l:'Rules 1–3 stage'}]);
+    } else {
+      TX(svg,10,18,'PRE-ML METRICS CHECKLIST: WHAT TO LOG BEFORE TRAINING EXISTS (illustrative — click to toggle)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      ITEMS.forEach((it,i)=>{const y=34+i*56;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{it.on=!it.on;render();};
+        R(g,10,y,740,48,`fill:${it.on?'var(--surface-2)':'var(--surface)'};stroke:${it.on?'var(--ok)':'var(--bad)'};stroke-width:1.5`,{rx:8});
+        R(g,24,y+13,22,22,`fill:${it.on?'var(--ok)':'var(--bad)'}`,{rx:5});
+        TM(g,35,y+29,it.on?'✓':'✕',13,'font-weight:800;'+ON);
+        TX(g,58,y+20,it.t,12.5,'font-weight:800');
+        TX(g,58,y+38,it.why,11,'fill:var(--muted)');});
+      const nOn=ITEMS.filter(x=>x.on).length;
+      R(svg,10,268,740,68,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,24,292,`READINESS FOR PHASE I: ${nOn} / 4 LOG STREAMS ACTIVE`,11,'font-weight:800;fill:var(--accent)');
+      const msg=nOn===4?'All four signals logged: you have unbiased negatives (impressions), labels (actions), features/time, and launch baselines.':!ITEMS[0].on?'Warning: without impression logs, you only record clicks and cannot distinguish ignored items from unseen items!':'Enable all 4 pre-ML streams before training your first ranking or classification model.';
+      wrapText(svg,24,314,msg,92,12,17,'font-weight:600');
+      $('#bm-note').innerHTML=glink('Rule 2 comes before writing training code: permission is easier early, you build historical data, instrument metrics, and see what changes.');
+      stats($('#bm-stats'),[{v:nOn+' / 4',l:'streams logged',c:nOn===4?'good':'warn'},{v:ITEMS[0].on?'Yes':'Missing!',l:'negative examples available',c:ITEMS[0].on?'good':'warn'}]);
+    }
+  }
+  seg($('#bm-seg'),[{l:'Quality vs cost curve',v:'curve'},{l:'Metrics checklist',v:'checklist'}],view,v=>{view=v;render();});
+  $('#bm-r').addEventListener('input',render);render();
+})();
+
+/* ---------- 04 first-pipeline ---------- */
+(function(){
+  const svg=$('#fp-svg');let mode='tests',stage=0;
+  const STAGES=[
+    ['1. Raw data','logs + tables','User requests, impressions, clicks, and item metadata landed in storage.'],
+    ['2. Features','extract + join','Raw fields become numeric/categorical feature vectors for training and serving.'],
+    ['3. Train','simple model','Fit a simple interpretable model (e.g. logistic regression) to establish a solid baseline.'],
+    ['4. Export','serialize artifact','Package model artifact and run pre-export sanity checks (section 05).'],
+    ['5. Serve','live inference','Load the exported model in production and compute identical features at serving time.']
+  ];
+  function render(){clear(svg);
+    TX(svg,10,18,{normal:'END-TO-END PIPELINE (RULE 4) — CLICK ANY STAGE',tests:'INDEPENDENT INFRASTRUCTURE TESTS (RULE 5)',drop:'RULE 6: COPIED PIPELINE SILENTLY DROPS DATA (GOOGLE+ EXAMPLE)',heur:'RULE 7: FOUR WAYS TO USE HEURISTICS (+ EXTERNAL RULES)'}[mode],10.5,'fill:var(--muted);letter-spacing:.04em');
+    STAGES.forEach(([a,b],i)=>{const x=10+i*150,on=mode==='normal'&&stage===i;
+      const g=S('g',{style:mode==='normal'?'cursor:pointer':''},svg);if(mode==='normal')g.onclick=()=>{stage=i;render();};
+      const col=mode==='drop'&&i===1?'var(--bad)':G(i%4);
+      R(g,x,34,132,62,`fill:${col};${on?'stroke:var(--ink);stroke-width:3':''};${A(i*.04)}`,{rx:9});
+      TM(g,x+66,59,a,12.5,'font-weight:800;'+ON);TM(g,x+66,78,b,10.5,ON);
+      if(i<4)arrow(svg,x+133,65,x+149,65,mode==='drop'&&i===0?'var(--bad)':'var(--muted)');});
+    if(mode==='normal'){
+      R(svg,10,126,740,120,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,26,154,`STAGE ${stage+1}: ${STAGES[stage][0].toUpperCase()}`,11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,26,180,STAGES[stage][2],86,13,20,'font-weight:600');
+      TX(svg,26,226,'Rule 4 priority: make steps 1 → 5 reliable before swapping a simple model for a complex one.',11.5,'fill:var(--muted)');
+      R(svg,10,264,740,84,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,26,290,'WHY START SIMPLE?',11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,26,312,'Most of your initial lift comes from getting clean features to live users. A simple model exposes plumbing bugs immediately.',88,12.5,18,'font-weight:600');
+      $('#fp-note').innerHTML=glink('Click each stage above. Rule 4 says infrastructure failures waste far more time than simple-model capacity limits on v1.');
+    } else if(mode==='tests'){
+      const tests=[
+        {x:10,w:236,tx:184,title:'Gate 1: Data & example code',items:['• Check populated features stay populated','• Manually inspect training rows (if private ok)','• Test example-creation code directly']},
+        {x:258,w:240,tx:378,title:'Gate 2: Pipeline stats & sanity',items:['• Compare pipeline stats vs separate path','• Verify data gets into trainer cleanly','• Overfit 10 synthetic rows (our addition)']},
+        {x:510,w:240,tx:684,title:'Gate 3: Export & serving parity',items:['• Load a fixed model in live serving','• Assert offline score == served score','• Isolates serialization & feature code']}
+      ];
+      tests.forEach((t,i)=>{
+        arrow(svg,t.tx,130,t.tx,100,'var(--accent)');
+        R(svg,t.x,132,t.w,132,'fill:var(--surface-2);stroke:var(--accent);stroke-width:1.5',{rx:9});
+        TX(svg,t.x+10,154,t.title,11,'font-weight:800;fill:var(--accent)');
+        t.items.forEach((line,j)=>wrapText(svg,t.x+10,178+j*30,line,34,10.2,13,''));});
+      R(svg,10,280,740,72,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,24,304,'RULE 5: TEST INFRASTRUCTURE INDEPENDENTLY FROM ML',11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,326,'Guide checks isolate data population, example creation, cross-pipeline statistics, and fixed-model score parity without relying on ML learning.',90,12,17,'font-weight:600');
+      $('#fp-note').innerHTML=glink('All guide checks run deterministically without waiting for live model convergence (synthetic-overfit check is our addition).');
+    } else if(mode==='drop'){
+      R(svg,10,124,355,220,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,24,148,'COPIED: GOOGLE+ WHAT\'S HOT → STREAM',11,'font-weight:800;fill:var(--bad)');
+      TX(svg,24,174,'Inherited rule: drop older posts',11.5,'font-family:var(--f-mono);font-weight:700');
+      R(svg,24,192,320,32,'fill:var(--ok)',{rx:6});TM(svg,184,212,'Recent posts kept (What\'s Hot goal)',11.5,'font-weight:700;'+ON);
+      R(svg,24,232,320,32,'fill:var(--bad)',{rx:6});TM(svg,184,252,'Older posts SILENTLY DROPPED in Stream!',11,'font-weight:700;'+ON);
+      wrapText(svg,24,284,'In Stream older posts still matter—training never sees them and the model extrapolates onto them at serving.',43,11,16,'fill:var(--muted)');
+      R(svg,395,124,355,220,'fill:var(--surface-2);stroke:var(--ok);stroke-width:1.5',{rx:10});
+      TX(svg,409,148,'FIXED STREAM PIPELINE (+ NEGATIVES)',11,'font-weight:800;fill:var(--ok)');
+      TX(svg,409,174,'Audit copied filters & logged impressions',11.5,'font-weight:700');
+      R(svg,409,192,320,72,'fill:var(--ok)',{rx:6});TM(svg,569,224,'Older posts + unclicked shown items kept',11.5,'font-weight:800;'+ON);TM(svg,569,244,'(row counts verified per age bucket)',11,ON);
+      wrapText(svg,409,284,'Also beware logging only items shown/clicked: dropping unseen negatives silently skews training.',43,11,16,'fill:var(--muted)');
+      $('#fp-note').innerHTML=glink('Rule 6 (guide case): Google+ What\'s Hot dropped older posts, and copying its pipeline to Google+ Stream kept dropping older posts. Logging only shown items likewise drops negatives.');
+    } else {
+      const uses=[
+        ['1. Preprocess with heuristic','Filter obvious spam or pre-score candidates before ranking.','var(--g0)'],
+        ['2. Create a feature','Feed heuristic score h(x) directly into the model so it learns its weight.','var(--g1)'],
+        ['3. Mine raw inputs','Turn the signals inside the heuristic (recency, counts) into features.','var(--g2)'],
+        ['4. Modify the label','Adjust or clean training labels using the domain heuristic (+ external rules).','var(--g3)']
+      ];
+      uses.forEach(([t,d,c],i)=>{const x=10+(i%2)*378,y=124+Math.floor(i/2)*90;
+        R(svg,x,y,362,78,`fill:var(--surface-2);stroke:var(--line)`,{rx:9});
+        R(svg,x+10,y+12,10,54,`fill:${c}`,{rx:3});
+        TX(svg,x+30,y+28,t,12,'font-weight:800');
+        wrapText(svg,x+30,y+48,d,42,11,15,'fill:var(--muted)');});
+      R(svg,10,308,740,46,'fill:var(--accent-soft)',{rx:8});
+      TX(svg,24,335,'External handling: keep strict compliance / blocklist rules outside the ML model.',11.5,'font-weight:700;fill:var(--accent)');
+      $('#fp-note').innerHTML=glink('Rule 7: never waste existing heuristics—use them to preprocess, feed features, mine raw inputs, modify labels, or enforce hard external constraints.');
+    }
+  }
+  seg($('#fp-seg'),[{l:'End-to-end (4)',v:'normal'},{l:'Infra tests (5)',v:'tests'},{l:'Dropped data (6)',v:'drop'},{l:'Heuristics (7)',v:'heur'}],mode,v=>{mode=v;render();});render();
+})();
+
+/* ---------- 05 monitoring ---------- */
+(function(){
+  const svg=$('#mn-svg');let mode='fresh',stale=true,nanOk=true;
+  function render(){clear(svg);
+    $('#mn-fctl').style.display=mode==='fresh'?'contents':'none';
+    $('#mn-sctl').style.display=mode==='silent'?'contents':'none';
+    $('#mn-gctl').style.display=mode==='gate'?'contents':'none';
+    if(mode==='fresh'){
+      const age=+$('#mn-d').value;$('#mn-dv').textContent=age+' days';
+      TX(svg,10,18,'QUALITY RETENTION vs MODEL AGE (illustrative decay shapes; time frames from guide)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const x0=58,y0=36,w=430,h=214,sx=d=>x0+d/45*w,sy=v=>y0+h-v/100*h;
+      L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');L(svg,x0,y0,x0,y0+h,'stroke:var(--line);stroke-width:1.5');
+      [0,50,100].forEach(v=>{L(svg,x0,sy(v),x0+w,sy(v),'stroke:var(--line);stroke-dasharray:3 3');TX(svg,x0-36,sy(v)+4,v+'%',11,'fill:var(--muted)');});
+      [0,7,14,30,45].forEach(d=>TM(svg,sx(d),y0+h+16,d+'d',11,'fill:var(--muted)'));
+      TM(svg,x0+w/2,y0+h+36,'model age since last training export (days)',11,'fill:var(--muted)');
+      const ads=d=>100*Math.exp(-0.18*d);
+      const play=d=>100*Math.exp(-0.035*d);
+      const hot=d=>100*Math.exp(-0.004*d);
+      [['var(--bad)',ads,'Ads (daily updates)'],['var(--g1)',play,'Play Search (hurts < 1 mo)'],['var(--ok)',hot,'"What\'s Hot" (no post ID)']].forEach(([c,fn])=>{
+        let d='';for(let i=0;i<=45;i++)d+=(i?'L':'M')+sx(i)+','+sy(fn(i));P(svg,d,`stroke:${c};stroke-width:3;fill:none`);});
+      L(svg,sx(age),y0,sx(age),y0+h,'stroke:var(--accent);stroke-width:2');
+      [ads,play,hot].forEach((fn,i)=>C(svg,sx(age),sy(fn(age)),5,`fill:${['var(--bad)','var(--g1)','var(--ok)'][i]};stroke:var(--ink);stroke-width:1.5`));
+      const rx=510;R(svg,rx,36,240,214,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,rx+14,58,`AT AGE = ${age} DAYS`,11,'font-weight:800;fill:var(--accent)');
+      const rows=[['Ads model',ads(age),'var(--bad)',age<=1?'Fresh':'Needs daily update!'],['Play Search',play(age),'var(--g1)',age<14?'Healthy':age<=30?'Degrading':'Hurts (< 1 mo)!'],['"What\'s Hot" (no ID)',hot(age),'var(--ok)','Exports infrequently']];
+      rows.forEach(([n,v,c,st],i)=>{const y=78+i*56;TX(svg,rx+14,y,n+': '+Math.round(v)+'%',11.5,'font-weight:800');TX(svg,rx+14,y+18,st,11,`font-weight:700;fill:${c}`);});
+      $('#mn-note').innerHTML=glink('Rule 8: measure how fast quality decays with age. Ad-serving models need daily updates; un-updated Play Search hurts within a month; Google+ "What\'s Hot" models without post identifiers export infrequently (models with post IDs need frequent updates).');
+      stats($('#mn-stats'),[{v:age+' d',l:'model age'},{v:Math.round(ads(age))+'%',l:'ads quality (illustrative)',c:ads(age)<70?'warn':''},{v:Math.round(play(age))+'%',l:'Play Search (illustrative)',c:play(age)<60?'warn':''},{v:Math.round(hot(age))+'%',l:'What\'s Hot, no post ID (illustrative)',c:'good'}]);
+    } else if(mode==='silent'){
+      TX(svg,10,18,'RULE 10: STALE LOOKUP TABLE DEGRADES INSTALLS WITH ZERO ERRORS (illustrative baseline; +2% from guide)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const x0=64,w=450;
+      /* top panel: table age / staleness */
+      R(svg,x0,32,w,100,'fill:var(--surface-2)',{rx:6});
+      TX(svg,10,82,'table',10.5,'fill:var(--muted)');TX(svg,10,96,'age (mo)',10.5,'fill:var(--muted)');
+      const ages=stale?[0,0,0,1,2,3,4,5,6]:[0,0,0,1,2,3,4,5,0];
+      let dc='';ages.forEach((ag,m)=>{const x=x0+20+m/8*(w-40),y=32+92-ag/6.5*70;dc+=(m?'L':'M')+x+','+y;});
+      P(svg,dc,`stroke:${stale?'var(--bad)':'var(--ok)'};stroke-width:3;fill:none`);
+      TX(svg,x0+14,50,'Joined table age (months frozen at old values · Pipeline crashes: 0)',10.5,'font-weight:700');
+      /* bottom panel: install rate (~2% relative jump: 8.20 -> 8.36) */
+      R(svg,x0,148,w,120,'fill:var(--surface-2)',{rx:6});
+      TX(svg,10,204,'install',10.5,'fill:var(--muted)');TX(svg,10,218,'rate',10.5,'fill:var(--muted)');
+      const vals=stale?[8.36,8.36,8.33,8.30,8.27,8.25,8.23,8.21,8.20]:[8.36,8.36,8.33,8.30,8.27,8.25,8.23,8.21,8.36];
+      let di='';vals.forEach((v,m)=>{const x=x0+20+m/8*(w-40),y=148+110-(v-8.16)/0.24*84;di+=(m?'L':'M')+x+','+y;});
+      P(svg,di,'stroke:var(--accent);stroke-width:3;fill:none');
+      vals.forEach((v,m)=>{const x=x0+20+m/8*(w-40);TM(svg,x,286,'M'+m,10.5,'fill:var(--muted)');});
+      TX(svg,x0+14,166,stale?'Install rate decays gradually as live items drift from frozen lookups':'Month 8: table refreshed (same model!) → +2% install lift (guide)',10.5,`font-weight:700;fill:${stale?'var(--bad)':'var(--ok)'}`);
+      /* right summary */
+      R(svg,530,32,220,236,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,544,58,'WHAT HAPPENED?',11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,544,82,'At Month 2, a joined lookup table stops updating. It keeps frozen old values (0 errors) while quality decays gradually as items change.',24,11,16,'');
+      TX(svg,544,192,stale?'Table: 6 months stale':'Table: Refreshed!',13,`font-weight:800;fill:${stale?'var(--bad)':'var(--ok)'}`);
+      TX(svg,544,216,stale?'Click "Refresh table" above':'+2% install rate (guide)',11.5,'font-weight:700');
+      TX(svg,544,238,'Track data stats + inspect rows.',10.5,'fill:var(--muted)');
+      $('#mn-note').innerHTML=glink('Rule 10 & Rule 11: track statistics of the data and manually inspect rows periodically. Refreshing a Play table stale for six months gave a +2% install-rate boost with no model change; clear owners ensure hand-overs when engineers leave.');
+      stats($('#mn-stats'),[{v:stale?'6 mo':'0 mo',l:'table staleness',c:stale?'warn':'good'},{v:'0',l:'exceptions thrown'},{v:stale?'— (refresh to see)':'+2% (guide)',l:'install rate lift',c:stale?'':'good'}]);
+    } else {
+      const score=+$('#mn-m').value;$('#mn-mv').textContent=score.toFixed(3);
+      const thr=0.78,passScore=score>=thr,ok=passScore&&nanOk;
+      TX(svg,10,18,'RULE 9: PRE-EXPORT AUC GATE ON HELD-OUT DATA (illustrative threshold = 0.780)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      R(svg,10,36,480,248,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,26,64,'1. Held-out AUC vs threshold (Rule 9)',12,'font-weight:800');
+      const sx=v=>26+(v-0.68)/0.20*440;
+      R(svg,26,82,440,28,'fill:var(--surface);stroke:var(--line)',{rx:6});
+      R(svg,26,82,Math.max(4,sx(score)-26),28,`fill:${passScore?'var(--ok)':'var(--bad)'}`,{rx:6});
+      L(svg,sx(thr),74,sx(thr),122,'stroke:var(--ink);stroke-width:2.5;stroke-dasharray:4 3');
+      TX(svg,sx(thr)-36,136,'min 0.780',11,'font-weight:700');
+      TX(svg,26,164,'2. Structural checks & alert routing',12,'font-weight:800');
+      const cks=[['Weights finite / no NaN (our addition)',nanOk],['Predicted mean within ±5% (our addition)',nanOk],['All feature columns documented (our addition)',true]];
+      cks.forEach(([l,p],i)=>TX(svg,26,192+i*22,(p?'✓ ':'✕ ')+l,11,`font-weight:700;fill:${p?'var(--ok)':'var(--bad)'}`));
+      TX(svg,26,266,'Pre-export issue → email alert; live serving issue → page on-call!',10.5,'font-weight:700;fill:var(--accent)');
+      R(svg,510,36,240,248,`fill:${ok?'var(--ok)':'var(--bad)'}`,{rx:12});
+      TM(svg,630,130,ok?'EXPORT':'BLOCK',26,'font-weight:800;'+ON);
+      TM(svg,630,162,ok?'Held-out AUC & checks pass':'Send email alert; keep prod model',11,'font-weight:700;'+ON);
+      $('#mn-note').innerHTML=glink('Rule 9: check held-out AUC before exporting. Pre-export failures warrant an email alert, whereas exporting a broken model to live users requires a page.');
+      stats($('#mn-stats'),[{v:score.toFixed(3),l:'held-out AUC (illustrative)',c:passScore?'good':'warn'},{v:nanOk?'Clean':'NaN / bias',l:'extra checks (our addition)',c:nanOk?'good':'warn'},{v:ok?'EXPORT':'BLOCK (email)',l:'gate decision',c:ok?'good':'warn'}]);
+    }
+  }
+  seg($('#mn-seg'),[{l:'Freshness (8)',v:'fresh'},{l:'Silent failure (10)',v:'silent'},{l:'Export gate (9)',v:'gate'}],mode,v=>{mode=v;render();});
+  seg($('#mn-sseg'),[{l:'Stale 6 months',v:true},{l:'Refresh table (+2%)',v:false}],stale,v=>{stale=v;render();});
+  seg($('#mn-nseg'),[{l:'Checks clean',v:true},{l:'Simulate NaN bug',v:false}],nanOk,v=>{nanOk=v;render();});
+  ['#mn-d','#mn-m'].forEach(q=>$(q).addEventListener('input',render));render();
+})();
+
+/* ---------- 06 objective ---------- */
+(function(){
+  const svg=$('#ob-svg');let mode='proxy',obj='clicks',pol='sep';
+  const OBJS=[
+    {id:'clicks',l:'Clicks',obs:['Yes','var(--ok)'],att:['Yes','var(--ok)'],sim:['Yes','var(--ok)'],verdict:'Great v1 objective',
+      why:'Every shown item logs either click or skip directly on that impression. Pair with calibrated logistic regression (Rule 14) so predicted CTR matches observed CTR across slices.'},
+    {id:'installs',l:'Installs',obs:['Yes','var(--ok)'],att:['Yes','var(--ok)'],sim:['Yes','var(--ok)'],verdict:'Strong v1 proxy',
+      why:'Directly tied to the listing the user tapped, with less clickbait noise than raw taps—still simple to optimize with calibrated logistic loss.'},
+    {id:'dwell',l:'Dwell time',obs:['Yes','var(--ok)'],att:['Partial','var(--g1)'],sim:['Partial','var(--g1)'],verdict:'Needs thresholding',
+      why:'Long page time can mean engaged reading or confused struggling; requires session rules and attribution heuristics best saved for later iterations.'},
+    {id:'happy',l:'"User happiness"',obs:['No','var(--bad)'],att:['No','var(--bad)'],sim:['No','var(--bad)'],verdict:'Unusable as v1 loss',
+      why:'Cannot be logged per impression without surveys, and cannot be attributed to one rank swap. Keep it as a long-term north star (Rule 39), never a direct v1 loss.'}
+  ];
+  function render(){clear(svg);
+    $('#ob-pctl').style.display=mode==='proxy'?'contents':'none';
+    $('#ob-lctl').style.display=mode==='policy'?'contents':'none';
+    if(mode==='proxy'){
+      TX(svg,10,18,'RULE 13 RUBRIC: PICK AN OBJECTIVE THAT IS OBSERVABLE, ATTRIBUTABLE, AND SIMPLE (CLICK A ROW)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      ['CANDIDATE OBJECTIVE','OBSERVABLE?','ATTRIBUTABLE?','SIMPLE?','V1 VERDICT'].forEach((h,i)=>TX(svg,[18,220,340,465,565][i],44,h,10.5,'fill:var(--muted);font-weight:700'));
+      OBJS.forEach((o,i)=>{const y=56+i*48,on=o.id===obj;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{obj=o.id;render();updObj();};
+        R(g,10,y,740,42,`fill:${on?'var(--accent-soft)':'var(--surface-2)'};stroke:${on?'var(--accent)':'var(--line)'};stroke-width:${on?2:1}`,{rx:7});
+        TX(g,20,y+26,o.l,12.5,'font-weight:800');
+        [o.obs,o.att,o.sim].forEach(([txt,col],j)=>{R(g,215+j*122,y+9,88,24,`fill:${col}`,{rx:5});TM(g,259+j*122,y+25,txt,11,'font-weight:800;'+ON);});
+        TX(g,575,y+26,o.verdict,11.5,`font-weight:700;fill:${on?'var(--accent)':'var(--ink)'}`);});
+      const cur=OBJS.find(x=>x.id===obj);
+      R(svg,10,258,740,86,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,24,282,`WHY "${cur.l.toUpperCase()}" SCORES THIS WAY (+ RULE 14 CALIBRATION)`,11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,306,cur.why,92,12,17,'font-weight:600');
+      $('#ob-note').innerHTML=glink('Rules 12–14: pick a direct action and start with linear, logistic, or Poisson regression—they output calibrated probabilities/expectations, whereas zero-one, hinge, or ranking losses lack calibration checks to catch bugs.');
+    } else {
+      const sep=pol==='sep';
+      TX(svg,10,18,sep?'RULE 15: QUALITY MODEL RANKS GOOD-FAITH CONTENT; POLICY LAYER FILTERS ADVERSARIES':'WITHOUT POLICY LAYER: ADVERSARIAL SPAM POLLUTES QUALITY RANKING WEIGHTS',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const items=[['1. Clean tutorial app','good','var(--g3)'],['2. Fast utility tool','good','var(--g3)'],['3. Keyword-stuffed spam','spam','var(--bad)'],['4. Racy clickbait icon','racy','var(--bad)'],['5. Niche dev reference','good','var(--g3)']];
+      items.forEach(([t,k,c],i)=>{box(svg,10,36+i*54,210,44,c,[t],{fs:11,bold:true});});
+      if(sep){
+        arrow(svg,222,165,256,165,'var(--muted)');
+        box(svg,258,96,156,138,'var(--g1)',['QUALITY MODEL','ranks good-faith','relevance scores'],{fs:12,fs2:10.5,lh:16});
+        arrow(svg,416,165,450,165,'var(--accent)');
+        R(svg,452,58,158,214,'fill:var(--accent-soft);stroke:var(--accent);stroke-width:2',{rx:10});
+        TM(svg,531,82,'POLICY LAYER',12,'font-weight:800;fill:var(--accent)');
+        box(svg,464,98,134,64,'var(--g0)',['Spam filter','blocks #3'],{fs:11.5,fs2:10.5});
+        box(svg,464,176,134,64,'var(--g2)',['Racy-content','filter blocks #4'],{fs:11.5,fs2:10.5});
+        arrow(svg,612,165,634,165,'var(--ok)');
+        ['1. Clean tutorial','2. Fast utility','5. Niche ref'].forEach((t,i)=>box(svg,636,80+i*58,114,44,'var(--ok)',[t],{fs:11,bold:true}));
+      } else {
+        arrow(svg,222,165,280,165,'var(--bad)');
+        box(svg,282,96,210,138,'var(--bad)',['SINGLE MIXED MODEL','spam clicks hijack','word weights!'],{fs:12,fs2:11,lh:16});
+        arrow(svg,494,165,540,165,'var(--bad)');
+        ['3. Spam (high CTR!)','4. Racy bait','1. Clean tutorial'].forEach((t,i)=>box(svg,542,80+i*58,208,44,i<2?'var(--bad)':'var(--g3)',[t],{fs:11.5,bold:true}));
+      }
+      if(sep){TX(svg,10,334,'Quality model stays focused on helpfulness; adversarial arms races live cleanly inside policy filters.',12,'font-weight:700');}
+      else{wrapText(svg,10,324,'Mixing adversarial spam into quality training distorts weights for legitimate items and slows down both teams.',92,12,17,'font-weight:700');}
+      $('#ob-note').innerHTML=glink('Rule 15 separates two fundamentally different tasks: ranking items posted in good faith versus fighting adversarial actors in a dedicated policy layer.');
+    }
+  }
+  function updObj(){[...$('#ob-obj').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(OBJS[i].id===obj)));}
+  seg($('#ob-seg'),[{l:'Proxy objectives (12–14)',v:'proxy'},{l:'Policy layer (15)',v:'policy'}],mode,v=>{mode=v;render();});
+  seg($('#ob-obj'),OBJS.map(o=>({l:o.l,v:o.id})),obj,v=>{obj=v;render();});
+  seg($('#ob-pol'),[{l:'Separated (Rule 15)',v:'sep'},{l:'Mixed (broken)',v:'mix'}],pol,v=>{pol=v;render();});
+  render();
+})();
+
+/* ---------- 07 features ---------- */
+(function(){
+  const svg=$('#ft-svg');let mode='calc',cell=[0,1];
+  const TIERS=[
+    {e:3,f:12,tag:'~1K → ~12 features',desc:'Dot product, TF-IDF & ~half-dozen hand-made features'},
+    {e:6,f:4.5e4,tag:'~1M → fewer after reg',desc:'Intersect doc & query columns → millions of candidates pruned by regularization/selection'},
+    {e:7,f:1e5,tag:'~10M → ~100K features',desc:'Maybe ~100,000 features with feature selection'},
+    {e:9.5,f:1e7,tag:'Billions → ~10M features',desc:'Cross with doc/query tokens + selection/regularization → ~10M'}
+  ];
+  function render(){clear(svg);
+    $('#ft-cctl').style.display=mode==='calc'?'contents':'none';
+    if(mode==='calc'){
+      const e=+$('#ft-n').value,nEx=Math.pow(10,e);$('#ft-nv').textContent=fmtN(nEx)+' (10^'+e.toFixed(2).replace(/\.00$/,'')+')';
+      /* piecewise log-linear through guide tiers: (3, log10(12)), (7, 5), (9.5, 7) and extrapolated past 9.5 */
+      const baseLog=e<=7?Math.log10(12)+(e-3)/4*(5-Math.log10(12)):5+(e-7)/2.5*2;
+      const baseF=Math.pow(10,baseLog);
+      TX(svg,10,18,'RULE 21: LEARNABLE WEIGHTS vs TRAINING EXAMPLES (GUIDE TIERS; LINE INTERPOLATED, ILLUSTRATIVE)',10,'fill:var(--muted);letter-spacing:.03em');
+      const x0=74,y0=36,w=420,h=228;
+      const lx=v=>x0+(v-3)/7*w,ly=f=>y0+h-(Math.log10(f)-0.8)/7.0*h;
+      L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');L(svg,x0,y0,x0,y0+h,'stroke:var(--line);stroke-width:1.5');
+      [3,4,5,6,7,8,9,10].forEach(p=>TM(svg,lx(p),y0+h+16,'10^'+p,10.5,'fill:var(--muted)'));
+      [1,2,3,4,5,6,7].forEach(p=>{const yy=ly(Math.pow(10,p));L(svg,x0,yy,x0+w,yy,'stroke:var(--line);stroke-dasharray:2 4');TX(svg,x0-34,yy+4,'10^'+p,10.5,'fill:var(--muted)');});
+      TM(svg,x0+w/2,y0+h+36,'training examples (log scale)',11,'fill:var(--muted)');
+      TX(svg,8,34,'features',10,'fill:var(--muted)');TX(svg,8,47,'(log)',10,'fill:var(--muted)');
+      /* interpolated line up to billions (10^9.5), then dashed extrapolation to 10^10 */
+      let db='',dx='';
+      for(let i=0;i<=26;i++){const ee=3+i*0.25,bl=ee<=7?Math.log10(12)+(ee-3)/4*(5-Math.log10(12)):5+(ee-7)/2.5*2;
+        db+=(i?'L':'M')+lx(ee)+','+ly(Math.pow(10,bl));}
+      for(let i=26;i<=28;i++){const ee=3+i*0.25,bl=5+(ee-7)/2.5*2;dx+=(i===26?'M':'L')+lx(ee)+','+ly(Math.pow(10,bl));}
+      P(svg,db,'stroke:var(--g2);stroke-width:3;fill:none');
+      P(svg,dx,'stroke:var(--g2);stroke-width:2.5;fill:none;stroke-dasharray:5 4');
+      /* 1M candidate crosses -> pruned DOWN by regularization */
+      const candY=ly(2.5e6),prunedY=ly(3.5e4);
+      C(svg,lx(6),candY,4.5,'fill:none;stroke:var(--accent);stroke-width:2');
+      arrow(svg,lx(6),candY+6,lx(6),prunedY-8,'var(--accent)',true);
+      C(svg,lx(6),prunedY,5,'fill:var(--accent);stroke:var(--surface);stroke-width:1.5');
+      T(svg,lx(6)-10,candY-2,'1M: intersect cols → millions',{'text-anchor':'end',style:'font-size:9.5px;font-weight:800;fill:var(--accent)'});
+      T(svg,lx(6)-10,candY+11,'fewer left after reg/selection',{'text-anchor':'end',style:'font-size:9.5px;font-weight:700;fill:var(--accent)'});
+      /* exact guide tier markers */
+      [[3,12,'1K → ~12',10,-10],[7,1e5,'10M → ~100K',10,16],[9.5,1e7,'Billions → ~10M',-122,-12]].forEach(([ee,ff,lab,ox,oy])=>{
+        C(svg,lx(ee),ly(ff),5,'fill:var(--g2);stroke:var(--surface);stroke-width:1.5');TX(svg,lx(ee)+ox,ly(ff)+oy,lab,10.5,'font-weight:800;fill:var(--g2)');});
+      /* slider marker */
+      L(svg,lx(e),y0,lx(e),y0+h,'stroke:var(--accent);stroke-width:1.5');
+      C(svg,lx(e),ly(baseF),7,'fill:var(--g2);stroke:var(--ink);stroke-width:2');
+      /* right summary panel */
+      const nearest=TIERS.reduce((a,b)=>Math.abs(b.e-e)<Math.abs(a.e-e)?b:a);
+      R(svg,512,36,238,228,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,526,60,'AT '+fmtN(nEx)+' EXAMPLES',11,'font-weight:800;fill:var(--accent)');
+      TX(svg,526,86,'Interpolated: ~'+fmtN(baseF),13,'font-weight:800');
+      TX(svg,526,106,e>9.5?'(extrapolated past billions)':'(interpolated between guide tiers)',10,'fill:var(--muted)');
+      TX(svg,526,138,'NEAREST GUIDE TIER',10.5,'fill:var(--muted);letter-spacing:.04em');
+      wrapText(svg,526,158,nearest.tag,25,11,15,'font-weight:800');
+      wrapText(svg,526,198,nearest.desc,26,10.5,15,'fill:var(--muted)');
+      R(svg,10,316,740,56,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,24,338,'INTERSECTING AT 1M+ CREATES MILLIONS OF CANDIDATES; REGULARIZATION PRUNES THEM',10.5,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,358,'Regularization and feature selection reduce effective weights to fit data size—never inflate model capacity beyond your examples.',90,11.5,16,'font-weight:600');
+      $('#ft-note').innerHTML=glink('Rule 21: scale model capacity to data size (~1K → ~12 features, ~10M → ~100K, billions → ~10M). At ~1M examples, intersecting document and query columns generates millions of candidate crosses, leaving fewer after regularization and feature selection.');
+      stats($('#ft-stats'),[{v:fmtN(nEx),l:'training examples'},{v:'~'+fmtN(baseF),l:'interpolated weights (illustrative)'},{v:nearest.tag,l:'nearest guide tier'}]);
+    } else if(mode==='obs'){
+      TX(svg,10,18,'RULE 17: OBSERVED & REPORTED FEATURES vs LEARNED FEATURES',10.5,'fill:var(--muted);letter-spacing:.04em');
+      R(svg,10,36,355,270,'fill:var(--surface-2);stroke:var(--ok);stroke-width:1.5',{rx:10});
+      TX(svg,24,60,'START HERE: OBSERVED FEATURES',11.5,'font-weight:800;fill:var(--ok)');
+      ['app_size_mb = 42','days_since_update = 6','category = "Tools"','user_locale = "en-US"'].forEach((s,i)=>box(svg,24,78+i*42,175,32,'var(--g3)',[s],{fs:11,bold:true}));
+      box(svg,228,128,122,60,'var(--ok)',['v1 Model','interpretable'],{fs:12,fs2:10.5});
+      [0,1,2,3].forEach(i=>arrow(svg,201,94+i*42,226,158,'var(--ok)'));
+      TX(svg,24,264,'Stable, auditable, zero upstream model coupling.',11,'font-weight:700');
+      TX(svg,24,284,'Easy to debug when predictions shift.',11,'fill:var(--muted)');
+      R(svg,395,36,355,270,'fill:var(--surface-2);stroke:var(--g0);stroke-width:1.5',{rx:10});
+      TX(svg,409,60,'LATER: LEARNED FEATURES',11.5,'font-weight:800;fill:var(--bad)');
+      box(svg,409,82,135,54,'var(--g0)',['External cluster /','deep encoder'],{fs:11,fs2:10});
+      arrow(svg,546,109,572,109,'var(--bad)');
+      box(svg,574,82,162,54,'var(--g1)',['embed_dim_14','aux_ctr_pred'],{fs:11,fs2:10.5});
+      arrow(svg,655,138,655,168,'var(--bad)');
+      box(svg,574,170,162,54,'var(--g2)',['Downstream','ranking model'],{fs:11.5,fs2:10.5});
+      wrapText(svg,409,254,'If the upstream model retrains or changes objective, your feature meaning shifts silently under your feet.',42,11,16,'fill:var(--muted)');
+      $('#ft-note').innerHTML=glink('Rule 17 does not ban embeddings or deep features forever—it keeps them out of your first model until observed signals are solid and well-monitored.');
+      stats($('#ft-stats'),[{v:'1 stage',l:'observed feature coupling',c:'good'},{v:'2+ stages',l:'learned feature coupling',c:'warn'}]);
+    } else {
+      TX(svg,10,18,'RULE 20: DISCRETIZATION + FEATURE CROSSES GIVE LINEAR MODELS NONLINEAR POWER (CLICK ANY CELL)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const DEVS=['Phone','Tablet','TV'],CATS=['Games','Tools','Video'];
+      const W=[[0.4,0.9,0.2],[0.8,0.3,0.1],[-0.3,-0.5,1.1]];
+      TX(svg,16,52,'1. Feature cross: device × category',12,'font-weight:800');
+      CATS.forEach((c,j)=>TM(svg,140+j*96,76,c,11.5,'font-weight:800'));
+      DEVS.forEach((d,i)=>{TX(svg,20,114+i*56,d,11.5,'font-weight:800');
+        CATS.forEach((c,j)=>{const on=cell[0]===i&&cell[1]===j,v=W[i][j];const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{cell=[i,j];render();};
+          R(g,96+j*96,86+i*56,88,46,`fill:${v>0.5?'var(--g3)':v<0?'var(--g0)':'var(--g1)'};${on?'stroke:var(--ink);stroke-width:3':''}`,{rx:7});
+          TM(g,140+j*96,114+i*56,(v>=0?'+':'')+v.toFixed(1),13,'font-weight:800;'+ON);});});
+      R(svg,405,36,345,232,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,420,60,'2. Discretize continuous features',12,'font-weight:800');
+      TX(svg,420,82,'Raw app_age_days → human buckets:',11,'fill:var(--muted)');
+      [['0–7 days (launch boost)','+0.8','var(--g3)'],['8–30 days (settling)','+0.2','var(--g1)'],['31+ days (mature)','−0.1','var(--g0)']].forEach(([b,w,c],i)=>{
+        R(svg,420,98+i*36,240,28,`fill:${c}`,{rx:6});TX(svg,430,117+i*36,b,11,'font-weight:700;'+ON);TX(svg,672,117+i*36,'w = '+w,11.5,'font-weight:800');});
+      TX(svg,420,224,`Active cross: ${DEVS[cell[0]]} × ${CATS[cell[1]]}`,12,'font-weight:800;fill:var(--accent)');
+      TX(svg,420,246,`Weight = ${(W[cell[0]][cell[1]]>=0?'+':'')+W[cell[0]][cell[1]].toFixed(1)} (illustrative)`,11.5,'font-weight:700');
+      R(svg,10,286,740,80,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,24,310,'WHY LINEAR MODELS NEED CROSSES',11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,332,'Without crosses, a linear model adds w_Tablet + w_Games independently and misses that Tablet users install Games far more than TV users install Tools.',90,12,17,'font-weight:600');
+      $('#ft-note').innerHTML=glink('Rule 20 keeps features human-understandable: if you can explain a bucket or cross in plain English, you can debug its weight.');
+      stats($('#ft-stats'),[{v:`${DEVS[cell[0]]} × ${CATS[cell[1]]}`,l:'selected cross'},{v:(W[cell[0]][cell[1]]>=0?'+':'')+W[cell[0]][cell[1]].toFixed(1),l:'cross weight (illustrative)'}]);
+    }
+  }
+  seg($('#ft-seg'),[{l:'Rule 21 Calculator',v:'calc'},{l:'Observed vs learned (17)',v:'obs'},{l:'Crosses & buckets (20)',v:'cross'}],mode,v=>{mode=v;render();});
+  $('#ft-n').addEventListener('input',render);render();
+})();
+
+/* ---------- 08 human-analysis ---------- */
+(function(){
+  const svg=$('#ha-svg');let mode='delta',estep=0;
+  const OLD=['A · MintBudget','B · SpendWise','C · CoinLedger','D · PocketPlan','E · PennyWise'];
+  const PRESETS={same:[0,1,2,3,4],minor:[0,1,2,4,3],major:[4,1,2,3,0],newtop:[5,0,1,2,3]};
+  const ALL=[...OLD,'F · ZeroDebt (new)'];
+  let newIdx=[...PRESETS.same];
+  const symDiff=(a,b)=>{const sa=new Set(a),sb=new Set(b);let d=0;sa.forEach(x=>{if(!sb.has(x))d++;});sb.forEach(x=>{if(!sa.has(x))d++;});return d;};
+  function render(){clear(svg);
+    $('#ha-dctl').style.display=mode==='delta'?'contents':'none';
+    $('#ha-ectl').style.display=mode==='err'?'contents':'none';
+    if(mode==='delta'){
+      TX(svg,10,18,'RULE 24: MODEL DELTA ON QUERY "budget tracker" (CLICK ▲/▼ TO REORDER NEW MODEL)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      TX(svg,10,44,'OLD MODEL (PROD)',11,'font-weight:800');
+      TX(svg,250,44,'NEW MODEL (CANDIDATE)',11,'font-weight:800');
+      TX(svg,515,44,'WEIGHTED Δ (OUR FORMULA)',11,'font-weight:800;fill:var(--accent)');
+      let totalDelta=0,top1=OLD[0]!==ALL[newIdx[0]],shifted=0;
+      for(let k=0;k<5;k++){
+        const y=56+k*46;
+        R(svg,10,y,215,38,'fill:var(--surface-2)',{rx:7});
+        TX(svg,20,y+24,`${k+1}. ${OLD[k]}`,11.5,'font-weight:700');
+        const diffPos=ALL[newIdx[k]]!==OLD[k];if(diffPos)shifted++;
+        R(svg,250,y,240,38,`fill:${diffPos?'var(--g1)':'var(--g3)'}`,{rx:7});
+        TX(svg,260,y+24,`${k+1}. ${ALL[newIdx[k]]}`,11.5,'font-weight:800;'+ON);
+        if(k>0){const u=S('g',{style:'cursor:pointer'},svg);u.onclick=()=>{[newIdx[k-1],newIdx[k]]=[newIdx[k],newIdx[k-1]];render();};
+          R(u,440,y+7,20,24,'fill:var(--surface);opacity:.85',{rx:4});TM(u,450,y+23,'▲',10.5,'font-weight:800');}
+        if(k<4){const d=S('g',{style:'cursor:pointer'},svg);d.onclick=()=>{[newIdx[k+1],newIdx[k]]=[newIdx[k],newIdx[k+1]];render();};
+          R(d,464,y+7,20,24,'fill:var(--surface);opacity:.85',{rx:4});TM(d,474,y+23,'▼',10.5,'font-weight:800');}
+        const sd=symDiff(OLD.slice(0,k+1),newIdx.slice(0,k+1).map(i=>ALL[i]));
+        const term=(sd/2)/(k+1);totalDelta+=term;
+        R(svg,515,y,235,38,'fill:var(--surface-2)',{rx:7});
+        TX(svg,525,y+24,`top-${k+1}: |△|=${sd} → +${term.toFixed(2)}`,11.5,`font-family:var(--f-mono);font-weight:${term>0?800:500};fill:${term>0?'var(--accent)':'var(--muted)'}`);
+      }
+      R(svg,10,300,740,66,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,24,324,`ONE POSSIBLE WEIGHTING (OUR FORMULA): Σ (|Top_r(old) △ Top_r(new)| / 2) / r = ${totalDelta.toFixed(2)}`,11.5,'font-weight:800;fill:var(--accent)');
+      const msg=totalDelta===0?'Self-comparison should give 0.00; any non-zero self-delta means the serving/eval pipeline is unstable!':totalDelta<0.6?'Small delta: verify whether utilitarian performance (vs log loss) improves (Rule 25).':'Large top-rank shift: inspect side-by-side results with human raters (Rules 23 & 27) before A/B testing.';
+      TX(svg,24,348,msg,11.5,'font-weight:600');
+      $('#ha-note').innerHTML=glink('Rule 24: compute symmetric difference weighted by position over a query sample before an A/B test (this page uses one possible 1/r weighting as our formula). Comparing a model to itself should give ~0.');
+      stats($('#ha-stats'),[{v:totalDelta.toFixed(2),l:'weighted Δ (our formula)'},{v:top1?'Yes':'No',l:'top-1 changed',c:top1?'warn':'good'},{v:shifted+' / 5',l:'positions altered'}]);
+    } else {
+      TX(svg,10,18,'RULE 26: TURN CLUSTERED ERROR PATTERNS INTO A NEW FEATURE (illustrative examples)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const EX=[['WeatherPro','en','ja',true],['CalcPlus','en','ja',true],['NewsDaily','ja','ja',false],['TimerGo','en','ja',true],['TransitJP','ja','ja',false],['NoteLite','en','ja',true]];
+      EX.forEach(([app,al,ul,mismatch],i)=>{
+        const x=10+(i%3)*250,y=36+Math.floor(i/3)*78,fixed=estep===2&&mismatch,col=fixed?'var(--ok)':(estep>=1&&mismatch?'var(--bad)':'var(--g0)');
+        R(svg,x,y,236,66,`fill:${estep===0&&!mismatch?'var(--surface-2)':col};stroke:var(--line)`,{rx:8});
+        const onFill=!(estep===0&&!mismatch);
+        TX(svg,x+12,y+24,app,12.5,`font-weight:800;${onFill?ON:''}`);
+        TX(svg,x+12,y+44,`app=${al}, user=${ul} → ${fixed?'demoted ✓':mismatch?'bad false pos':'ok'}`,10.5,`font-weight:700;${onFill?ON:'fill:var(--muted)'}`);
+      });
+      R(svg,10,210,740,152,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      const titles=['STEP 1: INSPECT MEASURED ERRORS','STEP 2: SPOT THE REPEATED PATTERN','STEP 3: ADD FEATURE (WITH RULE 26 CAVEAT)'];
+      const bodies=[
+        'Reviewing worst false positives for Japanese users turns up 4 utilities ranked near the top that users skip.',
+        'Cluster analysis reveals the shared pattern: all 4 have English-only titles/descriptions shown to non-English user locales.',
+        'Add locale_match = (app_lang == user_lang). Caveat: a feature only fixes mistakes the model itself sees as errors under its training labels and objective.'
+      ];
+      TX(svg,26,240,titles[estep],11.5,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,26,268,bodies[estep],88,12.5,20,'font-weight:600');
+      $('#ha-note').innerHTML=glink('Rule 26 turns error clusters into new features—remembering that the feature only helps when the model\'s labels mark those examples as mistakes.');
+      stats($('#ha-stats'),[{v:estep===2?'0 / 4':'4 / 4',l:'locale-mismatch errors (illustrative)',c:estep===2?'good':'warn'},{v:estep===2?'locale_match':'none yet',l:'engineered feature'}]);
+    }
+  }
+  seg($('#ha-seg'),[{l:'Model delta (24)',v:'delta'},{l:'Error patterns (26)',v:'err'}],mode,v=>{mode=v;render();});
+  seg($('#ha-pre'),[{l:'Same (Δ=0)',v:'same'},{l:'Swap 4↔5',v:'minor'},{l:'Swap 1↔5',v:'major'},{l:'New top-1',v:'newtop'}],'same',v=>{newIdx=[...PRESETS[v]];render();});
+  seg($('#ha-estep'),[{l:'1. Errors',v:0},{l:'2. Pattern',v:1},{l:'3. New feature',v:2}],estep,v=>{estep=v;render();});
+  render();
+})();
+
+/* ---------- 09 skew ---------- */
+(function(){
+  const svg=$('#sk-svg');let mode='causes',cause=0,tsplit='time',lscen='bug';
+  const CAUSES=[
+    {t:'1. Different data handling',fix:'Reuse transform code across train & serve (Rule 32) and log serving-time features (Rule 29).',
+      why:'Training runs batch SQL/Python while serving runs C++/Go; subtle string tokenization, rounding, or default-value differences diverge silently.'},
+    {t:'2. Data changes between train & serve',fix:'Log features at serving time (Rule 29) or snapshot dynamic lookup tables (Rule 31).',
+      why:'Joining live tables (click counters, inventory) at training time sees weeks-later values that did not exist when the user actually saw the item.'},
+    {t:'3. Feedback loop & position bias',fix:'Separate positional features from relevance weights (Rules 35–36) so rank 1 does not self-reinforce.',
+      why:'Users click rank 1 more simply because it sits at the top. Without separating position during training, the model confuses rank with quality.'}
+  ];
+  const LEVELS={
+    healthy:{vals:[84,81,79.5,79.4],msg:'Small generalization drop (Train→Holdout), tiny next-day shift, and ~0 gap between next-day and live serving.'},
+    overfit:{vals:[95,74,73,72.9],msg:'Huge Training→Holdout gap: model memorized noise or has too many parameters for its dataset size (Rule 21).'},
+    timesens:{vals:[85,82,66,65.8],msg:'Large Holdout→Next-day gap: model relies on time-sensitive features that age overnight (tune regularization to maximize next-day performance!).'},
+    bug:{vals:[85,82,80.5,64],msg:'Alarm! Next-day→Live gap should be ~0. A drop here indicates an engineering skew bug between offline replay and live serving.'}
+  };
+  function render(){clear(svg);
+    $('#sk-wctl').style.display=mode==='weight'?'contents':'none';
+    $('#sk-tctl').style.display=mode==='time'?'contents':'none';
+    $('#sk-hctl').style.display=mode==='holdout'?'contents':'none';
+    $('#sk-lctl').style.display=mode==='levels'?'contents':'none';
+    if(mode==='causes'){
+      TX(svg,10,18,'TRAINING vs SERVING PIPELINES — CLICK A CAUSE OF SKEW BELOW TO HIGHLIGHT WHERE IT HITS',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const drawLane=(y,title,col,stepHL)=>{
+        TX(svg,10,y-8,title,10.5,'font-weight:800;fill:var(--muted);letter-spacing:.05em');
+        const nodes=[['Logs / Request','raw input'],['Table Join','stats lookup'],['Feature Code','extract(x)'],['Model','score(x)'],['Predictions','rank / serve']];
+        nodes.forEach(([a,b],i)=>{const x=10+i*150,hit=stepHL===i;
+          R(svg,x,y,132,54,`fill:${hit?'var(--bad)':col};${hit?'stroke:var(--ink);stroke-width:2.5':''}`,{rx:8});
+          TM(svg,x+66,y+24,a,11.5,'font-weight:800;'+ON);TM(svg,x+66,y+41,b,10,ON);
+          if(i<4)arrow(svg,x+133,y+27,x+149,y+27,'var(--muted)');});};
+      drawLane(46,'TRAINING PIPELINE (OFFLINE BATCH)','var(--g1)',cause===0?2:cause===1?1:4);
+      drawLane(142,'SERVING PIPELINE (ONLINE LIVE)','var(--g2)',cause===0?2:cause===1?1:4);
+      if(cause===2){
+        P(svg,'M676,196 L676,212 L76,212 L76,102','stroke:var(--bad);stroke-width:2.5;fill:none;stroke-dasharray:5 4');
+        arrow(svg,76,112,76,101,'var(--bad)');
+        TX(svg,230,208,'feedback loop: served rank shapes future clicks!',11,'font-weight:800;fill:var(--bad)');
+      } else {
+        const hx=cause===0?376:226;L(svg,hx,102,hx,140,'stroke:var(--bad);stroke-width:2.5;stroke-dasharray:4 3');
+        TM(svg,hx,125,'≠ skew!',11,'font-weight:800;fill:var(--bad)');
+      }
+      CAUSES.forEach((c,i)=>{const on=i===cause,x=10+i*250;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{cause=i;render();};
+        R(g,x,226,240,42,`fill:${on?'var(--accent)':'var(--surface-2)'};stroke:${on?'var(--ink)':'var(--line)'}`,{rx:8});
+        TM(g,x+120,251,c.t,11,`font-weight:800;fill:${on?'var(--on-accent)':'var(--ink)'}`);});
+      R(svg,10,280,740,110,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,24,304,`WHY IT SKEWS & HOW TO FIX (${CAUSES[cause].t.toUpperCase()})`,11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,326,CAUSES[cause].why,92,12,17,'');
+      wrapText(svg,24,364,'Fix: '+CAUSES[cause].fix,92,12,17,'font-weight:700;fill:var(--ok)');
+      $('#sk-note').innerHTML=glink('Click each of the three causes above. Rule 29 (logging serving-time features into training logs) eliminates both code divergence and table-mutation skew at once.');
+      stats($('#sk-stats'),[{v:CAUSES[cause].t.slice(3),l:'selected cause'},{v:cause===0?'Rules 29, 32':cause===1?'Rules 29, 31':'Rules 35, 36',l:'key rules'}]);
+    } else if(mode==='weight'){
+      const pPct=+$('#sk-p').value,p=pPct/100,w=1/p;$('#sk-pv').textContent=pPct+'%';
+      TX(svg,10,18,'RULE 30: IMPORTANCE-WEIGHT SAMPLED SHOWN EXAMPLES SO CALIBRATION STAYS INTACT',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const N=20,kept=Math.max(1,Math.round(N*p)),frac=pPct===30?'10/3':w.toFixed(2);
+      R(svg,10,36,740,86,'fill:var(--surface-2)',{rx:9});
+      TX(svg,24,58,`20 RAW SHOWN EXAMPLES IN SAMPLED SLICE (kept ${kept} at p = ${pPct}%)`,11,'font-weight:800');
+      for(let i=0;i<N;i++){const on=i<kept;C(svg,34+i*35,90,10,`fill:${on?'var(--accent)':'var(--idle)'}`);}
+      R(svg,10,138,355,154,`fill:var(--surface-2);stroke:${pPct===100?'var(--ok)':'var(--bad)'};stroke-width:1.5`,{rx:10});
+      TX(svg,24,162,'WITHOUT IMPORTANCE WEIGHT (weight = 1)',11.5,`font-weight:800;fill:${pPct===100?'var(--ok)':'var(--bad)'}`);
+      TX(svg,24,192,`Effective count = ${kept} × 1 = ${kept}`,13,'font-weight:800');
+      wrapText(svg,24,222,pPct===100?'No sampling, no bias (p = 100%): all shown examples keep weight 1 and calibration stays exact.':`Sampled-class odds shift by ~${(N/kept).toFixed(1)}× vs reality → calibration breaks!`,42,11.5,17,'fill:var(--muted)');
+      R(svg,395,138,355,154,'fill:var(--surface-2);stroke:var(--ok);stroke-width:1.5',{rx:10});
+      TX(svg,409,162,'RULE 30: IMPORTANCE WEIGHT = 1/p',11.5,'font-weight:800;fill:var(--ok)');
+      TX(svg,409,192,`Weight per kept row = ${frac} (${w.toFixed(2)}×)`,13,'font-weight:800');
+      TX(svg,409,220,`Effective count = ${kept} × ${w.toFixed(2)} = ${(kept*w).toFixed(1)} ≈ 20`,12,'font-weight:700;fill:var(--ok)');
+      wrapText(svg,409,248,'Guide example: sampling at 30% gives each kept row weight 10/3 (3.33×), preserving calibration.',42,11.5,17,'fill:var(--muted)');
+      R(svg,10,308,740,68,'fill:var(--accent-soft)',{rx:10});
+      TX(svg,24,334,`FORMULA: weight = 1 / (${pPct}/100) = ${frac}`,13,'font-weight:800;fill:var(--accent)');
+      TX(svg,24,358,'Data never shown to users can be dropped directly; use 1/p importance weighting for the rest.',11.5,'font-weight:600');
+      $('#sk-note').innerHTML=glink('Rule 30 applies to any sampled shown examples (not just negatives): data never shown to users can be dropped, while importance weighting 1/p preserves calibration for the rest. Set p = 30% for the guide\'s 10/3 weight.');
+      stats($('#sk-stats'),[{v:pPct+'%',l:'sampling probability p'},{v:frac,l:'importance weight (1/p)'},{v:(kept*w).toFixed(1)+' / 20',l:'weighted sample mass',c:'good'}]);
+    } else if(mode==='time'){
+      const isTime=tsplit==='time';
+      TX(svg,10,18,isTime?'RULE 33: TRAIN ≤ JAN 5, TEST ≥ JAN 6 (HONEST FUTURE SPLIT)':'RANDOM SPLIT LEAKS JAN 6+ REGIME INTO TRAINING (INFLATES OFFLINE METRICS)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      for(let d=1;d<=10;d++){const x=14+(d-1)*73,isFut=d>=6,isTrain=isTime?!isFut:(d%2===1);
+        R(svg,x,42,66,92,`fill:${isTrain?'var(--g1)':'var(--g3)'};stroke:${isFut?'var(--accent)':'var(--line)'};stroke-width:${isFut?2:1}`,{rx:7});
+        TM(svg,x+33,66,'Jan '+d,12,'font-weight:800;'+ON);
+        TM(svg,x+33,88,isTrain?'TRAIN':'TEST',11,'font-weight:800;'+ON);
+        if(isFut)TM(svg,x+33,116,'new trend',9.5,'font-weight:700;'+ON);}
+      R(svg,10,162,740,126,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,26,188,isTime?'TIME SPLIT OUTCOME (illustrative)':'RANDOM SPLIT OUTCOME (illustrative)',12,'font-weight:800;fill:var(--accent)');
+      TX(svg,26,216,isTime?'Train AUC: 0.84  →  Jan 6+ Test AUC: 0.81 (expect some drop, not a large one)':'Train AUC: 0.84  →  Random Test AUC: 0.84 (hides Jan 6+ drop to 0.75 in prod!)',12.5,`font-weight:800;fill:${isTime?'var(--ok)':'var(--bad)'}`);
+      wrapText(svg,26,244,isTime?'Models in production always predict future days from past logs. Expect a modest drop on Jan 6+; not a large one.':'Training on odd days (including Jan 7 & 9) leaks post-Jan 6 trends into evaluation on Jan 6, 8, and 10.',88,12,17,'fill:var(--muted)');
+      $('#sk-note').innerHTML=glink('Rule 33: always split by time (train through January 5, test on January 6 onward); expect some drop on test, not a large one.');
+      stats($('#sk-stats'),[{v:isTime?'≤ Jan 5':'Odd days',l:'training window'},{v:isTime?'≥ Jan 6':'Even days',l:'test window'},{v:isTime?'Realistic':'Leaky',l:'production validity',c:isTime?'good':'warn'}]);
+    } else if(mode==='holdout'){
+      const hPct=+$('#sk-h').value,h=hPct/100;$('#sk-hv').textContent=hPct.toFixed(1)+'%';
+      const base=0.75,net=(1-h)*base*100;
+      TX(svg,10,18,'RULE 34: HOLD OUT A TINY CLEAN SLICE SO TRAINING DATA STAYS UNBIASED',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const W=720,wHold=Math.max(4,h*W),wFilt=W-wHold;
+      TX(svg,15,44,'INCOMING NEGATIVE TRAFFIC (100%)',11,'font-weight:700');
+      R(svg,15,54,wFilt,54,'fill:var(--g1)',{rx:6});
+      TM(svg,15+wFilt/2,86,`Filtered path: ${(100-hPct).toFixed(1)}% (blocks 75% of these)`,12,'font-weight:800;'+ON);
+      R(svg,15+wFilt+2,54,Math.max(6,wHold),54,'fill:var(--g3)',{rx:6});
+      if(hPct>=1)TX(svg,Math.min(685,15+wFilt+6),86,hPct.toFixed(1)+'%',11,'font-weight:800;'+ON);
+      R(svg,10,132,355,156,'fill:var(--surface-2);stroke:var(--ok);stroke-width:1.5',{rx:10});
+      TX(svg,24,156,'EFFECTIVE BLOCK RATE',11,'font-weight:800;fill:var(--ok)');
+      TX(svg,24,192,`${net.toFixed(2)}% blocked`,22,'font-weight:800;fill:var(--ok)');
+      wrapText(svg,24,224,`With ${hPct.toFixed(1)}% held out, a filter blocking 75% still blocks ${net.toFixed(2)}%${Math.abs(hPct-1)<0.01?' (guide: ≥ 74% at 1%)':''}.`,42,11.5,17,'fill:var(--muted)');
+      R(svg,395,132,355,156,`fill:var(--surface-2);stroke:${hPct===0?'var(--bad)':'var(--accent)'};stroke-width:1.5`,{rx:10});
+      TX(svg,409,156,'CLEAN HOLDOUT TRADE-OFF',11,'font-weight:800;fill:var(--accent)');
+      TX(svg,409,192,hPct===0?'Biased (blind spot!)':`Clean ${hPct.toFixed(1)}% slice`,20,`font-weight:800;fill:${hPct===0?'var(--bad)':'var(--accent)'}`);
+      wrapText(svg,409,224,hPct===0?'At 0% holdout you never see items the filter blocked—future training sees only misses!':'Tiny slices (0.1% or 0.001%, ~10K examples) often suffice; gets harder once filters block ≥95%.',42,11.5,17,'fill:var(--muted)');
+      $('#sk-note').innerHTML=glink('Rule 34: in binary filtering, holding out 1% turns a 75% filter into ≥74%—a small price for clean data. Tiny slices (0.1% or 0.001%, ~10K examples) suffice for measurement, though it gets harder once filters block ≥95%.');
+      stats($('#sk-stats'),[{v:hPct.toFixed(1)+'%',l:'unfiltered holdout'},{v:net.toFixed(2)+'%',l:'negatives still blocked',c:'good'},{v:hPct>0?'Unbiased':'Biased',l:'future training set',c:hPct>0?'good':'warn'}]);
+    } else {
+      const d=LEVELS[lscen];
+      TX(svg,10,18,'RULE 37: FOUR PERFORMANCE LEVELS AND WHAT EACH GAP DIAGNOSES (illustrative)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const names=['Training','Holdout','Next-day','Live serving'];
+      const cols=['var(--g1)','var(--g2)','var(--g3)','var(--accent)'];
+      const x0=40,y0=46,h=178,bw=94,gap=82;
+      d.vals.forEach((v,i)=>{const x=x0+i*(bw+gap),bh=v/100*h,y=y0+h-bh;
+        R(svg,x,y,bw,bh,`fill:${cols[i]}`,{rx:7});
+        TM(svg,x+bw/2,y-8,v.toFixed(1)+' pts',11.5,'font-weight:800');
+        TM(svg,x+bw/2,y0+h+18,names[i],11,'font-weight:800');});
+      const gaps=[
+        ['Gap 1',(d.vals[0]-d.vals[1]).toFixed(1),'Always some',d.vals[0]-d.vals[1]>15],
+        ['Gap 2',(d.vals[1]-d.vals[2]).toFixed(1),'Time-sensitive',d.vals[1]-d.vals[2]>8],
+        ['Gap 3',(d.vals[2]-d.vals[3]).toFixed(1),'Should be ~0!',Math.abs(d.vals[2]-d.vals[3])>2]
+      ];
+      gaps.forEach(([gname,dv,hint,warn],i)=>{const gx=x0+bw+i*(bw+gap)+gap/2;
+        R(svg,gx-38,y0+18,76,56,`fill:${warn?'var(--bad)':'var(--surface-2)'};stroke:${warn?'var(--bad)':'var(--line)'}`,{rx:6});
+        TM(svg,gx,y0+36,gname,10,`font-weight:800;${warn?ON:'fill:var(--muted)'}`);
+        TM(svg,gx,y0+52,'−'+dv+' pts',11,`font-weight:800;${warn?ON:''}`);
+        TM(svg,gx,y0+66,hint,9,`font-weight:700;${warn?ON:'fill:var(--muted)'}`);});
+      R(svg,10,264,740,112,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,24,290,'DIAGNOSIS (RULE 37)',11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,316,d.msg,90,12.5,18,'font-weight:600');
+      $('#sk-note').innerHTML=glink('Rule 37 diagnoses skew: Gap 1 is always present; Gap 2 shows temporal decay (tune regularization to maximize next-day performance); Gap 3 (next-day vs live) should be ~0—any gap signals an engineering bug.');
+      stats($('#sk-stats'),[{v:(d.vals[0]-d.vals[1]).toFixed(1)+' pts',l:'Gap 1 (Train→Holdout)'},{v:(d.vals[1]-d.vals[2]).toFixed(1)+' pts',l:'Gap 2 (Holdout→Next-day)',c:d.vals[1]-d.vals[2]>8?'warn':''},{v:(d.vals[2]-d.vals[3]).toFixed(1)+' pts',l:'Gap 3 (Next-day→Live)',c:Math.abs(d.vals[2]-d.vals[3])>2?'warn':'good'}]);
+    }
+  }
+  seg($('#sk-seg'),[{l:'3 skew causes',v:'causes'},{l:'Weighting (30)',v:'weight'},{l:'Time split (33)',v:'time'},{l:'Holdout (34)',v:'holdout'},{l:'4 levels (37)',v:'levels'}],mode,v=>{mode=v;render();});
+  seg($('#sk-tseg'),[{l:'Time split (≤Jan 5 / ≥Jan 6)',v:'time'},{l:'Random split',v:'rand'}],tsplit,v=>{tsplit=v;render();});
+  seg($('#sk-lseg'),[{l:'Healthy',v:'healthy'},{l:'Overfit',v:'overfit'},{l:'Time-sensitive',v:'timesens'},{l:'Pipeline bug',v:'bug'}],lscen,v=>{lscen=v;render();});
+  ['#sk-p','#sk-h'].forEach(q=>$(q).addEventListener('input',render));render();
+})();
+
+/* ---------- 10 phase-three ---------- */
+(function(){
+  const svg=$('#p3-svg');let mode='plat',cand='a',srcIdx=0;
+  const SOURCES=[
+    ['User history across horizons','1 day · 1 week · 1 year (illustrative sub-detail)','Combine fast short-term intent with durable multi-month tastes.'],
+    ['Data from another property','Search / Store / Video (illustrative sub-detail)','Signals from a sister surface bootstrap cold-start items and intent.'],
+    ['Knowledge graph entities','Structured concepts (illustrative sub-detail)','Map raw query words to canonical entities ("Java" language vs island).'],
+    ['Deep learning','Learned representations (illustrative sub-detail)','Once simple signals saturate, deep models capture subtle phrasing and visual cues.']
+  ];
+  function render(){clear(svg);
+    $('#p3-lctl').style.display=mode==='launch'?'contents':'none';
+    $('#p3-dctl').style.display=mode==='div'?'contents':'none';
+    if(mode==='plat'){
+      TX(svg,10,18,'RULE 38: WHEN CTR RISES BUT LONG-TERM SATISFACTION STALLS, STOP ADDING FEATURES (illustrative)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const x0=60,y0=40,w=430,h=210;
+      L(svg,x0,y0+h,x0+w,y0+h,'stroke:var(--line);stroke-width:1.5');L(svg,x0,y0,x0,y0+h,'stroke:var(--line);stroke-width:1.5');
+      let d1='',d2='';for(let i=0;i<=40;i++){const t=i/40,x=x0+t*w,ctr=30+62*(1-Math.exp(-2.8*t)),sat=30+46*Math.sin(t*2.1)-8*Math.max(0,t-0.55)*10;
+        d1+=(i?'L':'M')+x+','+(y0+h-ctr/100*h);d2+=(i?'L':'M')+x+','+(y0+h-sat/100*h);}
+      P(svg,d1,'stroke:var(--g1);stroke-width:3;fill:none');P(svg,d2,'stroke:var(--bad);stroke-width:3;fill:none');
+      L(svg,x0+0.55*w,y0,x0+0.55*w,y0+h,'stroke:var(--accent);stroke-dasharray:5 4;stroke-width:2');
+      TX(svg,x0+0.55*w+6,y0+16,'objective drift!',11,'font-weight:800;fill:var(--accent)');
+      TM(svg,x0+w/2,y0+h+20,'feature iterations →',11,'fill:var(--muted)');
+      R(svg,512,40,238,210,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      L(svg,528,66,554,66,'stroke:var(--g1);stroke-width:3');TX(svg,562,70,'Proxy CTR (keeps rising)',11,'font-weight:700');
+      L(svg,528,92,554,92,'stroke:var(--bad);stroke-width:3');TX(svg,562,96,'Long-term satisfaction',11,'font-weight:700');
+      wrapText(svg,528,132,'Adding 10 more clickbait features will push CTR even higher while hurting users. Fix the training objective instead.',25,11.5,17,'');
+      $('#p3-note').innerHTML=glink('Rule 38: when launch debates center on whether metric gains actually help users, feature engineering is optimizing the wrong target.');
+    } else if(mode==='launch'){
+      TX(svg,10,18,'RULE 39: LAUNCH DECISIONS WEIGH MULTIPLE METRICS AS PROXIES FOR LONG-TERM GOALS',10.5,'fill:var(--muted);letter-spacing:.04em');
+      const M=cand==='a'?[['CTR (direct objective, illustrative)',4.2,'var(--ok)'],['7-day retention (illustrative)',-1.8,'var(--bad)'],['User complaints (illustrative)',12.0,'var(--bad)'],['Serving p99 latency (illustrative)',3.0,'var(--bad)']]:
+        cand==='b'?[['CTR (direct objective, illustrative)',1.4,'var(--ok)'],['7-day retention (illustrative)',2.6,'var(--ok)'],['User complaints (illustrative)',-4.5,'var(--ok)'],['Serving p99 latency (illustrative)',1.0,'var(--g1)']]:
+        [['App installs (illustrative)',3.5,'var(--ok)'],['Daily active users / DAU (guide)',-5.0,'var(--bad)'],['CTR (illustrative)',2.1,'var(--ok)'],['Serving p99 latency (illustrative)',0.4,'var(--g1)']];
+      M.forEach(([lab,v,c],i)=>{const y=46+i*56;TX(svg,14,y+24,lab,12,'font-weight:800');
+        L(svg,460,y,460,y+44,'stroke:var(--line);stroke-width:1.5');
+        const bw=Math.abs(v)/14*190,bx=v>=0?460:460-bw;
+        R(svg,bx,y+8,bw,28,`fill:${c}`,{rx:5});
+        TX(svg,v>=0?466+bw:bx-56,y+27,(v>=0?'+':'')+v.toFixed(1)+'%',12,'font-weight:800');});
+      const ok=cand==='b';
+      R(svg,10,276,740,68,`fill:${ok?'var(--ok)':'var(--bad)'}`,{rx:10});
+      TM(svg,380,304,cand==='a'?'CANDIDATE A REJECTED AT LAUNCH REVIEW':cand==='b'?'CANDIDATE B APPROVED BY MULTI-METRIC LAUNCH REVIEW':'GUIDE CASE: NOT LAUNCHED (INSTALLS UP, DAU −5%)',13,'font-weight:800;'+ON);
+      TM(svg,380,326,cand==='a'?'CTR rose +4.2%, but retention fell and complaints spiked +12.0%.':cand==='b'?'Modest CTR gain paired with +2.6% retention and −4.5% fewer complaints.':'Optimizing installs dropped daily active users by 5%—wrong proxy!',11.5,ON);
+      $('#p3-note').innerHTML=glink('Rule 39: no single metric equals long-term product value. Try Candidate A (complaints +12%), Candidate B (complaints −4.5%), and the guide\'s case where installs rose while DAU fell −5%.');
+    } else if(mode==='ens'){
+      TX(svg,10,18,'RULE 40: KEEP ENSEMBLES SIMPLE, LAYERED, CALIBRATED & MONOTONIC',10.5,'fill:var(--muted);letter-spacing:.04em');
+      R(svg,10,36,355,270,'fill:var(--surface-2);stroke:var(--ok);stroke-width:1.5',{rx:10});
+      TX(svg,24,60,'CLEAN TWO-TIER ENSEMBLE (Rule 40)',11.5,'font-weight:800;fill:var(--ok)');
+      box(svg,24,80,100,40,'var(--g1)',['Raw','features'],{fs:11});
+      ['Base A','Base B','Base C'].forEach((b,i)=>{arrow(svg,126,100,150,94+i*48,'var(--muted)');box(svg,152,74+i*48,86,38,'var(--g2)',[b],{fs:11});arrow(svg,240,94+i*48,266,142,'var(--ok)');});
+      box(svg,268,118,82,48,'var(--ok)',['Combiner','monotonic'],{fs:11,fs2:9.5});
+      wrapText(svg,24,230,'Models take raw features OR calibrated base outputs (never both) with monotonic weights: higher base score never lowers ensemble score.',42,10.5,15,'fill:var(--muted)');
+      R(svg,395,36,355,270,'fill:var(--surface-2);stroke:var(--bad);stroke-width:1.5',{rx:10});
+      TX(svg,409,60,'TANGLED CASCADE (CACE debt)',11.5,'font-weight:800;fill:var(--bad)');
+      box(svg,409,82,92,40,'var(--g1)',['Raw feat'],{fs:11});
+      box(svg,530,82,92,40,'var(--g0)',['Model A'],{fs:11});
+      box(svg,530,154,92,40,'var(--g0)',['Model B'],{fs:11});
+      box(svg,648,118,86,44,'var(--bad)',['Final C'],{fs:11});
+      arrow(svg,503,102,528,102,'var(--muted)');arrow(svg,503,108,528,166,'var(--bad)');arrow(svg,576,124,576,152,'var(--bad)');arrow(svg,624,174,646,144,'var(--bad)');arrow(svg,503,95,646,132,'var(--bad)',true);
+      wrapText(svg,409,230,'Mixing raw features and model outputs causes CACE ("Changing Anything Changes Everything"): retraining A silently breaks B and C.',42,10.5,15,'fill:var(--muted)');
+      $('#p3-note').innerHTML=glink('Rule 40: feed calibrated base predictions into a monotonic combiner (increasing a base score never lowers ensemble output), avoiding CACE coupling.');
+    } else if(mode==='sources'){
+      TX(svg,10,18,'RULE 41: QUALITATIVELY NEW SOURCES (CATEGORIES FROM GUIDE; DETAILS ILLUSTRATIVE)',10.5,'fill:var(--muted);letter-spacing:.04em');
+      SOURCES.forEach(([t,sub],i)=>{const x=10+(i%2)*378,y=36+Math.floor(i/2)*96,on=i===srcIdx;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{srcIdx=i;render();};
+        R(g,x,y,362,80,`fill:${on?'var(--accent)':G(i%4)};${on?'stroke:var(--ink);stroke-width:2.5':''}`,{rx:9});
+        TX(g,x+16,y+32,t,13,`font-weight:800;fill:${on?'var(--on-accent)':'var(--on-fill)'}`);
+        TX(g,x+16,y+56,sub,10.5,`font-weight:700;fill:${on?'var(--on-accent)':'var(--on-fill)'}`);});
+      R(svg,10,242,740,100,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,24,268,`WHY "${SOURCES[srcIdx][0].toUpperCase()}" UNLOCKS NEW GAINS`,11,'font-weight:800;fill:var(--accent)');
+      wrapText(svg,24,294,SOURCES[srcIdx][2]+' These four categories are examples from the guide when tuning old features yields <1% gains.',88,12,18,'font-weight:600');
+      $('#p3-note').innerHTML=glink('Rule 41: once tweaking regularization and combining old columns saturates, build infrastructure for a genuinely new information feed.');
+    } else if(mode==='div'){
+      const boost=+$('#p3-p').value;$('#p3-pv').textContent=boost+'% post-process';
+      TX(svg,10,18,'RULE 42: ORDINARY / POPULAR IS HARD TO BEAT; POST-PROCESS DIVERSITY ONLY IF IT HELPS (illustrative)',10,'fill:var(--muted);letter-spacing:.03em');
+      const items=boost===0?['1. Top Hit Movie','2. Viral Short #1','3. Viral Short #2','4. Mainstream Pop','5. Blockbuster App']:boost<=20?['1. Top Hit Movie','2. Viral Short #1','3. Local Jazz Mix','4. Viral Short #2','5. Niche Dev Tool']:['1. Top Hit Movie','2. Local Jazz Mix','3. Indie Synth EP','4. Niche Dev Tool','5. ML Systems Talk'];
+      items.forEach((it,i)=>{const pop=boost===0||(boost<=20&&(i===0||i===1||i===3))||(boost>20&&i===0);const y=42+i*44;
+        R(svg,10,y,440,36,`fill:${pop?'var(--g1)':'var(--g3)'}`,{rx:7});
+        TX(svg,24,y+23,it,12.5,'font-weight:800;'+ON);
+        TX(svg,300,y+23,pop?'popular (ordinary)':'post-processed',10.5,'font-weight:700;'+ON);});
+      R(svg,470,42,280,212,'fill:var(--surface-2);stroke:var(--line)',{rx:10});
+      TX(svg,486,68,'RULE 42 REALITY CHECK',11,'font-weight:800;fill:var(--accent)');
+      TX(svg,486,96,`Post-process boost: ${boost}% (illus.)`,12,'font-weight:800');
+      wrapText(svg,486,126,'The ordinary is hard to beat directly because most users click popular items. Add diversity or personalization via post-processing—and keep it only if long-term metrics rise.',28,11,16,'fill:var(--muted)');
+      $('#p3-note').innerHTML=glink('Rule 42: diversity and personalization mean being different from the ordinary, so raw engagement models under-weight them. Apply post-processing and verify long-term metrics actually improve.');
+    } else {
+      TX(svg,10,18,'RULE 43: FRIENDS (& RAW ACTIVITY) TRANSFER BETTER THAN TOPICAL INTERESTS',10.5,'fill:var(--muted);letter-spacing:.04em');
+      box(svg,10,46,200,90,'var(--g1)',['PRODUCT A','Social Graph + Activity','friends + usage level'],{fs:12,fs2:10.5,lh:16});
+      box(svg,10,170,200,90,'var(--g2)',['PRODUCT A','Search / Docs','daytime work queries'],{fs:12,fs2:10.5,lh:16});
+      box(svg,540,46,210,90,'var(--g3)',['PRODUCT B','Photo / Video Share','friends + activity help ✓'],{fs:12,fs2:10.5,lh:16});
+      box(svg,540,170,210,90,'var(--g0)',['PRODUCT B','Weekend Entertainment','work topics clash ✕'],{fs:12,fs2:10.5,lh:16});
+      arrow(svg,212,91,538,91,'var(--ok)');TM(svg,375,80,'FRIENDS & ACTIVITY TRANSFER ✓',11,'font-weight:800;fill:var(--ok)');
+      arrow(svg,212,215,538,215,'var(--bad)',true);TM(svg,375,204,'TOPICAL INTERESTS CLASH ✕',11,'font-weight:800;fill:var(--bad)');
+      R(svg,10,282,740,62,'fill:var(--accent-soft)',{rx:10});
+      wrapText(svg,24,306,'Your close friends—and whether you are an active user on a sister product—generalize across apps, whereas daytime work interests rarely match weekend media.',88,11.5,17,'font-weight:600');
+      $('#p3-note').innerHTML=glink('Rule 43: reuse social-closeness features (and general activity on another product) across surfaces, while learning topical interests per product.');
+    }
+  }
+  seg($('#p3-seg'),[{l:'Plateau (38)',v:'plat'},{l:'Launch (39)',v:'launch'},{l:'Ensemble (40)',v:'ens'},{l:'New signals (41)',v:'sources'},{l:'Diversity (42)',v:'div'},{l:'Friends vs interests (43)',v:'fr'}],mode,v=>{mode=v;render();});
+  seg($('#p3-cand'),[{l:'Candidate A (clickbait)',v:'a'},{l:'Candidate B (balanced)',v:'b'},{l:'Guide case (DAU −5%)',v:'g'}],cand,v=>{cand=v;render();});
+  $('#p3-p').addEventListener('input',render);render();
+})();
+
+/* ---------- 11 llm-era ---------- */
+(function(){
+  const svg=$('#ll-svg');let sel=0;
+  const MAPS=[
+    {r:'Rule 1 & 4',classic:'Heuristic / simple baseline first',llm:'Prompt + retrieval baseline before SFT / RL',
+      why:'Ship a well-grounded RAG prompt before paying the annotation, compute, and maintenance cost of SFT or RL.',link:'../rag-visualized/',ltitle:'RAG, Visualized'},
+    {r:'Rule 2',classic:'Design and implement metrics first',llm:'Attributed eval sets before prompt iteration',
+      why:'Create task-specific golden queries and groundedness/recall checks before changing prompts, chunking, or models.',link:'../rag-visualized/#eval',ltitle:'RAG Evaluation'},
+    {r:'Rule 10',classic:'Watch for silent data failures',llm:'Monitor stale embeddings, chunks & schemas',
+      why:'Expired docs or broken tool schemas can fail silently—the model simply hallucinates smoothly instead.',link:'../rag-visualized/#prod',ltitle:'RAG Production Concerns'},
+    {r:'Rule 15',classic:'Separate policy layer from quality',llm:'PII & prompt-injection guardrails outside gen',
+      why:'Keep PII redaction, prompt-injection detection, and refusal policies in an explicit guardrail layer.',link:'../rag-visualized/#prod',ltitle:'RAG Production Concerns'},
+    {r:'Rule 24',classic:'Measure model delta before launch',llm:'Diff answers across prompt or checkpoint swaps',
+      why:'Run fixed eval queries side-by-side when swapping base models or prompts so regressions surface before users hit them.',link:'../llm-training-visualized/#eval',ltitle:'LLM Training Evaluation'},
+    {r:'Rules 29 & 32',classic:'Log serving features & reuse code',llm:'Log exact rendered prompts, templates & chunks',
+      why:'Mismatched chat templates, BOS tokens, or truncation between offline eval and live serving create silent prompt skew.',link:'../llm-inference-visualized/',ltitle:'LLM Inference, Visualized'},
+    {r:'Rule 33',classic:'Time split (≤ Jan 5 / ≥ Jan 6)',llm:'Fresh & private evals against contamination',
+      why:'Public benchmarks suffer data contamination in pretraining sets; evaluate on post-cutoff or private held-out tasks.',link:'../llm-training-visualized/#eval',ltitle:'LLM Training Evaluation'},
+    {r:'Rule 37',classic:'Measure offline vs live serving skew',llm:'Catch template, quantization & sampling skew',
+      why:'Offline evals run BF16 greedy decoding while production serves FP8/INT4 with different chat templates or sampling settings.',link:'../llm-inference-visualized/',ltitle:'LLM Inference, Visualized'},
+    {r:'Rule 39',classic:'Launch proxies & multiple metrics',llm:'Balance quality vs TTFT, cost & refusals',
+      why:'An LLM change that lifts offline judge scores can fail in launch review if TTFT, token cost, or false-refusal rate spikes.',link:'../llm-inference-visualized/',ltitle:'LLM Inference, Visualized'}
+  ];
+  function render(){clear(svg);
+    TX(svg,10,18,'THIS PAGE\'S INTERPRETATION: 9 CLASSICAL RULES APPLIED TO LLM & RAG SYSTEMS TODAY (CLICK ANY ROW)',10,'fill:var(--muted);letter-spacing:.03em');
+    TX(svg,18,38,'CLASSIC RULE',10,'fill:var(--muted);font-weight:700');
+    TX(svg,118,38,'CLASSICAL ML LESSON',10,'fill:var(--muted);font-weight:700');
+    TX(svg,384,38,'MODERN LLM / RAG PRACTICE',10,'fill:var(--accent);font-weight:800');
+    MAPS.forEach((m,i)=>{const y=46+i*40,on=i===sel;const g=S('g',{style:'cursor:pointer'},svg);g.onclick=()=>{sel=i;render();updSeg();};
+      R(g,10,y,740,34,`fill:${on?'var(--accent-soft)':'var(--surface-2)'};stroke:${on?'var(--accent)':'var(--line)'};stroke-width:${on?2:1}`,{rx:7});
+      TX(g,18,y+21,m.r,10.5,'font-weight:800;fill:var(--accent)');
+      TX(g,118,y+21,m.classic,10.5,'font-weight:600');
+      arrow(g,354,y+17,376,y+17,on?'var(--accent)':'var(--muted)');
+      TX(g,384,y+21,m.llm,11,'font-weight:800');});
+    const cur=MAPS[sel];
+    $('#ll-note').innerHTML=glink(`<b>${cur.r} → ${cur.llm}.</b> ${cur.why} Related: <a href="${cur.link}">${cur.ltitle}</a>, <a href="../llm-training-visualized/#eval">LLM Training eval</a>, <a href="../rag-visualized/#eval">RAG eval</a>, and <a href="../llm-inference-visualized/">LLM Inference</a>.`);}
+  function updSeg(){[...$('#ll-seg').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===sel)));}
+  seg($('#ll-seg'),MAPS.map((m,i)=>({l:m.r,v:i})),sel,v=>{sel=v;render();});render();
+})();
+
+/* layout: split each figure section into a text column and a figure column */
+document.querySelectorAll('main section').forEach(sec=>{if(!sec.querySelector(':scope > .fig'))return;
+  const t=document.createElement('div'),f=document.createElement('div');t.className='col-text';f.className='col-fig';
+  [...sec.children].forEach(ch=>{(ch.classList.contains('fig')?f:t).appendChild(ch);});sec.append(t,f);sec.classList.add('split');});
+/* nav highlight */
+(function(){const links=[...document.querySelectorAll('nav.rail a')],secs=[...document.querySelectorAll('main section[id]')],rail=document.querySelector('nav.rail');let cur=null,tick=0;
+  function upd(){tick=0;const line=innerHeight*0.3;let act=null;for(const s of secs){if(s.getBoundingClientRect().top<=line)act=s;else break;}
+    if(secs.length&&secs[0].getBoundingClientRect().top>line)act=null;if(act===cur)return;cur=act;
+    links.forEach(l=>l.classList.toggle('on',!!act&&l.getAttribute('href')==='#'+act.id));
+    const on=links.find(l=>l.classList.contains('on'));if(on&&rail){const r=on.getBoundingClientRect(),rr=rail.getBoundingClientRect();if(r.top<rr.top+40||r.bottom>rr.bottom-40)rail.scrollTo({top:rail.scrollTop+(r.top-rr.top)-rr.height/2,behavior:RM?'auto':'smooth'});}}
+  addEventListener('scroll',()=>{if(!tick)tick=requestAnimationFrame(upd);},{passive:true});addEventListener('resize',upd);
+  links.forEach(l=>l.addEventListener('click',()=>{const s=document.querySelector(l.getAttribute('href'));setTimeout(()=>{cur=s;links.forEach(x=>x.classList.toggle('on',x===l));},RM?0:700);}));upd();})();
+
+(function(){
+  const skip=el=>el.closest('a,svg,script,style,nav,button,.formula');
+  const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>/([Ss]ection|Extras) (0\d|1\d|A\d|X\d)/.test(n.nodeValue)&&!skip(n.parentElement)?1:2});
+  const list=[];while(walk.nextNode())list.push(walk.currentNode);
+  list.forEach(n=>{const span=document.createElement('span');span.innerHTML=secLink(n.nodeValue.replace(/&/g,'&amp;').replace(/</g,'&lt;'));n.replaceWith(...span.childNodes);});
+  const back=document.createElement('button');back.type='button';back.className='backbtn';back.textContent='← back';back.hidden=true;document.body.appendChild(back);
+  let ret=null;
+  document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a||a.closest('nav'))return;ret=window.scrollY;back.hidden=false;},true);
+  back.onclick=()=>{if(ret!==null)window.scrollTo({top:ret,behavior:'smooth'});ret=null;back.hidden=true;};
+})();
+
+/* contrast guard: after any SVG redraw, re-colour labels that are too faint on what sits behind them */
+(function(){
+  const rgb=s=>{const m=String(s).match(/rgba?\(([^)]+)\)/);if(!m)return null;const v=m[1].split(/[ ,\/]+/).filter(Boolean).map(Number);return {r:v[0],g:v[1],b:v[2],a:v.length>3?v[3]:1};};
+  const lum=c=>{const f=x=>{x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4);};return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b);};
+  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const mix=(f,b,a)=>({r:f.r*a+b.r*(1-a),g:f.g*a+b.g*(1-a),b:f.b*a+b.b*(1-a)});
+  const probe=document.createElement('span');probe.style.display='none';document.body.appendChild(probe);
+  const col=v=>{probe.style.color=`var(${v})`;return rgb(getComputedStyle(probe).color);};
+  function bgOf(el){while(el&&el!==document.documentElement){const c=rgb(getComputedStyle(el).backgroundColor);if(c&&c.a>0.5)return c;el=el.parentElement;}return col('--bg');}
+  function fix(svg){if(!svg.isConnected)return;const sr=svg.getBoundingClientRect();if(!sr.width)return;
+    const ink=col('--ink'),onf=col('--on-fill'),page=bgOf(svg);
+    const shapes=[...svg.querySelectorAll('rect,circle,ellipse,polygon,path')];
+    const boxes=shapes.map(s=>{const cs=getComputedStyle(s),f=rgb(cs.fill);if(!f||f.a===0)return null;const own=parseFloat((s.getAttribute('style')||'').match(/(?:^|;)\s*opacity\s*:\s*([\d.]+)/)?.[1]??'1');const op=own*(+cs.fillOpacity||1)*f.a;if(op<0.3)return null;const r=s.getBoundingClientRect();if(r.width<4||r.height<4)return null;return {s,r,c:mix(f,page,Math.min(op,1))};});
+    svg.querySelectorAll('text').forEach(t=>{if(t.dataset.of===undefined)t.dataset.of=t.style.fill||'';t.style.fill=t.dataset.of;const r=t.getBoundingClientRect();if(!r.width)return;const cx=r.left+r.width/2,cy=r.top+r.height/2;
+      let bg=page;for(let i=boxes.length-1;i>=0;i--){const b=boxes[i];if(!b)continue;if(!(b.s.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING))continue;if(cx>=b.r.left&&cx<=b.r.right&&cy>=b.r.top&&cy<=b.r.bottom){let inside=true;try{const m=b.s.getScreenCTM();if(m&&b.s.isPointInFill){const q=new DOMPoint(cx,cy).matrixTransform(m.inverse());inside=b.s.isPointInFill(q);}}catch(e){}if(inside){bg=b.c;break;}}}
+      const tc=rgb(getComputedStyle(t).fill);if(!tc)return;const vb=svg.viewBox&&svg.viewBox.baseVal,sc=vb&&vb.width?sr.width/vb.width:1;const need=parseFloat(getComputedStyle(t).fontSize)*sc<14?4.5:3;if(cr(mix(tc,bg,tc.a),bg)>=need)return;
+      const cands=[['var(--ink)',ink],['var(--on-fill)',onf],['#ffffff',{r:255,g:255,b:255}],['#16141f',{r:22,g:20,b:31}]];let best=null,bc=cr(mix(tc,bg,tc.a),bg);for(const [v,c] of cands){const x=cr(c,bg);if(x>bc+0.05){bc=x;best=v;}}if(best)t.style.fill=best;});}
+  const pend=new Set();let raf=0;
+  const queue=svg=>{pend.add(svg);if(!raf)raf=requestAnimationFrame(()=>{raf=0;const a=[...pend];pend.clear();a.forEach(fix);});};
+  document.querySelectorAll('main svg').forEach(svg=>{new MutationObserver(()=>queue(svg)).observe(svg,{childList:true,subtree:true});queue(svg);['animationend','transitionend'].forEach(ev=>svg.addEventListener(ev,()=>queue(svg),true));});
+  addEventListener('resize',()=>document.querySelectorAll('main svg').forEach(queue));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>document.querySelectorAll('main svg').forEach(queue));
+  new MutationObserver(()=>document.querySelectorAll('main svg').forEach(queue)).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+})();
+</script>
+</body>
+</html>

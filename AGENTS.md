@@ -104,6 +104,7 @@ Otherwise the page is missing from the home page, the search and the agent map.
 | https://ylnhari.github.io/ml-scratchpad/number-formats-visualized/ | `number-formats-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/llm-training-visualized/ | `llm-training-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 | https://ylnhari.github.io/ml-scratchpad/rag-visualized/ | `rag-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
+| https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/ | `rules-of-ml-visualized/index.html` (hand-written source, shares the design system of llm-inference-visualized) | edit `index.html` directly |
 
 ## Subfolders
 
@@ -124,6 +125,7 @@ Otherwise the page is missing from the home page, the search and the agent map.
 | number-formats-visualized/ | Number formats from scratch: decimal/binary/hex, binary fractions, scientific notation, two's complement, FP4 by hand, float anatomy, step-by-step encoder, range vs precision and number density, format zoo (FP32/TF32/BF16/FP16/FP8/FP4), overflow/underflow/NaN, rounding and swamping, casting, INT8/INT4 quantization, MXFP4/NVFP4, loss scaling, TFLOPS, converter | index.html (interactive page; encoder verified against numpy/ml_dtypes) | none |
 | llm-training-visualized/ | LLM training end to end: pipeline stages, pretraining loss and compute (6ND, Chinchilla), data filtering, SFT loss masking and packing, annotation and Cohen's kappa, RLHF/PPO and DPO, GRPO advantages, method choice, memory math (ZeRO, LoRA/QLoRA, activation checkpointing), DDP/FSDP/TP/PP, environment + torchrun, frameworks, Slurm vs Kubeflow Trainer vs KubeRay, gang scheduling, checkpoint interval (Young), monitoring, evaluation | index.html (interactive page) | none |
 | rag-visualized/ | RAG end to end on one real document: parsing, chunking, analyzer + inverted index, toy embeddings + cosine, stored records and index size, HNSW search step-through, BM25 term-by-term, hybrid RRF, reranking, query transforms, prompt assembly, retrieval metrics, debugging, latency/permissions, agentic/GraphRAG/ColBERT | index.html (interactive page; BM25, cosine, RRF, HNSW and metrics computed live) | none |
+| rules-of-ml-visualized/ | Martin Zinkevich's 43 Rules of ML: four-step approach, terminology traced, heuristics vs ML, first pipeline and infra tests, freshness and silent failures, proxy objectives and policy layer, Rule 21 feature scaling and crosses, model deltas and error patterns, training-serving skew (importance weighting, time split, clean holdout, four-level diagnosis), Phase III plateaus/ensembles/new sources, and LLM-era mapping | index.html (interactive page; Rule 21 scaling, Rule 24 deltas, Rule 30 weights and Rule 34 holdouts computed live) | none |
 
 ## Running
 

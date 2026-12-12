@@ -1,5 +1,37 @@
 [
   {
+    "path": "rules-of-ml-visualized/",
+    "title": "Rules of ML, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-12",
+    "tags": [
+      "ml engineering",
+      "pipelines",
+      "monitoring",
+      "skew"
+    ],
+    "desc": "Martin Zinkevich's 43 Rules of Machine Learning: pipelines, independent tests, freshness, proxy objectives, Rule 21 feature scaling, model deltas, training-serving skew, and mapping to LLM systems today.",
+    "category": "practice",
+    "keywords": [
+      "rules of ml",
+      "training-serving skew",
+      "feature engineering",
+      "feature column",
+      "feature cross",
+      "importance weighting",
+      "model freshness",
+      "silent failure",
+      "holdout",
+      "time split",
+      "objective",
+      "policy layer",
+      "model delta",
+      "monitoring",
+      "heuristic",
+      "ensemble"
+    ]
+  },
+  {
     "path": "rag-visualized/",
     "title": "RAG, Visualized",
     "kind": "interactive",

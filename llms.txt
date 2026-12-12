@@ -75,6 +75,24 @@ Turning data into a model: pretraining, fine-tuning, RL, and the GPUs and jobs i
   - [8 · Where this maps to the real world — and what's next](https://ylnhari.github.io/ml-scratchpad/nanogpt-from-scratch/#8-%C2%B7-Where-this-maps-to-the-real-world-%E2%80%94-and-what's-next)
   - [9 · Summary — the whole thing in one table](https://ylnhari.github.io/ml-scratchpad/nanogpt-from-scratch/#9-%C2%B7-Summary-%E2%80%94-the-whole-thing-in-one-table)
 
+## ML engineering practice
+
+Shipping and running ML systems: pipelines, metrics, monitoring, skew and iteration.
+
+- [Rules of ML, Visualized](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/) (interactive): Martin Zinkevich's 43 Rules of Machine Learning: pipelines, independent tests, freshness, proxy objectives, Rule 21 feature scaling, model deltas, training-serving skew, and mapping to LLM systems today.
+  - [01 The four-step approach to ML engineering](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#overview)
+  - [02 Terminology: one search result traced end to end](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#terms)
+  - [03 Heuristics vs ML, and logging before training](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#before-ml)
+  - [04 Your first pipeline and independent tests](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#first-pipeline)
+  - [05 Freshness, export gates, and silent failures](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#monitoring)
+  - [06 Picking your first objective and separating policy](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#objective)
+  - [07 Feature engineering and scaling capacity with data](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#features)
+  - [08 Human analysis, model deltas, and error patterns](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#human-analysis)
+  - [09 Training–serving skew and how to measure it](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#skew)
+  - [10 Plateaus, multi-metric launches, ensembles, and new signals](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#phase-three)
+  - [11 The rules applied to LLM systems today (our mapping)](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#llm-era)
+  - [X1 Interview questions, with answers](https://ylnhari.github.io/ml-scratchpad/rules-of-ml-visualized/#interview)
+
 ## Inference and serving
 
 Running a trained model fast: KV cache, batching, paged memory, speculative decoding, serving engines.

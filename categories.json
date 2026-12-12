@@ -10,6 +10,11 @@
     "desc": "Turning data into a model: pretraining, fine-tuning, RL, and the GPUs and jobs it runs on."
   },
   {
+    "id": "practice",
+    "title": "ML engineering practice",
+    "desc": "Shipping and running ML systems: pipelines, metrics, monitoring, skew and iteration."
+  },
+  {
     "id": "inference",
     "title": "Inference and serving",
     "desc": "Running a trained model fast: KV cache, batching, paged memory, speculative decoding, serving engines."
