@@ -832,14 +832,14 @@ function makeWorld(){
     let n=0;
     if(play.on&&st.level===0){
       const nb=calc().shownBlocks,band=play.p*(L+3)-1.5;
-      const hot=COL.dark?1.25:0.9;
+      const hot=COL.dark?1:0.9;
       for(const k of ['K','V']){if(!(UI.show==='both'||UI.show===k))continue;const c0=k==='K'?COL.k0:COL.v0;
         for(let l=Math.max(0,Math.floor(band-1));l<=Math.min(L-1,Math.ceil(band+1));l++){const w=clamp(1-Math.abs(l-band)/1.4);if(w<0.05)continue;
           for(let b=0;b<nb;b++)for(let h=0;h<H;h++){if(n>=glow.instanceMatrix.count)break;
             const a=attention(b,h,nb)*w*hot;if(a<0.08)continue;
             cubePos(k,b,l,h,P);const f=fillOf(b);if(f<1)P.x-=(1-f)*BW/2;
             SC.set(BW*f*1.1,LH*1.25,HD*1.1);M4.compose(P,Q,SC);glow.setMatrixAt(n,M4);
-            C.copy(c0).lerp(COL.white,b===nb-1?0.7:0.35).multiplyScalar(a);glow.setColorAt(n,C);n++;}}}
+            C.copy(c0).lerp(COL.white,b===nb-1?0.55:0.15).multiplyScalar(a*(b===nb-1?0.9:0.5));glow.setColorAt(n,C);n++;}}}
     }
     glow.count=n;glow.instanceMatrix.needsUpdate=true;if(glow.instanceColor)glow.instanceColor.needsUpdate=true;
     glowMat.blending=COL.dark?THREE.AdditiveBlending:THREE.NormalBlending;glowMat.opacity=COL.dark?1:0.6;
