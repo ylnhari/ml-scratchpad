@@ -175,10 +175,13 @@ const path=(pts)=>pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)
     loading=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';s.onload=res;s.onerror=()=>rej(new Error('could not load Pyodide'));document.head.appendChild(s);})
       .then(()=>loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'})).then(p=>{py=p;st.textContent='loading NumPy…';return p.loadPackage('numpy');}).then(()=>py);
     return loading;}
-  $('#py-run').onclick=async()=>{$('#py-run').disabled=true;try{await load();st.textContent='running…';let buf='';py.setStdout({batched:s=>{buf+=s+'\n';}});py.setStderr({batched:s=>{buf+=s+'\n';}});
-      const t0=performance.now();await py.runPythonAsync(ta.value);out.textContent=buf||'(no output)';st.textContent=`done in ${((performance.now()-t0)/1000).toFixed(1)} s · Python ${py.version}`;}
-    catch(e){out.textContent=String(e.message||e);st.textContent=py?'error in the code (see output)':'Python could not load here. Use the Colab link above, or open this page from GitHub Pages.';loading=py?loading:null;}
-    finally{$('#py-run').disabled=false;}};
+  /* keep only the user's own frames: drop Pyodide's internal lines above File "<exec>" */
+  function tidy(msg){const i=msg.indexOf('File "<exec>"');return i<0?msg:'Traceback (most recent call last):\n  '+msg.slice(i);}
+  $('#py-run').onclick=async()=>{$('#py-run').disabled=true;let buf='',ns=null;try{await load();st.textContent='running…';py.setStdout({batched:s=>{buf+=s+'\n';}});py.setStderr({batched:s=>{buf+=s+'\n';}});
+      ns=py.globals.get('dict')(); /* a fresh namespace each run, so a deleted line cannot leave an old value behind */
+      const t0=performance.now();await py.runPythonAsync(ta.value,{globals:ns});out.textContent=buf||'(no output)';st.textContent=`done in ${((performance.now()-t0)/1000).toFixed(1)} s · Python ${py.version}`;}
+    catch(e){out.textContent=py?buf+tidy(String(e.message||e)):String(e.message||e);st.textContent=py?'error in the code (see output)':'Python could not load here. Use the Colab link above, or open this page from GitHub Pages.';loading=py?loading:null;}
+    finally{if(ns)ns.destroy();$('#py-run').disabled=false;}};
   $('#py-reset').onclick=()=>{ta.value=PYCODE;};})();
 
 /* ---------- code panels ---------- */
