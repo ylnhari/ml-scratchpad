@@ -32,7 +32,7 @@
       "inference",
       "3d"
     ],
-    "desc": "Prototype: one request's KV cache as rotatable 3D blocks (layers × heads × tokens), driven by in-browser Python.",
+    "desc": "Prototype: one request's KV cache in 3D. Watch decoding fill it, see it paged in GPU memory, pull out a layer, then pinch into one block and one number.",
     "category": "inference",
     "keywords": [
       "3d",
@@ -40,7 +40,11 @@
       "webgl",
       "kv cache",
       "paged attention",
-      "gqa"
+      "gqa",
+      "semantic zoom",
+      "bf16 bits",
+      "key outliers",
+      "decode"
     ]
   },
   {

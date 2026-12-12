@@ -98,7 +98,7 @@ b.k{color:var(--k)} b.v{color:var(--v)}
 /* ---------- the reading part under the stage ---------- */
 .read{background:var(--bg0);border-top:1px solid var(--line)}
 .wrap{max-width:1180px;margin:0 auto;padding:44px 24px 20px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
-.read section h3{font-size:16px;margin:0 0 8px;letter-spacing:-.01em}
+.read section h2{font-size:16px;margin:0 0 8px;letter-spacing:-.01em}
 .read section p,.read section li{font-size:14.5px;color:var(--muted);margin:0 0 8px}
 .read section ul{padding-left:18px;margin:0}
 .read section strong{color:var(--ink)}
@@ -181,12 +181,12 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
 <div class="read">
   <div class="wrap">
     <section id="cube">
-      <h3>What you are looking at</h3>
+      <h2>What you are looking at</h2>
       <p>The model is <strong>Llama-3.1-8B</strong>: 32 layers, each with 8 key/value heads of 128 numbers, stored in BF16 (2 bytes a number). Its 32 query heads share those 8, which is called grouped-query attention (GQA).</p>
       <p><strong>Across</strong> are tokens, in blocks of 16: vLLM, the serving engine, hands out memory one 16-token block at a time. <strong>Up</strong> are the layers; <b class="k">keys</b> and <b class="v">values</b> are two towers, side by side on a wide screen and stacked on a phone. <strong>Deep</strong> are the heads. The last block is only partly full; its empty part is still reserved.</p>
     </section>
     <section id="explore">
-      <h3>Things to try</h3>
+      <h2>Things to try</h2>
       <ul>
         <li><strong>Play</strong> decoding: each new token reads every layer from the bottom up, then writes one more key and value in each.</li>
         <li>Switch <strong>layout</strong> to GPU memory: the blocks scatter into free slots, the way PagedAttention stores them.</li>
@@ -195,14 +195,14 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
       </ul>
     </section>
     <section id="why-3d">
-      <h3>Why this one is 3D</h3>
+      <h2>Why this one is 3D</h2>
       <p>The cache really has three axes at once (tokens, layers, heads), and the flat picture on <a href="../vllm-memory/visual/#kvtoken">vLLM Memory, Visualized</a> has to hide the heads. 3D also lets you zoom across scales, from 4 MiB of cache to one cube to one 2-byte number, without losing your place.</p>
       <p>The numbers inside a cube are made up with a realistic shape (a few key channels much larger than the rest, as real models have). The sizes are exact.</p>
     </section>
   </div>
-  <div class="runwrap" id="run">
-    <section>
-      <h3>Run the formula</h3>
+  <div class="runwrap">
+    <section id="run">
+      <h2>Run the formula</h2>
       <p>Every size on this page comes from these lines. Press <strong>Run</strong> and real Python (Pyodide) runs them in your browser. Change <code>TOKENS</code>, <code>LAYERS</code>, <code>KV_HEADS</code>, <code>BLOCK</code> or <code>BYTES = 1</code> (an FP8 cache, 8-bit floats) and run again: the 3D view rebuilds from what Python computed, and the bits view switches format.</p>
       <p>Python downloads only when you press Run (a few MB, first run only).</p>
       <div class="row"><button class="btn pri" id="py-run" type="button">▶ Run</button><button class="btn" id="py-reset" type="button">Reset code</button><span id="py-status" style="font-family:var(--mono);font-size:12px;color:var(--muted)">not started</span></div>
