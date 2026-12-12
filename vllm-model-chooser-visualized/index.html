@@ -118,6 +118,13 @@ table.sum tr.chosen td:first-child{border-left:3px solid var(--accent)}
 table.sum th.col-hl,table.sum td.col-hl{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 table.sum th.col-btn{cursor:pointer;user-select:none}
 table.sum th.col-btn:hover{color:var(--accent)}
+#qt-tbl th,#qt-tbl td{padding:6px 6px}
+#qt-tbl th:not(:first-child),#qt-tbl td:not(:first-child){text-align:center}
+#qt-tbl td:first-child{white-space:nowrap}
+.qt-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font:500 12px var(--f-mono);color:var(--muted)}
+ul.qt-notes{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.5}
+ul.qt-notes li{margin:2px 0}
+ul.qt-notes b{color:var(--ink)}
 .badge{display:inline-block;font:700 11px var(--f-mono);padding:2px 7px;border-radius:6px;white-space:nowrap}
 .b-ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
 .b-bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
@@ -302,7 +309,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
     <li>To avoid recomputing earlier words every time a new word is generated, each token saves a <b>key</b> and a <b>value</b> vector in every layer (<a href="../llm-inference-visualized/#kv">LLM Inference</a>, <a href="../kv-cache/">KV Cache notebook</a>).</li>
     <li>For standard attention: <b>bytes per token = 2 (K and V) × layers × KV heads × head size × bytes per value</b>.</li>
     <li>Worked in 16-bit floating point (FP16, 2 bytes): <code>Llama-3.1-8B-Instruct</code> has 32 layers and 8 KV heads of 128 numbers, so <code>2 × 32 × 8 × 128 × 2 = 131,072 bytes</code> (≈ 0.13 MB) per token. <code>Llama-3.3-70B-Instruct</code> has 80 layers, giving <code>327,680 bytes</code> (≈ 0.33 MB) per token.</li>
-    <li>Sharing KV heads across query heads — grouped-query attention (<a class="gl" href="#g-gqa">GQA</a>) — cuts cache size 4× vs full multi-head attention (MHA). Multi-head latent attention (<a class="gl" href="#g-mla">MLA</a>) compresses K and V further into one vector per layer: <code>DeepSeek-V3.2</code> caches <code>61 layers × 576 values × 2 bytes = 70,272 bytes</code> per token, smaller than an 8B model despite 671B total weights.</li>
+    <li>Sharing KV heads across query heads — grouped-query attention (<a class="gl" href="#g-gqa">GQA</a>) — cuts cache size by the ratio of query heads to KV heads (4× for Llama-3.1-8B: 32 query heads share 8 KV heads) vs full multi-head attention (MHA). Multi-head latent attention (<a class="gl" href="#g-mla">MLA</a>) compresses K and V further into one vector per layer: <code>DeepSeek-V3.2</code> caches <code>61 layers × 576 values × 2 bytes = 70,272 bytes</code> per token, smaller than an 8B model despite 671B total weights.</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -383,13 +390,13 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
     <div class="stats" id="f-stats"></div>
     <div class="tblwrap" style="margin-top:14px">
       <table class="sum" aria-label="Real vLLM startup activation peaks from README">
-        <thead><tr><th>Setup (real vLLM startup logs)</th><th>Measured peak / GPU</th><th>Why 8 GB/GPU is only a warning</th></tr></thead>
+        <thead><tr><th>Setup (from real vLLM startup logs, cited)</th><th>Peak / GPU</th><th>Why 8 GB/GPU is only a warning</th><th>Source</th></tr></thead>
         <tbody>
-          <tr><td class="k">Qwen2.5-0.5B-Instruct-AWQ (batch 2048, seqs 1)</td><td class="mono">0.09 GiB</td><td>Tiny model, small batch — almost no headroom needed</td></tr>
-          <tr><td class="k">Qwen3-0.6B-FP8 (RTX 5090, len 40960)</td><td class="mono">0.52 GiB</td><td>Measured by dummy profile pass at startup</td></tr>
-          <tr><td class="k">Gemma-3-27b-it (4× A100 40GB, len 4096)</td><td class="mono">1.41 GiB</td><td>Same model scales 12.7× when context grows to 128K</td></tr>
-          <tr><td class="k">DeepSeek-R1 (L40S TP8 PP4, len 16384)</td><td class="mono">1.52 GiB</td><td>OOMed later capturing CUDA graphs at <code>util 0.98</code></td></tr>
-          <tr><td class="k">Gemma-3-27b-it (4× A100 40GB, len 131072)</td><td class="mono">17.91 GiB</td><td>Even 8 GB/GPU is not a ceiling at 128K context</td></tr>
+          <tr><td class="k">Qwen2.5-0.5B-Instruct-AWQ (batch 2048, seqs 1)</td><td class="mono">0.09 GiB</td><td>Tiny model, small batch — almost no headroom needed</td><td><a href="https://github.com/vllm-project/vllm/issues/16141">vllm#16141</a></td></tr>
+          <tr><td class="k">Qwen3-0.6B-FP8 (RTX 5090, len 40960)</td><td class="mono">0.52 GiB</td><td>Torch peak increase reported in the startup log</td><td><a href="https://forums.developer.nvidia.com/t/with-the-same-model-and-vllm-image-gb10-uses-more-vram-than-x86-gpu/353523">NVIDIA forum</a></td></tr>
+          <tr><td class="k">Gemma-3-27b-it (4× A100 40GB, len 4096)</td><td class="mono">1.41 GiB</td><td>Same model scales 12.7× when context grows to 128K</td><td><a href="https://huggingface.co/google/gemma-3-27b-it/discussions/75">HF discussion</a></td></tr>
+          <tr><td class="k">DeepSeek-R1 (L40S TP8 PP4, len 16384)</td><td class="mono">1.52 GiB</td><td>OOMed later capturing CUDA graphs at <code>util 0.98</code></td><td><a href="https://github.com/vllm-project/vllm/issues/15598">vllm#15598</a></td></tr>
+          <tr><td class="k">Gemma-3-27b-it (4× A100 40GB, len 131072)</td><td class="mono">17.91 GiB</td><td>Even 8 GB/GPU is not a ceiling at 128K context</td><td><a href="https://huggingface.co/google/gemma-3-27b-it/discussions/75">HF discussion</a></td></tr>
         </tbody>
       </table>
     </div>
@@ -406,6 +413,12 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="fig">
     <div class="controls"><span class="mono" style="font-size:12px;color:var(--muted)">Click a GPU column header to inspect:</span><div class="seg" id="qt-gpus"></div></div>
     <div class="tblwrap"><table class="sum" id="qt-tbl" aria-label="GPU quantization compatibility matrix"></table></div>
+    <div class="qt-legend">
+      <span><span class="badge b-ok">✓ Native</span> tensor cores</span>
+      <span><span class="badge b-warn">✓* SW</span> software path (loads, no speedup)</span>
+      <span><span class="badge b-bad">✗</span> unsupported</span>
+    </div>
+    <ul class="qt-notes" id="qt-notes"></ul>
     <div class="note" id="qt-note"></div>
     <div class="stats" id="qt-stats"></div>
   </div>
@@ -480,7 +493,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
           <tr><td class="k">FP8 KV cache (<code>--kv-cache-dtype fp8</code>)</td><td><code>KV(tokens)</code> halves (<code>scale = 0.5</code>)</td><td>Long contexts or concurrency fill VRAM (section 6)</td><td>Long-context reasoning accuracy degrades under FP8 KV</td></tr>
           <tr><td class="k">Shorter <code>--max-model-len</code></td><td>Max request KV shrinks linearly with tokens</td><td>Traffic never reaches 128K–256K limits</td><td>Real prompts + answers actually hit full context</td></tr>
           <tr><td class="k">More GPUs (<code>2×</code>, <code>4×</code>, <code>8×</code>)</td><td><code>budget</code> scales linearly with GPU count</td><td>Single card cannot hold weights + KV (section 10)</td><td>Head count does not divide cleanly or cheaper quant fits 1×</td></tr>
-          <tr><td class="k">Higher <code>--gpu-memory-utilization</code></td><td>Raises ceiling (e.g. <code>0.92 → 0.95</code>)</td><td>Dedicated server misses by ~1–3 GB</td><td>Headroom is tight for CUDA graphs (risk of OOM at 0.98)</td></tr>
+          <tr><td class="k">Higher <code>--gpu-memory-utilization</code></td><td>Raises ceiling (e.g. <code>0.92 → 0.95</code>)</td><td>Dedicated server that misses by a small margin</td><td>Headroom is tight for CUDA graphs (risk of OOM at 0.98)</td></tr>
           <tr><td class="k">Different GPU generation</td><td>Larger VRAM + native FP8 / NVFP4 / MXFP8</td><td>Old GPUs block NVFP4/MXFP8 or lack HBM capacity</td><td>Hardware cost outweighs software-path latency on low traffic</td></tr>
         </tbody>
       </table>
@@ -528,9 +541,9 @@ Headroom: 66.46 GB | Worst-case full-context concurrency: 7 reqs</pre>
     <div class="gl-i" id="g-tp"><dt>tensor parallelism</dt><dd>Splitting each model layer's weight matrices and attention heads evenly across multiple GPUs so they compute one layer together in lockstep; requires attention and KV head counts to divide evenly by GPU count. Section 10.</dd></div>
     <div class="gl-i" id="g-marlin"><dt>Marlin kernels</dt><dd>High-throughput CUDA kernels used in vLLM's software path to unpack quantized weights (such as INT4/AWQ/GPTQ or FP8 on Ampere A100) into FP16 on the fly when the GPU lacks native hardware math for that format. Section 8.</dd></div>
     <div class="gl-i" id="g-w4a16-w8a8"><dt>W4A16 / W8A8</dt><dd>Precision notation naming weight bit-width and activation bit-width: W4A16 keeps 4-bit weights in memory and unpacks to 16-bit floats for compute; W8A8 runs both weights and activations in 8-bit integer tensor cores. Section 8.</dd></div>
-    <div class="gl-i" id="g-nvfp4-mxfp4-mxfp8"><dt>NVFP4 / MXFP4 / MXFP8</dt><dd>Block-scaled 4-bit and 8-bit floating-point formats: NVFP4 (NVIDIA ModelOpt) and MXFP8 (OCP microscaling FP8) run natively only on Blackwell GPUs; MXFP4 runs natively on Blackwell and via software dequantization on older GPUs. Section 8.</dd></div>
+    <div class="gl-i" id="g-nvfp4-mxfp4-mxfp8"><dt>NVFP4 / MXFP4 / MXFP8</dt><dd>Block-scaled 4-bit and 8-bit floating-point formats: NVFP4 (NVIDIA's 4-bit format, produced with tools such as NVIDIA ModelOpt) and MXFP8 (OCP microscaling FP8) run natively only on Blackwell GPUs; MXFP4 runs natively on Blackwell and via software dequantization on older GPUs. Section 8.</dd></div>
     <div class="gl-i" id="g-mem-util"><dt>--gpu-memory-utilization</dt><dd>vLLM server flag (default 0.92) setting the fraction of each GPU's physical memory vLLM reserves as the hard ceiling for weights, activations, CUDA graphs, and the KV cache pool combined. Section 3.</dd></div>
-    <div class="gl-i" id="g-max-model-len"><dt>--max-model-len</dt><dd>vLLM server flag capping the maximum combined prompt + output tokens any single request may hold, bounding both worst-case KV cache allocation and startup profile batch sizing. Section 9 and section 12.</dd></div>
+    <div class="gl-i" id="g-max-model-len"><dt>--max-model-len</dt><dd>vLLM server flag capping the maximum combined prompt + output tokens any single request may hold, bounding worst-case KV cache allocation. Section 9 and section 12.</dd></div>
   </dl>
 </section>
 
@@ -1311,12 +1324,13 @@ function setKVDtype(v) {
 /* ---------- 08 quant ---------- */
 (function () {
   const FMTS = ['BF16', 'FP8', 'INT8', 'INT4', 'NVFP4', 'MXFP4', 'MXFP8'];
-  const LABELS = { INT4: 'INT4 / AWQ / GPTQ (W4A16)', INT8: 'INT8 (W8A8)' };
+  const LABELS = { INT4: 'INT4/AWQ/GPTQ', INT8: 'INT8 (W8A8)' };
+  const SHORT_ARCH = { 'Ada Lovelace': 'Ada', 'Ampere': 'Ampere', 'Hopper': 'Hopper', 'Blackwell': 'Blackwell' };
   const NOTES = {
     BF16: 'Native hardware tensor cores on every listed GPU.',
     FP8: 'Native on Ada (L4), Hopper (H100/H200), Blackwell; software (Marlin) on Ampere (A100).',
     INT8: 'Native INT8 W8A8 tensor cores on every GPU (all are Ampere sm_80 or newer).',
-    INT4: 'Software dequantization (Marlin) everywhere — weights unpack to FP16 for math.',
+    INT4: 'INT4/AWQ/GPTQ (W4A16) uses software dequantization (Marlin) everywhere — weights unpack to FP16 for math.',
     NVFP4: 'Blackwell FP4 tensor cores only; blocked on Ada, Ampere, and Hopper.',
     MXFP4: 'Native on Blackwell; software dequantization elsewhere (how gpt-oss-120b fits 1× A100).',
     MXFP8: 'Native on Blackwell MX tensor cores only; unsupported on earlier GPUs.'
@@ -1327,23 +1341,24 @@ function setKVDtype(v) {
   function render() {
     const heads = GPUS.map(g => {
       const cfg = GPU_CONFIG[g], hl = g === activeGpu ? 'col-hl' : '';
-      return `<th class="col-btn ${hl}" data-gpu="${g}">${cfg.name.replace(' ', '<br>')}<br><span style="font-size:10px">${cfg.architecture} (${cfg.sm})</span></th>`;
+      return `<th class="col-btn ${hl}" data-gpu="${g}">${cfg.name.split(' ')[0]}<br><span style="font-size:10px">${SHORT_ARCH[cfg.architecture] || cfg.architecture}</span></th>`;
     }).join('');
     const rows = FMTS.map(f => {
       const cells = GPUS.map(g => {
         const lvl = GPU_QUANT_COMPAT[g][f];
         const hl = g === activeGpu ? 'col-hl' : '';
         const b = lvl === 'native' ? '<span class="badge b-ok">✓ Native</span>'
-          : lvl === 'sw' ? '<span class="badge b-warn">✓* Software</span>'
-          : '<span class="badge b-bad">✗ Unsupported</span>';
+          : lvl === 'sw' ? '<span class="badge b-warn">✓* SW</span>'
+          : '<span class="badge b-bad">✗</span>';
         return `<td class="${hl}">${b}</td>`;
       }).join('');
-      return `<tr><td class="k">${LABELS[f] || f}</td>${cells}<td style="color:var(--muted);font-size:12.5px">${NOTES[f]}</td></tr>`;
+      return `<tr><td class="k">${LABELS[f] || f}</td>${cells}</tr>`;
     }).join('');
-    $('#qt-tbl').innerHTML = `<thead><tr><th>Format</th>${heads}<th>How it runs</th></tr></thead><tbody>${rows}</tbody>`;
+    $('#qt-tbl').innerHTML = `<thead><tr><th>Format</th>${heads}</tr></thead><tbody>${rows}</tbody>`;
     $('#qt-tbl').querySelectorAll('th.col-btn').forEach(th => {
       th.onclick = () => { activeGpu = th.dataset.gpu; updSeg(); render(); };
     });
+    $('#qt-notes').innerHTML = FMTS.map(f => `<li><b>${LABELS[f] || f}:</b> ${NOTES[f]}</li>`).join('');
 
     const cfg = GPU_CONFIG[activeGpu], map = GPU_QUANT_COMPAT[activeGpu];
     const nat = FMTS.filter(f => map[f] === 'native'), sw = FMTS.filter(f => map[f] === 'sw'), no = FMTS.filter(f => !map[f]);
