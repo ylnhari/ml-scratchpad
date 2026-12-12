@@ -140,6 +140,7 @@ ul.qt-notes b{color:var(--ink)}
 .gcard-v{font:800 14px var(--f-mono);margin:4px 0}
 .gcard-v.ok{color:var(--ok)}.gcard-v.tight{color:var(--warn)}.gcard-v.no{color:var(--bad)}
 .gcard-sub{font:500 11.5px var(--f-mono);color:var(--muted);line-height:1.4}
+.gcard-tp{font:600 11px/1.35 var(--f-body);color:var(--warn);margin-top:5px}
 .trap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
 @media (max-width:680px){.trap-grid{grid-template-columns:1fr}}
 .trap{background:var(--surface-2);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:13px}
@@ -428,8 +429,8 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="sh"><span class="n">09</span><h2>Worst-case concurrency</h2></div>
   <ul class="cap">
     <li>After weights take their share of the budget, the remaining space holds cached tokens: <b>concurrency = floor((budget − weights) / KV per full-context request)</b> (<code>maxConcurrentRequests</code> in <code>app.js</code>).</li>
-    <li>Treat this count as a <b>floor</b>, not a prediction: real traffic rarely fills <a class="gl" href="#g-max-model-len">--max-model-len</a> on every request, and <a class="gl" href="#g-paged-attention">PagedAttention</a> shares identical prefix blocks across requests (<a href="../vllm-memory/visual/#pool">vLLM Memory</a>, <a href="../llm-inference-visualized/#paged">LLM Inference</a>).</li>
-    <li>Counterweight from section 7: vLLM's unmodeled startup activation peak also comes out of <code>budget − weights</code>, shrinking the real KV pool slightly below this upper bound.</li>
+    <li>Treat this count as a <b>floor</b>, not a prediction: real traffic rarely fills <a class="gl" href="#g-max-model-len">--max-model-len</a> on every request, and prefix caching lets requests share identical prefix blocks in <a class="gl" href="#g-paged-attention">PagedAttention</a>'s block table (<a href="../vllm-memory/visual/#pool">vLLM Memory</a>, <a href="../llm-inference-visualized/#paged">LLM Inference</a>).</li>
+    <li>Counterweight from section 7: vLLM's unmodeled startup activation peak also comes out of <code>budget − weights</code>, shrinking the real KV pool below this upper bound by that peak (0.09 to 17.91 GiB/GPU in the logs cited in section 7).</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -448,7 +449,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ multiplies usable VRAM and memory bandwidth</span><span class="c">▼ adds inter-GPU communication and attention-head divisibility rules</span><span class="u">✓ scale up when single GPU overflows; prefer 1, 2, 4, or 8 GPUs over odd counts</span></p>
   <ul class="cap">
     <li>Evaluating <code>1×</code> through <code>8×</code> GPUs shows exactly where a model crosses from overflow to tight to comfortable — or unlocks a higher-precision checkpoint.</li>
-    <li><b>What the simple sum leaves out:</b> multiplying single-card VRAM by <code>N</code> ignores two hardware rules. First, <a class="gl" href="#g-tp">tensor parallelism</a> splits attention heads evenly across GPUs, so the head count (and KV head count, like 8 on Llama-3.3-70B) must divide cleanly by <code>N</code> (<a href="../llm-inference-visualized/#par-tpc">TP rules</a>) — making counts like 3, 5, 6, or 7 invalid for most models. Second, each GPU still carries its own CUDA context, NCCL buffers, and activation peak.</li>
+    <li><b>What the simple sum leaves out:</b> multiplying single-card VRAM by <code>N</code> ignores two hardware rules. First, under vLLM's <a class="gl" href="#g-tp">tensor parallelism</a> (TP), attention heads must divide evenly by <code>N</code> (<code>num_attention_heads % N == 0</code>), and KV heads must divide by <code>N</code> when <code>N ≤ num_key_value_heads</code> or be replicated across GPUs when <code>N</code> is larger (<code>N % num_key_value_heads == 0</code>); for MLA models (<code>DeepSeek-V3.2</code>), only the attention-head rule applies (<a href="../llm-inference-visualized/#par-tpc">TP rules</a>). The amber TP notes below are this page's own annotation — <code>vllm-model-chooser</code> (<code>app.js</code>) checks memory and format only, not TP head divisibility. Second, each GPU still carries its own CUDA context, NCCL buffers, and activation peak.</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -636,12 +637,13 @@ const GPU_QUANT_COMPAT = {
 };
 
 const MODELS_DATA = [
-  { id: 115, name: "Llama-3.1-8B-Instruct", provider: "meta-llama", params: "8B", totalParams: 8, activeParams: 8, prec: "BF16", vram: 16, variants: [{prec: "FP8", vram: 8}, {prec: "NVFP4", vram: 4}, {prec: "INT8", vram: 8, note: "synced from vLLM recipe"}, {prec: "INT4", vram: 4, note: "synced from vLLM recipe"}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.1-8B-Instruct", kvBytesPerToken: 131072, kvSource: "mirror" },
-  { id: 112, name: "Llama-3.3-70B-Instruct", provider: "meta-llama", params: "70B", totalParams: 70, activeParams: 70, prec: "BF16", vram: 140, variants: [{prec: "FP8", vram: 70}, {prec: "NVFP4", vram: 35}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.3-70B-Instruct", kvBytesPerToken: 327680, kvSource: "mirror" },
-  { id: 103, name: "Qwen3-32B", provider: "Qwen", params: "32B", totalParams: 32, activeParams: 32, prec: "BF16", vram: 64, variants: [{prec: "FP8", vram: 32}, {prec: "AWQ", vram: 16}], type: "text", contextLength: 40960, hf_url: "Qwen/Qwen3-32B", kvBytesPerToken: 262144, kvSource: "config" },
-  { id: 31, name: "gemma-4-31B-it", provider: "Google", params: "31B", totalParams: 31, activeParams: 31, prec: "BF16", vram: 62, variants: [{prec: "FP8", vram: 31}, {prec: "NVFP4", vram: 16}, {prec: "W4A16", vram: 16}], type: "text", contextLength: 262144, hf_url: "google/gemma-4-31B-it", kvBytesPerToken: 163840, kvSlidingBytesPerToken: 819200, kvWindow: 1024, kvSource: "config", recipe_id: "Google/gemma-4-31B-it" },
-  { id: 91, name: "gpt-oss-120b", provider: "openai", params: "120B/5.1B", totalParams: 120, activeParams: 5.1, prec: "MXFP4", vram: 63, variants: [{prec: "AMD-FP8", vram: 80}], type: "moe", contextLength: 131072, hf_url: "openai/gpt-oss-120b", kvBytesPerToken: 36864, kvSlidingBytesPerToken: 36864, kvWindow: 128, kvSource: "config" },
-  { id: 122, name: "DeepSeek-V3.2", provider: "deepseek-ai", params: "671B/37B", totalParams: 671, activeParams: 37, prec: "FP8", vram: 671, variants: [{prec: "NVFP4", vram: 336, note: "Blackwell only"}], type: "moe", contextLength: 163840, hf_url: "deepseek-ai/DeepSeek-V3.2", kvBytesPerToken: 70272, kvSource: "config" }
+  // Head counts fetched from HuggingFace config.json (ungated mirror for gated Llama repos; text_config for gemma-4):
+  { id: 115, name: "Llama-3.1-8B-Instruct", provider: "meta-llama", params: "8B", totalParams: 8, activeParams: 8, prec: "BF16", vram: 16, variants: [{prec: "FP8", vram: 8}, {prec: "NVFP4", vram: 4}, {prec: "INT8", vram: 8, note: "synced from vLLM recipe"}, {prec: "INT4", vram: 4, note: "synced from vLLM recipe"}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.1-8B-Instruct", kvBytesPerToken: 131072, kvSource: "mirror", num_attention_heads: 32, num_key_value_heads: 8 }, // mirror: unsloth/Meta-Llama-3.1-8B-Instruct
+  { id: 112, name: "Llama-3.3-70B-Instruct", provider: "meta-llama", params: "70B", totalParams: 70, activeParams: 70, prec: "BF16", vram: 140, variants: [{prec: "FP8", vram: 70}, {prec: "NVFP4", vram: 35}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.3-70B-Instruct", kvBytesPerToken: 327680, kvSource: "mirror", num_attention_heads: 64, num_key_value_heads: 8 }, // mirror: unsloth/Llama-3.3-70B-Instruct
+  { id: 103, name: "Qwen3-32B", provider: "Qwen", params: "32B", totalParams: 32, activeParams: 32, prec: "BF16", vram: 64, variants: [{prec: "FP8", vram: 32}, {prec: "AWQ", vram: 16}], type: "text", contextLength: 40960, hf_url: "Qwen/Qwen3-32B", kvBytesPerToken: 262144, kvSource: "config", num_attention_heads: 64, num_key_value_heads: 8 }, // own: Qwen/Qwen3-32B
+  { id: 31, name: "gemma-4-31B-it", provider: "Google", params: "31B", totalParams: 31, activeParams: 31, prec: "BF16", vram: 62, variants: [{prec: "FP8", vram: 31}, {prec: "NVFP4", vram: 16}, {prec: "W4A16", vram: 16}], type: "text", contextLength: 262144, hf_url: "google/gemma-4-31B-it", kvBytesPerToken: 163840, kvSlidingBytesPerToken: 819200, kvWindow: 1024, kvSource: "config", recipe_id: "Google/gemma-4-31B-it", num_attention_heads: 32, num_key_value_heads: 16 }, // own: google/gemma-4-31B-it (text_config; num_global_key_value_heads: 4)
+  { id: 91, name: "gpt-oss-120b", provider: "openai", params: "120B/5.1B", totalParams: 120, activeParams: 5.1, prec: "MXFP4", vram: 63, variants: [{prec: "AMD-FP8", vram: 80}], type: "moe", contextLength: 131072, hf_url: "openai/gpt-oss-120b", kvBytesPerToken: 36864, kvSlidingBytesPerToken: 36864, kvWindow: 128, kvSource: "config", num_attention_heads: 64, num_key_value_heads: 8 }, // own: openai/gpt-oss-120b
+  { id: 122, name: "DeepSeek-V3.2", provider: "deepseek-ai", params: "671B/37B", totalParams: 671, activeParams: 37, prec: "FP8", vram: 671, variants: [{prec: "NVFP4", vram: 336, note: "Blackwell only"}], type: "moe", contextLength: 163840, hf_url: "deepseek-ai/DeepSeek-V3.2", kvBytesPerToken: 70272, kvSource: "config", num_attention_heads: 128, num_key_value_heads: 128, isMLA: true } // own: deepseek-ai/DeepSeek-V3.2 (MLA: attention-head rule only)
 ];
 
 /* ---------- Faithful port of app.js fit logic ---------- */
@@ -1059,7 +1061,8 @@ function setKVDtype(v) {
       TX(svg, cx0 + (c.bpt / cMax) * cW + 8, y + 18, `${c.bpt.toLocaleString('en-US')} B/tok (${(c.bpt / 1e6).toFixed(2)} MB)`, 10.5, 'font-weight:700');
     });
 
-    $('#kv-note').innerHTML = secLink(`${m.arch}. At 32,768 tokens in FP16, this uses ${gb.toFixed(2)} GB per full request. See Extras (section 14) for GQA and MLA.`);
+    const fullGb = (MAX_TOK * m.bpt) / 1e9;
+    $('#kv-note').innerHTML = secLink(`${m.arch}. At ${tokens.toLocaleString('en-US')} tokens in FP16 this request holds ${gb.toFixed(2)} GB; a full 32,768-token request holds ${fullGb.toFixed(2)} GB. See Extras (section 14) for GQA and MLA.`);
     stats($('#kv-stats'), [
       { v: m.bpt.toLocaleString('en-US') + ' B', l: 'bytes per token (FP16)' },
       { v: (m.bpt / 1e6).toFixed(2) + ' MB', l: 'approx MB per token' },
@@ -1460,31 +1463,53 @@ function setKVDtype(v) {
   Object.entries(GPU_CONFIG).forEach(([k, v]) => gSel.add(new Option(v.name, k, false, k === 'H100-80GB')));
   [[0, 'Off (weights only)'], [4096, '4,096 (4K)'], [32768, '32,768 (32K)'], [131072, '131,072 (128K)']].forEach(([v, l]) => xSel.add(new Option(l, v, false, v === 32768)));
 
+  function checkTP(model, n) {
+    if (!model.num_attention_heads) return { known: false, valid: true, qOk: true, kvOk: true };
+    const qOk = model.num_attention_heads % n === 0;
+    let kvOk = true;
+    if (!model.isMLA && model.num_key_value_heads) {
+      const kv = model.num_key_value_heads;
+      kvOk = n <= kv ? (kv % n === 0) : (n % kv === 0);
+    }
+    return { known: true, valid: qOk && kvOk, qOk, kvOk };
+  }
+
   function render() {
     const mod = MODELS_DATA.find(m => m.name === mSel.value);
     const gpuType = gSel.value, tok = +xSel.value;
     $('#mg-dtype-badge').textContent = 'KV: ' + SHARED.kvDtype.toUpperCase();
-    let minFit = null, firstNative = null;
+    const validMulti = [2, 3, 4, 5, 6, 7, 8].filter(n => checkTP(mod, n).valid).join('/');
+    let minFit = null, minTpFit = null, firstNative = null;
     const cards = [];
     for (let g = 1; g <= 8; g++) {
       const r = modelFitsGPU(mod, g, gpuType, tok, DEFAULT_MEM_UTIL, SHARED.kvDtype);
+      const tp = checkTP(mod, g);
       const conc = r.fits ? maxConcurrentRequests(mod, r.weights, g, tok, gpuType, DEFAULT_MEM_UTIL, SHARED.kvDtype) : null;
       if (r.fits && !minFit) minFit = g;
+      if (r.fits && tp.valid && !minTpFit) minTpFit = g;
       if (r.fits && r.level === 'native' && !firstNative) firstNative = g;
-      const cls = r.fits ? (r.tight ? 'fit-tight' : 'fit-ok') : 'fit-no';
-      const vcls = r.fits ? (r.tight ? 'tight' : 'ok') : 'no';
-      const vtxt = r.fits ? (r.tight ? '✓ Tight' : '✓ Fits') : '✗ Miss';
+      const amber = r.fits && (r.tight || !tp.valid);
+      const cls = r.fits ? (amber ? 'fit-tight' : 'fit-ok') : 'fit-no';
+      const vcls = r.fits ? (amber ? 'tight' : 'ok') : 'no';
+      const vtxt = r.fits ? (r.tight ? '✓ Fits (tight)' : '✓ Fits') : '✗ Miss';
       const sub = r.fits
         ? `${r.prec}${r.level === 'sw' ? ' (SW)' : ''} · ${fmtGB2(r.headroom)} GB free${conc != null ? ' · ' + conc + ' req' + (conc === 1 ? '' : 's') : ''}`
         : (r.reason === 'quant' ? `${r.prec} unsupported` : `needs ${fmtGB2(r.weights + r.kv)} GB`);
-      cards.push(`<div class="gcard ${cls}"><div class="gcard-top"><span>${g}× ${GPU_CONFIG[gpuType].name.split(' ')[0]}</span><span>${fmtGB2(r.usable)} GB</span></div><div class="gcard-v ${vcls}">${vtxt}</div><div class="gcard-sub">${sub}</div></div>`);
+      const tpNote = r.fits && !tp.valid
+        ? `<div class="gcard-tp">TP=${g} can't split ${!tp.qOk ? mod.num_attention_heads + ' heads' : mod.num_key_value_heads + ' KV heads'}: use pipeline parallel or ${validMulti} GPUs</div>`
+        : '';
+      cards.push(`<div class="gcard ${cls}"><div class="gcard-top"><span>${g}× ${GPU_CONFIG[gpuType].name.split(' ')[0]}</span><span>${fmtGB2(r.usable)} GB</span></div><div class="gcard-v ${vcls}">${vtxt}</div><div class="gcard-sub">${sub}</div>${tpNote}</div>`);
     }
     $('#mg-grid').innerHTML = cards.join('');
+    const headDesc = mod.num_attention_heads
+      ? (mod.isMLA ? `${mod.num_attention_heads} attention heads (MLA)` : `${mod.num_attention_heads} attention heads, ${mod.num_key_value_heads} KV heads`)
+      : 'unannotated head geometry';
     $('#mg-note').innerHTML = secLink(minFit
-      ? `${mod.name} first fits on ${minFit}× ${GPU_CONFIG[gpuType].name}. Watch counts like 3, 5, 6, or 7: tensor parallelism requires attention and KV head counts to divide evenly by GPU count.`
+      ? `${mod.name} (${headDesc}) first fits memory on ${minFit}× ${GPU_CONFIG[gpuType].name}; smallest TP-valid fit is ${minTpFit ? minTpFit + '×' : 'none (1–8×)'}. Amber TP lines are this page's annotation — the chooser itself checks memory and format only.`
       : `${mod.name} does not fit on 8× ${GPU_CONFIG[gpuType].name} at ${tok.toLocaleString('en-US')} tokens. Try a larger GPU (H200/B200) or shorter context.`);
     stats($('#mg-stats'), [
       { v: minFit ? minFit + '×' : 'None (1–8×)', l: 'minimum GPU count', c: minFit ? 'good' : 'warn' },
+      { v: minTpFit ? minTpFit + '×' : 'None (1–8×)', l: 'smallest TP-valid fit', c: minTpFit ? 'good' : 'warn' },
       { v: firstNative ? firstNative + '×' : 'None', l: 'first native-kernel fit' }
     ]);
   }
