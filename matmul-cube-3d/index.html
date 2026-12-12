@@ -527,8 +527,8 @@ function makeWorld(canvas){
     const cs=getComputedStyle(root);
     const dark=root.dataset.theme==='dark';
     COL.a=new THREE.Color(0x7350f0);COL.b=new THREE.Color(0xf28a14);COL.c=new THREE.Color(0x14a873);COL.p=new THREE.Color(0x3b82f6);
-    COL.ghost=new THREE.Color(dark?0x4a536a:0xb4bccc);
-    COL.bg=new THREE.Color(dark?0x232836:0xdfe3eb);   // what a dimmed tile fades toward
+    COL.ghost=new THREE.Color(dark?0x7d89a6:0x9aa6bd);
+    COL.bg=new THREE.Color(dark?0x3b4252:0xdfe3eb);   // what a dimmed tile fades toward
   }
   readColours();
 
@@ -538,7 +538,7 @@ function makeWorld(canvas){
   const gSlab=new RoundedBoxGeometry(1,1,1,2,0.05);
   const matTile=new THREE.MeshPhysicalMaterial({roughness:.36,metalness:0,clearcoat:.55,clearcoatRoughness:.3});
   const matCell=new THREE.MeshPhysicalMaterial({roughness:.28,metalness:0,clearcoat:.8,clearcoatRoughness:.2,emissive:0x1b3f9a,emissiveIntensity:.25});
-  const matGhost=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6,transparent:true,opacity:.13,depthWrite:false});
+  const matGhost=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6,transparent:true,opacity:.22,depthWrite:false});
   const matGlass=new THREE.MeshPhysicalMaterial({color:0x9ec2ff,roughness:.15,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide});
   const matEdge=new THREE.LineBasicMaterial({color:0x7a849c,transparent:true,opacity:.35});
 
@@ -600,11 +600,11 @@ function makeWorld(canvas){
   /* round columns for step 5 (one per tile, very light) */
   const bCol=inst(new THREE.BoxGeometry(1,1,1),new THREE.MeshPhysicalMaterial({color:0x6aa5ff,roughness:.2,transparent:true,opacity:.28,depthWrite:false}),G*G,false);big.add(bCol);
   /* flying copies of a slice of A and a slice of B, and the shared-memory shelf */
-  const flyA=new THREE.Mesh(gTile,new THREE.MeshPhysicalMaterial({roughness:.3,clearcoat:.6,emissive:0x000000}));
+  const flyA=new THREE.Mesh(gTile,new THREE.MeshPhysicalMaterial({roughness:.3,clearcoat:.6,emissive:0xffffff,emissiveIntensity:.18}));
   const flyB=new THREE.Mesh(gTile,flyA.material.clone());flyA.castShadow=flyB.castShadow=true;
   big.add(flyA,flyB);
   const shelf=new THREE.Mesh(new RoundedBoxGeometry(SB*3.2,0.16,SB*2.0,2,0.06),new THREE.MeshPhysicalMaterial({color:0xdfe5f0,roughness:.25,metalness:.1,clearcoat:.8}));
-  const shelfPos=V(tile.i*SB+SB*0.2,byOf(0)+SB*1.9,tile.j*SB+SB*0.2);
+  const shelfPos=V(tile.i*SB,byOf(0)+SB*1.35,tile.j*SB);
   shelf.position.copy(shelfPos);shelf.castShadow=true;shelf.receiveShadow=true;big.add(shelf);
 
   /* ---------------------------------------------------------
@@ -655,17 +655,17 @@ function makeWorld(canvas){
     return W(p.add(n.multiplyScalar(0.2)));
   }
   // big cube
-  label('A in HBM','a',()=>WB(V(bh,byOf(0)+1.2,-SB)),()=>st()>=4&&st()<=5);
-  label('B in HBM','b',()=>WB(V(-SB,byOf(0)+1.2,bh)),()=>st()>=4&&st()<=5);
+  label('A in HBM','a',()=>WB(V(SB*1.5,byOf(0)+1.1,-SB)),()=>st()>=4&&st()<=5);
+  label('B in HBM','b',()=>WB(V(-SB,byOf(0)+1.1,SB*1.5)),()=>st()>=4&&st()<=5);
   label('C in HBM','c',()=>WB(V(bh+1,-.2,G*SB+.6)),()=>st()===4);
   label('one tile = one thread block','small p',()=>WB(V(tile.i*SB,byOf(0)+1.0,tile.j*SB)),()=>st()===4);
-  label('shared memory','small',()=>WB(shelfPos.clone().add(V(0,.75,0))),()=>st()===5);
+  label('shared memory (on the SM)','small',()=>WB(shelfPos.clone().add(V(SB*2.2,.2,SB*.6))),()=>st()===5);
   label('tensor cores','small p',()=>WB(V(tile.i*SB+SB*1.4,byOf(state.slab)+.1,tile.j*SB+SB*.9)),()=>st()===5&&state.phase==='mma');
   label('registers: partial sums','small c',()=>WB(V(tile.i*SB+SB*1.3,.1,tile.j*SB+SB*1.4)),()=>st()===5);
   // reuse cube
-  label('strip of A','a',()=>WR(V(rh,ryOf(0)+1.0,-SR)),()=>st()===6);
-  label('strip of B','b',()=>WR(V(-SR,ryOf(0)+1.0,rh)),()=>st()===6);
-  label('the tile’s work','small p',()=>WR(V((state.T-1)*SR/2,ryOf(0)+.9,(state.T-1)*SR/2)),()=>st()===6);
+  label('strip of A','a',()=>WR(V((D-state.T/2-.5)*SR,ryOf(0)+.9,-SR)),()=>st()===6);
+  label('strip of B','b',()=>WR(V(-SR,ryOf(0)+.9,(D-state.T/2-.5)*SR)),()=>st()===6);
+  label('the tile’s work','small p',()=>WR(V((D-state.T/2-.5)*SR,ryOf(0)+1.0,(D-state.T/2-.5)*SR)),()=>st()===6);
 
   /* ---------------------------------------------------------
      5. state, the per-frame update, and the camera
@@ -826,7 +826,7 @@ function makeWorld(canvas){
       flyB.position.copy(state.phase==='copy'?arc(b0,bS,f1,1.2):bS.clone().lerp(slabP,f2));
       flyA.quaternion.slerpQuaternions(Q0,new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-Math.PI/2),state.phase==='copy'?f1:1);
       flyB.quaternion.slerpQuaternions(qB,new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-Math.PI/2),state.phase==='copy'?f1:1);
-      const shrink=1-.55*f2;flyA.scale.setScalar(shrink);flyB.scale.setScalar(shrink);
+      const shrink=(1.25-.7*f2);flyA.scale.setScalar(shrink);flyB.scale.setScalar(shrink);
       flyA.material.color.copy(COL.a);flyB.material.color.copy(COL.b);
     }
     // the readout line in the card
@@ -849,14 +849,14 @@ function makeWorld(canvas){
     const T=state.Tshown;
     for(let r=0;r<D;r++)for(let c=0;c<D;c++){
       const idx=r*D+c;
-      const inA=clamp(T-r),inB=clamp(T-c);
+      const inA=clamp(T-(D-1-r)),inB=clamp(T-(D-1-c));
       dim(_c.copy(COL.a),.68*(1-inA));setI(rA,idx,_p.set(r*SR,ryOf(c),-SR*.95),Q0,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
       dim(_c.copy(COL.b),.68*(1-inB));setI(rB,idx,_p.set(-SR*.95,ryOf(r),c*SR),qFold.B,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
       const inC=Math.min(inA,inB);
       dim(_c.copy(COL.c),.68*(1-inC));setI(rC,idx,_p.set(r*SR,0,c*SR),qFold.C,_s.set(SR*.92*sc,SR*.92*sc,SR*sc),_c);
     }
     for(let i=0;i<D;i++)for(let j=0;j<D;j++)for(let k=0;k<D;k++){
-      const idx=(i*D+j)*D+k;const on=Math.min(clamp(T-i),clamp(T-j));
+      const idx=(i*D+j)*D+k;const on=Math.min(clamp(T-(D-1-i)),clamp(T-(D-1-j)));
       const s=SR*.6*on*sc;setI(rP,idx,_p.set(i*SR,ryOf(k),j*SR),Q0,_s.set(s,s,s),COL.p);
     }
     rA.instanceMatrix.needsUpdate=rB.instanceMatrix.needsUpdate=rC.instanceMatrix.needsUpdate=rP.instanceMatrix.needsUpdate=true;
