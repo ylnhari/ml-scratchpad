@@ -421,9 +421,12 @@ async function start3d(){
   const DIRS={'3d':new THREE.Vector3(0.55,0.42,1).normalize(),front:new THREE.Vector3(0,0,1),top:new THREE.Vector3(0,1,0.002).normalize()};
   function fitDist(dir){
     const asp=cam.aspect,vf=THREE.MathUtils.degToRad(cam.fov),hf=2*Math.atan(Math.tan(vf/2)*asp);
-    const X=Math.max(dims.x,fitX),w=dir.y>0.9?X:Math.max(X,dims.z*0.6),h=dir.y>0.9?dims.z:dims.y;
+    const X=Math.max(dims.x,fitX);
+    if(dir.y<0.9&&dir.x>0.1){ /* angled view: fit the box's bounding sphere, which allows for perspective */
+      return 0.5*Math.hypot(X,dims.y,dims.z)/Math.sin(Math.min(vf,hf)/2)*1.02;}
+    const w=X,h=dir.y>0.9?dims.z:dims.y;
     const r=Math.max(w/2/Math.tan(hf/2),h/2/Math.tan(vf/2));
-    return r*1.08+Math.max(dims.z,4);
+    return r*1.1+Math.max(dims.z,4);
   }
   let tween=null,fitX=64,userMoved=false,refit=false;
   controls.addEventListener('start',()=>{userMoved=true;tween=null;});
@@ -526,7 +529,6 @@ print(f"reserved  : {per_token * blocks * BLOCK / 2**20:,.1f} MiB (whole blocks)
     catch(e){out.textContent=py?buf+tidy(String(e.message||e)):String(e.message||e);st.textContent=py?'error in the code (see output)':'Python could not load here (offline, or the CDN is blocked).';loading=py?loading:null;}
     finally{if(ns)ns.destroy();$('#py-run').disabled=false;}};
   $('#py-reset').onclick=()=>{ta.value=PYCODE;};})();
-
 </script>
 </body>
 </html>
