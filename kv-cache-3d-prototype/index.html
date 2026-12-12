@@ -114,7 +114,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
   .card{position:relative;left:auto;bottom:auto;width:auto;max-height:none;margin:-14px 10px 14px;border-radius:16px}
   .hint{bottom:12px;right:10px;font-size:11px}
   .crumbs{left:12px;top:50px;font-size:12px}
-  .top{padding:12px 14px}.top h1{font-size:13.5px}
+  .top{padding:12px 14px;gap:10px}.top h1{font-size:13.5px;white-space:nowrap}.brand{white-space:nowrap;font-size:12px}
   .wrap,.runwrap{grid-template-columns:1fr;padding:28px 18px 20px}
   .lb{font-size:11px}
 }
@@ -779,13 +779,13 @@ function makeWorld(){
     return 0.5*ext.length()/Math.sin(Math.min(vf,hf)/2)*0.98;
   }
   function viewFor(v){setFill();measure();const d=DIRS[v],c=new THREE.Vector3(0,0,lay.pull!=='none'&&lay.exTo>0?2:0);return {pos:d.clone().multiplyScalar(fitDist(d,lay.ext)).add(c),tgt:c};}
-  let W=1,Hh=1,offX=0;
-  function viewAspect(){return Math.max(0.3,(W-offX*2)/Hh);}
+  let W=1,Hh=1,offX=0,offY=0;
+  function viewAspect(){return Math.max(0.3,(W-offX*2)/(Hh-offY*2));}
   function resize(){
     W=wrap.clientWidth;Hh=wrap.clientHeight;renderer.setSize(W,Hh,false);
     const card=$('#card').getBoundingClientRect(),cw=wrap.getBoundingClientRect();
-    offX=PHONE?0:Math.max(0,(card.right-cw.left)/2*0.9);
-    camera.aspect=W/Hh;camera.setViewOffset(W,Hh,-offX,0,W,Hh);camera.updateProjectionMatrix();kick();
+    offX=PHONE?0:Math.max(0,(card.right-cw.left)/2*0.9);offY=PHONE?34:0;
+    camera.aspect=W/Hh;camera.setViewOffset(W,Hh,-offX,-offY,W,Hh);camera.updateProjectionMatrix();kick();
   }
 
   /* ---------- HTML labels that follow 3D points ---------- */
@@ -1022,7 +1022,7 @@ function makeWorld(){
   seg($('#lay'),[{l:'In token order',v:'order'},{l:'In GPU memory (paged)',v:'mem'}],'order',v=>{UI.lay=v;lay.mTo=v==='mem'?1:0;userMoved=false;kick();});
   seg($('#speed'),[{l:'0.5×',v:.5},{l:'1×',v:1},{l:'2×',v:2},{l:'4×',v:4}],1,v=>{speed=v;});
   const hlRow=$('#hl-row'),hr=$('#hl-r');
-  function hlSync(){const max=lay.pull==='layer'?L:H;hr.max=max;lay.pullIdx=Math.min(lay.pullIdx,max-1);hr.value=lay.pullIdx+1;$('#hl-v').textContent=`${lay.pull} ${lay.pullIdx+1}`;hlRow.hidden=lay.pull==='none';}
+  function hlSync(){const max=lay.pull==='layer'?L:H;hr.max=max;lay.pullIdx=Math.min(lay.pullIdx,max-1);hr.value=lay.pullIdx+1;$('#hl-v').textContent=`${lay.pull} ${lay.pullIdx+1}`;hlRow.hidden=lay.pull==='none'||lay.exTo===0;}
   seg($('#hl'),[{l:'nothing',v:'none'},{l:'one layer',v:'layer'},{l:'one head',v:'head'}],'none',v=>{
     if(v==='none'){lay.exTo=0;colourTowers();}else{lay.pull=v;lay.pullIdx=v==='layer'?Math.floor(L*0.6):0;lay.ex=0;lay.exTo=1;colourTowers();}
     if(v==='none')setTimeout(()=>{if(lay.exTo===0)lay.pull='none';},900);
