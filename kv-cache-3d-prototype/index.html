@@ -872,9 +872,10 @@ function makeWorld(){
     const w=PL.C*PL.cpx,dir=new THREE.Vector3(0,0.8,0.6).normalize();
     const vf=THREE.MathUtils.degToRad(camera.fov),hf=2*Math.atan(Math.tan(vf/2)*viewAspect());
     const d=Math.max(w/2/Math.tan(hf/2)*1.32,(PL.R*PL.rpz+3)/2/Math.tan(vf/2)*1.5);
-    flyTo(dir.multiplyScalar(d).add(PL.centre),PL.centre.clone(),1.5);
+    {const c=plateAim();flyTo(dir.multiplyScalar(d).add(c),c,1.5);}
     ui();
   }
+  function plateAim(){return PL.centre.clone().add(new THREE.Vector3(PHONE?-0.6:-1.1,0,0));} /* leave room for the row labels */
   function reopen(k,l,h){                  /* move to a neighbouring cube without flying away */
     const o=st.open;o.k=k;o.l=l;o.h=h;cubePos(k,o.b,l,h,PL.from);outline.position.copy(PL.from);fillPlate();writePlate();
     if(st.level===2)openCell(st.cell.r,st.cell.c,true);ui();
@@ -891,7 +892,7 @@ function makeWorld(){
     const dir=new THREE.Vector3(0,0.8,0.6).normalize(),w=PL.C*PL.cpx;
     const vf=THREE.MathUtils.degToRad(camera.fov),hf=2*Math.atan(Math.tan(vf/2)*viewAspect());
     const d=Math.max(w/2/Math.tan(hf/2)*1.32,(PL.R*PL.rpz+3)/2/Math.tan(vf/2)*1.5);
-    flyTo(dir.multiplyScalar(d).add(PL.centre),PL.centre.clone(),1.1);ui();}
+    {const c=plateAim();flyTo(dir.multiplyScalar(d).add(c),c,1.1);}ui();}
   function toCache(){if(st.level===0)return;st.level=0;st.leaving=true;pick.visible=false;PL.uTo=0;st.tfTo=1;outline.material.opacity=0;
     const s=st.saved||viewFor(UI.view);flyTo(s.pos,s.tgt,1.3);ui();}
 
