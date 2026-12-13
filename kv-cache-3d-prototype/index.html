@@ -184,6 +184,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
       <h2>What you are looking at</h2>
       <p>The model is <strong>Llama-3.1-8B</strong>: 32 layers, each with 8 key/value heads of 128 numbers, stored in BF16 (2 bytes a number). Its 32 query heads share those 8, which is called grouped-query attention (GQA).</p>
       <p><strong>Across</strong> are tokens, in blocks of 16: vLLM, the serving engine, hands out memory one 16-token block at a time. <strong>Up</strong> are the layers; <b class="k">keys</b> and <b class="v">values</b> are two towers, side by side on a wide screen and stacked on a phone. <strong>Deep</strong> are the heads. The last block is only partly full; its empty part is still reserved.</p>
+      <p>The sizes are exact. The numbers inside a cube are made up, with a realistic shape: a few key channels much larger than the rest.</p>
     </section>
     <section id="explore">
       <h2>Things to try</h2>
@@ -193,11 +194,6 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
         <li><strong>Pull out</strong> one layer or one head to see it on its own.</li>
         <li><strong>Tap or pinch into a cube</strong> to see the 16 × 128 numbers it holds, then tap one number to see its 16 bits.</li>
       </ul>
-    </section>
-    <section id="why-3d">
-      <h2>Why this one is 3D</h2>
-      <p>The cache really has three axes at once (tokens, layers, heads), and the flat picture on <a href="../vllm-memory/visual/#kvtoken">vLLM Memory, Visualized</a> has to hide the heads. 3D also lets you zoom across scales, from 4 MiB of cache to one cube to one 2-byte number, without losing your place.</p>
-      <p>The numbers inside a cube are made up with a realistic shape (a few key channels much larger than the rest, as real models have). The sizes are exact.</p>
     </section>
   </div>
   <div class="runwrap">
@@ -212,7 +208,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
       <pre class="log" id="py-out">Press Run.</pre>
     </section>
   </div>
-  <footer>Model shape from Llama-3.1-8B's Hugging Face config. Block size 16 is vLLM's default. Drawn live with three.js in your browser. Part of <a href="../">ML Scratchpad</a>.</footer>
+  <footer>Model shape from Llama-3.1-8B's Hugging Face config. Part of <a href="../">ML Scratchpad</a>.</footer>
 </div>
 
 <script>/* if the 3D library cannot be downloaded, show the flat picture instead of an empty stage */
