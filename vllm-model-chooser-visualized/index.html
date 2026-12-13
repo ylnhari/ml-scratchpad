@@ -895,7 +895,7 @@ function setKVDtype(v) {
       ? 'Mixed-precision checkpoints like gpt-oss-120b keep attention/routers higher precision, so the checkpoint is 63 GB rather than 60 GB. All 120B weights stay loaded even though only 5.1B activate per token.'
       : isMoe
       ? `MoE models (like DeepSeek-V3.2: ${params}B total, ${activeP}B active) compute faster per token, but GPU memory still pays for all ${params}B weights.`
-      : `Pure formats compute weights as totalParams × bytesPerParam (${fObj.bpp} B/param). Actual checkpoint files run a few percent larger due to quantization scales and unquantized embeddings.`);
+      : `Weights = total parameters × ${fObj.bpp} byte(s) per parameter. Actual checkpoint files run a few percent larger due to quantization scales and unquantized embeddings.`);
     stats($('#w-stats'), [
       { v: gb + ' GB', l: 'weight-only VRAM' },
       { v: fObj.bpp + ' B', l: 'bytes per parameter' },
@@ -1154,7 +1154,7 @@ function setKVDtype(v) {
     TX(svg, rx + 12, 148, `Overcount ratio: ${ratio.toFixed(1)}×`, 12.5, 'font-weight:800');
     wrapText(svg, rx + 12, 174, 'Past 1,024 tokens, sliding layers freeze at 839 MB while full layers keep growing.', 26, 10.5, 15, 'fill:var(--muted)');
 
-    $('#sl-note').innerHTML = secLink(`At ${tok.toLocaleString('en-US')} tokens (${SHARED.kvDtype.toUpperCase()}): ${rNow.toFixed(1)} GB real vs ${fNow.toFixed(1)} GB if every layer grew with context (${ratio.toFixed(1)}×). At 131,072 tokens in FP16, gemma-4-31B-it is 22.3 GB vs 128.8 GB (5.8×).`);
+    $('#sl-note').innerHTML = secLink(`At ${tok.toLocaleString('en-US')} tokens (${SHARED.kvDtype.toUpperCase()}): ${rNow.toFixed(1)} GB real vs ${fNow.toFixed(1)} GB if every layer grew with context (${ratio.toFixed(1)}×).`);
     stats($('#sl-stats'), [
       { v: rNow.toFixed(1) + ' GB', l: 'real KV (' + SHARED.kvDtype.toUpperCase() + ')', c: 'good' },
       { v: fNow.toFixed(1) + ' GB', l: 'if all layers were full', c: 'warn' },
@@ -1510,7 +1510,7 @@ function setKVDtype(v) {
       ? (mod.isMLA ? `${mod.num_attention_heads} attention heads (MLA)` : `${mod.num_attention_heads} attention heads, ${mod.num_key_value_heads} KV heads`)
       : 'unannotated head geometry';
     $('#mg-note').innerHTML = secLink(minFit
-      ? `${mod.name} (${headDesc}) first fits memory on ${minFit}× ${GPU_CONFIG[gpuType].name}; smallest TP-valid fit is ${minTpFit ? minTpFit + '×' : 'none (1–8×)'}. Amber TP lines are this page's annotation — the chooser itself checks memory and format only.`
+      ? `${mod.name} (${headDesc}) first fits memory on ${minFit}× ${GPU_CONFIG[gpuType].name}; smallest TP-valid fit is ${minTpFit ? minTpFit + '×' : 'none (1–8×)'}. Amber lines flag GPU counts that cannot split the attention heads evenly.`
       : `${mod.name} does not fit on 8× ${GPU_CONFIG[gpuType].name} at ${tok.toLocaleString('en-US')} tokens. Try a larger GPU (H200/B200/B300) or shorter context.`);
     stats($('#mg-stats'), [
       { v: minFit ? minFit + '×' : 'None (1–8×)', l: 'minimum GPU count', c: minFit ? 'good' : 'warn' },
