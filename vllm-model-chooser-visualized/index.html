@@ -227,7 +227,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
       <button class="btn solid" id="theme-btn" type="button" aria-label="Toggle color theme">Theme: Auto</button>
     </div>
     <p class="dek">How <a href="https://ylnhari.github.io/vllm-model-chooser">vLLM Model Chooser</a> (<a href="https://github.com/ylnhari/vllm-model-chooser">GitHub</a>) decides whether a large language model (LLM) actually fits on a graphics processing unit (GPU) setup under vLLM — combining model weights, memory budget, key/value cache geometry, and hardware format compatibility.</p>
-    <p class="snap-note">Data note: snapshot of <code>vllm-model-chooser</code> <code>data.js</code>, synced 2026-12-12; the live tool has 135 models. Figures below compute live from that code and data.</p>
+    <p class="snap-note">The figures on this page are calculated in your browser from six models taken from the chooser's dataset (12 Dec 2026). The live tool covers 135 models.</p>
     <div class="legend" aria-label="Color key">
       <span><i class="sw" style="background:var(--accent)"></i>Weights</span>
       <span><i class="sw" style="background:var(--g3)"></i>KV cache</span>
@@ -239,7 +239,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
       <a href="#question"><span>PART I</span><b>Weights &amp; budget</b><small>Why parameter count fails, bytes per number, MoE totals, and vLLM's utilization ceiling.</small></a>
       <a href="#kv"><span>PART II</span><b>KV cache</b><small>Per-token memory, GQA vs MLA, sliding-window caps, config traps, and FP8 KV halving.</small></a>
       <a href="#fit"><span>PART III</span><b>Dual fit check</b><small>Memory + format check, candidate order, the 8 GB/GPU tight warning, concurrency, and 1–8× GPUs.</small></a>
-      <a href="#provenance"><span>PART IV</span><b>Data, fixes &amp; code</b><small>Upstream sources, why benchmarks were removed, tuning levers, live Pyodide Python, and Extras.</small></a>
+      <a href="#provenance"><span>PART IV</span><b>Data, fixes &amp; code</b><small>Upstream sources, why there are no benchmarks, tuning levers, live Pyodide Python, and Extras.</small></a>
     </nav>
   </div>
 </header>
@@ -250,7 +250,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="sh"><span class="n">01</span><h2>Will it fit?</h2></div>
   <ul class="cap">
     <li>A model's parameter count alone cannot tell you whether it fits in video random-access memory (VRAM) on a GPU.</li>
-    <li>The exact same 70-billion-parameter model (<code>Llama-3.3-70B-Instruct</code> in <code>data.js</code>) needs <b>140 GB</b> of weights in brain float 16 (<b>BF16</b>, 2 bytes per number), <b>70 GB</b> in 8-bit floating point (<b>FP8</b>, 1 byte), or <b>35 GB</b> in NVIDIA 4-bit floating point (<b>NVFP4</b>, 0.5 bytes).</li>
+    <li>The exact same 70-billion-parameter model (<code>Llama-3.3-70B-Instruct</code>) needs <b>140 GB</b> of weights in brain float 16 (<b>BF16</b>, 2 bytes per number), <b>70 GB</b> in 8-bit floating point (<b>FP8</b>, 1 byte), or <b>35 GB</b> in NVIDIA 4-bit floating point (<b>NVFP4</b>, 0.5 bytes).</li>
     <li>Compare those three bars against a single 80 GB NVIDIA H100 (73.6 GB usable budget at vLLM's 0.92 default): size is only half the test — you also need conversation memory (section 4) and hardware support for the number format (section 8).</li>
   </ul>
   <div class="fig">
@@ -265,7 +265,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="sh"><span class="n">02</span><h2>Weights: parameters × bytes per parameter</h2></div>
   <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ smaller formats shrink weights 2×–4×</span><span class="c">▼ extreme compression risks quality or lacks fast GPU math</span><span class="u">✓ shrink format when weights overflow; avoid when a larger format fits cleanly (section 8)</span></p>
   <ul class="cap">
-    <li>Model weights live in GPU memory for the entire life of the server: <b>weights = parameters × bytes per parameter</b> (from <code>shared/prec.mjs</code>).</li>
+    <li>Model weights live in GPU memory for the entire life of the server: <b>weights = parameters × bytes per parameter</b>.</li>
     <li>Standard precision sizes: <b>BF16</b> = 2 bytes; <b>FP8</b>, 8-bit integer (<b>INT8</b>), and Open Compute Project microscaling 8-bit float (<b>MXFP8</b>) = 1 byte; 4-bit integer (<b>INT4</b>, including <b>AWQ</b>, <b>GPTQ</b>, and <b>W4A16</b>), <b>NVFP4</b>, and microscaling 4-bit float (<b>MXFP4</b>) = 0.5 bytes.</li>
     <li><b>Mixture of experts (<a class="gl" href="#g-moe">MoE</a>):</b> some models route each token through only a tiny slice of their parameters, yet <b>memory counts ALL parameters</b>. For example, <code>gpt-oss-120b</code> has 120B total parameters and only 5.1B active per token, yet all 120B weights sit in memory (63 GB curated in MXFP4 because non-expert layers stay higher precision).</li>
   </ul>
@@ -285,9 +285,9 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="sh"><span class="n">03</span><h2>The memory budget</h2></div>
   <p class="to"><b class="v v-t">TUNE</b><span class="g">▲ higher util expands the KV pool</span><span class="c">▼ lower safety margin for CUDA context and other processes</span><span class="u">✓ raise toward 0.95 on a dedicated server; avoid 0.98 if startup headroom is tight</span></p>
   <ul class="cap">
-    <li>vLLM never claims 100% of physical VRAM. Its hard ceiling is <b>budget = GPU count × physical VRAM × <a class="gl" href="#g-mem-util">--gpu-memory-utilization</a></b> (<code>getGPUVRAM</code> in <code>app.js</code>, default <b>0.92</b>).</li>
+    <li>vLLM never claims 100% of physical VRAM. Its hard ceiling is <b>budget = GPU count × physical VRAM × <a class="gl" href="#g-mem-util">--gpu-memory-utilization</a></b> (default <b>0.92</b>).</li>
     <li>Inside that budget sit weights, conversation cache (KV pool), and leftover headroom for working tensors. Everything above <code>util</code> (<code>1 − util</code>) stays outside vLLM's budget.</li>
-    <li><b>Change since the June 2026 blog post:</b> the <a href="https://ylnhari.github.io/blog/posts/2026-06-22-vllm-model-chooser/">older post</a> used utilization <code>0.95</code> and subtracted a flat "4 GB activation reserve". The current code follows vLLM's <code>0.92</code> default and subtracts no fixed reserve — instead it flags tight headroom in section 7.</li>
+    <li>There is no fixed "activation reserve" subtracted here. vLLM measures its activation peak at startup, and that peak varies too much to guess, so the chooser flags tight headroom instead (section 7).</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -330,8 +330,8 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <p class="to"><b class="v v-d">MODEL ARCH</b><span class="g">▲ sliding layers cap KV growth at a fixed window</span><span class="c">▼ misreading config flags silently under-counts VRAM</span><span class="u">✓ always split full vs sliding layers; verify flags before trusting low KV numbers</span></p>
   <ul class="cap">
     <li>Some models use <a class="gl" href="#g-swa">sliding-window attention</a> on most layers: once a request passes the window width, those layers overwrite older entries and stop growing. Only the full-attention layers keep growing linearly.</li>
-    <li>Formula in <code>app.js</code>: <b>KV(tokens) = full × tokens + sliding × min(tokens, window)</b>. On <code>gemma-4-31B-it</code> at 131,072 tokens (FP16), real KV is <b>22.3 GB</b>; treating every layer as full attention predicts <b>128.8 GB</b> (a <b>5.8×</b> overestimate).</li>
-    <li>Beware two traps documented in <code>README.md</code>: <b>Qwen2 / Qwen2.5</b> declare a <code>sliding_window</code> field in <code>config.json</code> but disable it with <code>use_sliding_window: false</code>; and <b>DeepSeek-V4</b> sparse attention (<code>index_topk</code>) changes which past tokens are <em>read</em>, not which are <em>stored</em> (keeping all tokens gave ~52 GB on a 284B model at 1M context vs 0.016 GB if capped).</li>
+    <li>The formula: <b>KV(tokens) = full × tokens + sliding × min(tokens, window)</b>. On <code>gemma-4-31B-it</code> at 131,072 tokens (FP16), real KV is <b>22.3 GB</b>; treating every layer as full attention predicts <b>128.8 GB</b> (a <b>5.8×</b> overestimate).</li>
+    <li>Two config traps make a model look smaller than it is: <b>Qwen2 / Qwen2.5</b> declare a <code>sliding_window</code> field in <code>config.json</code> but disable it with <code>use_sliding_window: false</code>; and <b>DeepSeek-V4</b> sparse attention (<code>index_topk</code>) changes which past tokens are <em>read</em>, not which are <em>stored</em> (keeping all tokens gave ~52 GB on a 284B model at 1M context vs 0.016 GB if capped).</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -352,7 +352,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="sh"><span class="n">06</span><h2>Halving the cache with FP8 KV dtype</h2></div>
   <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ halves KV cache memory immediately</span><span class="c">▼ slight precision loss on sensitive long-context tasks</span><span class="u">✓ enable when KV cache caps context or concurrency; avoid without evaluating your model</span></p>
   <ul class="cap">
-    <li>Passing <code>--kv-cache-dtype fp8</code> to vLLM stores each cached key and value in 1 byte instead of 2 bytes, cutting the entire KV cache in half (<code>scale = 0.5</code> in <code>estKVCacheGB</code>).</li>
+    <li>Passing <code>--kv-cache-dtype fp8</code> to vLLM stores each cached key and value in 1 byte instead of 2 bytes, cutting the entire KV cache in half (KV × 0.5).</li>
     <li>Toggle the setting here — it stays synchronized with the curves in section 5 and the fit check in section 7.</li>
   </ul>
   <div class="fig">
@@ -371,9 +371,9 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 <section id="fit">
   <div class="sh"><span class="n">07</span><h2>The dual fit check and the 8 GB tight warning</h2></div>
   <ul class="cap">
-    <li><code>modelFitsGPU</code> enforces two gates on every candidate: <b>(1) weights + KV ≤ budget</b>, and <b>(2) the GPU supports that format</b> (native hardware or vLLM software path, section 8).</li>
+    <li>Every candidate must pass two gates: <b>(1) weights + KV ≤ budget</b>, and <b>(2) the GPU supports that format</b> (native hardware or vLLM software path, section 8).</li>
     <li>The chooser checks the model's base precision first, then its listed variants in order, and stops at the <b>first</b> candidate that passes both gates — so it keeps higher precision even when that leaves very little headroom.</li>
-    <li><b>The "tight" rule:</b> if leftover <code>headroom = budget − weights − KV</code> is under <b>8 GB per GPU</b> (<code>TIGHT_HEADROOM_GB_PER_GPU</code>), the fit stays a pass but turns amber. That 8 GB band is a <b>warning, never a subtraction</b>: at startup, vLLM measures temporary <a class="gl" href="#g-cuda-graphs">CUDA graph</a> and activation peaks (0.09 to 17.91 GiB/GPU in real logs) that the chooser cannot know ahead of time, making every KV pool an upper bound.</li>
+    <li><b>The "tight" rule:</b> if leftover <code>headroom = budget − weights − KV</code> is under <b>8 GB per GPU</b>, the fit stays a pass but turns amber. That 8 GB band is a <b>warning, never a subtraction</b>: at startup, vLLM measures temporary <a class="gl" href="#g-cuda-graphs">CUDA graph</a> and activation peaks (0.09 to 17.91 GiB/GPU in real logs) that the chooser cannot know ahead of time, making every KV pool an upper bound.</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -390,7 +390,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
     <div class="note" id="f-note"></div>
     <div class="stats" id="f-stats"></div>
     <div class="tblwrap" style="margin-top:14px">
-      <table class="sum" aria-label="Real vLLM startup activation peaks from README">
+      <table class="sum" aria-label="Real vLLM startup activation peaks">
         <thead><tr><th>Setup (from real vLLM startup logs, cited)</th><th>Peak / GPU</th><th>Why 8 GB/GPU is only a warning</th><th>Source</th></tr></thead>
         <tbody>
           <tr><td class="k">Qwen2.5-0.5B-Instruct-AWQ (batch 2048, seqs 1)</td><td class="mono">0.09 GiB</td><td>Tiny model, small batch — almost no headroom needed</td><td><a href="https://github.com/vllm-project/vllm/issues/16141">vllm#16141</a></td></tr>
@@ -408,7 +408,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <div class="sh"><span class="n">08</span><h2>Formats × GPUs: native silicon vs software path</h2></div>
   <p class="to"><b class="v v-d">MATRIX</b><span class="g">▲ native tensor cores cut both memory and latency</span><span class="c">▼ software paths unpack to FP16 — memory drops, compute does not speed up</span><span class="u">✓ prefer native formats; use software paths (like MXFP4 on A100) when capacity is the bottleneck</span></p>
   <ul class="cap">
-    <li>Not every "supported" quantization runs on dedicated <a class="gl" href="#g-tensor-cores">tensor cores</a>. <code>GPU_QUANT_COMPAT</code> tracks three states: <b>Native</b> (fast hardware tensor cores), <b>Software</b> (vLLM unpacks weights via <a class="gl" href="#g-marlin">Marlin kernels</a> to save memory without speedup), and <b>Unsupported</b>.</li>
+    <li>Not every "supported" quantization runs on dedicated <a class="gl" href="#g-tensor-cores">tensor cores</a>. Each format sits in one of three states on each GPU: <b>Native</b> (fast hardware tensor cores), <b>Software</b> (vLLM unpacks weights via <a class="gl" href="#g-marlin">Marlin kernels</a> to save memory without speedup), and <b>Unsupported</b>.</li>
     <li>Click any GPU column below to highlight its compatibility (L4 24 GB, A100 80 GB, H100 80 GB, H200 141 GB, B100 192 GB, B200 180 GB, and B300 288 GB): <b>FP8</b> runs in software on A100; <a class="gl" href="#g-w4a16-w8a8"><b>INT8 (W8A8)</b></a> is native on Ampere/Ada/Hopper (L4/A100/H100/H200) but runs via a software (Triton) fallback in vLLM on Blackwell (B100/B200) and Blackwell Ultra (B300); <b>INT4/AWQ/GPTQ (W4A16)</b> runs in software everywhere; <a class="gl" href="#g-nvfp4-mxfp4-mxfp8"><b>NVFP4 and MXFP8</b></a> require Blackwell; and <b>MXFP4</b> runs natively on Blackwell and via software elsewhere — which is how <code>gpt-oss-120b</code> (63 GB) fits onto one 80 GB A100.</li>
   </ul>
   <div class="fig">
@@ -428,7 +428,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 <section id="concurrency">
   <div class="sh"><span class="n">09</span><h2>Worst-case concurrency</h2></div>
   <ul class="cap">
-    <li>After weights take their share of the budget, the remaining space holds cached tokens: <b>concurrency = floor((budget − weights) / KV per full-context request)</b> (<code>maxConcurrentRequests</code> in <code>app.js</code>).</li>
+    <li>After weights take their share of the budget, the remaining space holds cached tokens: <b>concurrency = floor((budget − weights) / KV per full-context request)</b>.</li>
     <li>Treat this count as a <b>floor</b>, not a prediction: real traffic rarely fills <a class="gl" href="#g-max-model-len">--max-model-len</a> on every request, and prefix caching lets requests share identical prefix blocks in <a class="gl" href="#g-paged-attention">PagedAttention</a>'s block table (<a href="../vllm-memory/visual/#pool">vLLM Memory</a>, <a href="../llm-inference-visualized/#paged">LLM Inference</a>).</li>
     <li>Counterweight from section 7: vLLM's unmodeled startup activation peak also comes out of <code>budget − weights</code>, shrinking the real KV pool below this upper bound by that peak (0.09 to 17.91 GiB/GPU in the logs cited in section 7).</li>
   </ul>
@@ -449,7 +449,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <p class="to"><b class="v v-c">CHOICE</b><span class="g">▲ multiplies usable VRAM and memory bandwidth</span><span class="c">▼ adds inter-GPU communication and attention-head divisibility rules</span><span class="u">✓ scale up when single GPU overflows; prefer 1, 2, 4, or 8 GPUs over odd counts</span></p>
   <ul class="cap">
     <li>Evaluating <code>1×</code> through <code>8×</code> GPUs shows exactly where a model crosses from overflow to tight to comfortable — or unlocks a higher-precision checkpoint.</li>
-    <li><b>What the simple sum leaves out:</b> multiplying single-card VRAM by <code>N</code> ignores two hardware rules. First, under vLLM's <a class="gl" href="#g-tp">tensor parallelism</a> (TP), attention heads must divide evenly by <code>N</code> (<code>num_attention_heads % N == 0</code>), and KV heads must divide by <code>N</code> when <code>N ≤ num_key_value_heads</code> or be replicated across GPUs when <code>N</code> is larger (<code>N % num_key_value_heads == 0</code>); for MLA models (<code>DeepSeek-V3.2</code>), only the attention-head rule applies (<a href="../llm-inference-visualized/#par-tpc">TP rules</a>). The amber TP notes below are this page's own annotation — <code>vllm-model-chooser</code> (<code>app.js</code>) checks memory and format only, not TP head divisibility. Second, each GPU still carries its own CUDA context, NCCL buffers, and activation peak.</li>
+    <li><b>What the simple sum leaves out:</b> multiplying single-card VRAM by <code>N</code> ignores two hardware rules. First, under vLLM's <a class="gl" href="#g-tp">tensor parallelism</a> (TP), attention heads must divide evenly by <code>N</code> (<code>num_attention_heads % N == 0</code>), and KV heads must divide by <code>N</code> when <code>N ≤ num_key_value_heads</code> or be replicated across GPUs when <code>N</code> is larger (<code>N % num_key_value_heads == 0</code>); for MLA models (<code>DeepSeek-V3.2</code>), only the attention-head rule applies (<a href="../llm-inference-visualized/#par-tpc">TP rules</a>). The live chooser checks memory and format only; the amber TP notes below add the head-divisibility check. Second, each GPU still carries its own CUDA context, NCCL buffers, and activation peak.</li>
   </ul>
   <div class="fig">
     <div class="controls">
@@ -469,9 +469,9 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 <section id="provenance">
   <div class="sh"><span class="n">11</span><h2>Provenance: where every number comes from</h2></div>
   <ul class="cap">
-    <li><code>vllm-model-chooser</code> builds <code>data.js</code> automatically from three sources: <b>recipes.vllm.ai</b> (model inventory, parameter counts, context limits, variants), <b>HuggingFace <code>config.json</code></b> (KV attention geometry), and <b>vLLM supported-hardware docs</b> plus NVIDIA datasheets (<code>GPU_CONFIG</code> and <code>GPU_QUANT_COMPAT</code>).</li>
+    <li>The chooser's model data comes from three sources: <b>recipes.vllm.ai</b> (model inventory, parameter counts, context limits, variants), <b>HuggingFace <code>config.json</code></b> (KV attention geometry), and <b>vLLM supported-hardware docs</b> plus NVIDIA datasheets (GPU memory and format support).</li>
     <li>Five markers flag geometry confidence: <b>(none)</b> = own <code>config.json</code>, <b>°</b> = ungated mirror (for gated repos like Llama), <b>†</b> = hand-sourced estimate, <b>‡</b> = coarse parameter-count proxy, <b>—</b> = no KV cache (single-pass diffusion models).</li>
-    <li><b>Why benchmark scores were removed:</b> only <b>2 of 135</b> models exposed structured evaluation metrics on HuggingFace (<code>cardData.model-index</code>), and even those were incomparable across unnamed tasks. Unsourced scores driving sorting and hardware picks were worse than none, so benchmarks were deleted and a test forbids adding them back.</li>
+    <li><b>Why there are no benchmark scores:</b> only <b>2 of 135</b> models publish structured evaluation results on HuggingFace, and those two use different, unnamed tasks. A score with no source would steer model choice without evidence, so the chooser shows none.</li>
   </ul>
   <div class="fig">
     <div class="controls"><div class="seg" id="pr-seg"></div></div>
@@ -491,7 +491,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
         <thead><tr><th>Change</th><th>What moves in the formula</th><th>Use when</th><th>Avoid when</th></tr></thead>
         <tbody>
           <tr><td class="k">Smaller weight format</td><td><code>weights</code> drops 2×–4× (BF16 → FP8 → 4-bit)</td><td>Weights exceed budget or leave no KV pool</td><td>GPU lacks native kernels (software path) or quality regresses</td></tr>
-          <tr><td class="k">FP8 KV cache (<code>--kv-cache-dtype fp8</code>)</td><td><code>KV(tokens)</code> halves (<code>scale = 0.5</code>)</td><td>Long contexts or concurrency fill VRAM (section 6)</td><td>Long-context reasoning accuracy degrades under FP8 KV</td></tr>
+          <tr><td class="k">FP8 KV cache (<code>--kv-cache-dtype fp8</code>)</td><td><code>KV(tokens)</code> halves</td><td>Long contexts or concurrency fill VRAM (section 6)</td><td>Long-context reasoning accuracy degrades under FP8 KV</td></tr>
           <tr><td class="k">Shorter <code>--max-model-len</code></td><td>Max request KV shrinks linearly with tokens</td><td>Traffic never reaches 128K–256K limits</td><td>Real prompts + answers actually hit full context</td></tr>
           <tr><td class="k">More GPUs (<code>2×</code>, <code>4×</code>, <code>8×</code>)</td><td><code>budget</code> scales linearly with GPU count</td><td>Single card cannot hold weights + KV (section 10)</td><td>Head count does not divide cleanly or cheaper quant fits 1×</td></tr>
           <tr><td class="k">Higher <code>--gpu-memory-utilization</code></td><td>Raises ceiling (e.g. <code>0.92 → 0.95</code>)</td><td>Dedicated server that misses by a small margin</td><td>Headroom is tight for CUDA graphs (risk of OOM at 0.98)</td></tr>
@@ -552,8 +552,8 @@ Headroom: 66.46 GB | Worst-case full-context concurrency: 7 reqs</pre>
   <div class="sh"><span class="n">→</span><h2>Links and companion pages</h2></div>
   <nav class="parts" aria-label="Links and companions" style="grid-template-columns:repeat(3,minmax(0,1fr))">
     <a href="https://ylnhari.github.io/vllm-model-chooser"><span>LIVE TOOL</span><b>vLLM Model Chooser</b><small>Filter all 135 models by GPU, count, context length, utilization, and FP8 KV dtype.</small></a>
-    <a href="https://github.com/ylnhari/vllm-model-chooser"><span>SOURCE CODE</span><b>vllm-model-chooser repo</b><small>Read app.js, data.js, shared/prec.mjs, sync-data.mjs, and the Node logic tests.</small></a>
-    <a href="https://ylnhari.github.io/blog/posts/2026-06-22-vllm-model-chooser/"><span>BLOG POST</span><b>Design write-up (June 2026)</b><small>Original walkthrough (older 0.95 util + 4 GB reserve model; current code uses 0.92 + 8 GB tight warning).</small></a>
+    <a href="https://github.com/ylnhari/vllm-model-chooser"><span>SOURCE CODE</span><b>vllm-model-chooser repo</b><small>The fit logic, the model dataset and how it is built from vLLM recipes and HuggingFace configs.</small></a>
+    <a href="https://ylnhari.github.io/blog/posts/2026-06-22-vllm-model-chooser/"><span>BLOG POST</span><b>Design write-up (June 2026)</b><small>The original design walkthrough. It used 0.95 utilization and a fixed 4 GB reserve; this page follows vLLM's 0.92 default.</small></a>
     <a href="../vllm-memory/visual/"><span>COMPANION</span><b>vLLM Memory, Visualized</b><small>Startup profiling, block tables, continuous batching scheduler, and preemption step by step.</small></a>
     <a href="../llm-inference-visualized/"><span>COMPANION</span><b>LLM Inference, Visualized</b><small>Attention, KV cache tensor shapes, GQA, PagedAttention, and tensor parallelism.</small></a>
     <a href="../number-formats-visualized/"><span>COMPANION</span><b>Number Formats, Visualized</b><small>BF16, FP8, INT8/INT4, MXFP4, and NVFP4 bit layouts and quantization trade-offs.</small></a>
@@ -562,7 +562,7 @@ Headroom: 66.46 GB | Worst-case full-context concurrency: 7 reqs</pre>
 </main>
 </div>
 
-<footer>Snapshot of <code>vllm-model-chooser</code> <code>data.js</code> (synced 2026-12-12; live tool has 135 models) and ported fit logic from <code>app.js</code> + <code>shared/prec.mjs</code>. Built for <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>.</footer>
+<footer>Model data from the <a href="https://github.com/ylnhari/vllm-model-chooser">vLLM Model Chooser</a> dataset, 12 Dec 2026. Part of <a href="https://github.com/ylnhari/ml-scratchpad">ml-scratchpad</a>.</footer>
 
 <script>
 let SPEED = 1;
@@ -611,7 +611,7 @@ document.addEventListener('DOMContentLoaded', () => {
   paint();
 })();
 
-/* ---------- Exact snapshot from vllm-model-chooser data.js (synced 2026-12-12) ---------- */
+/* ---------- Model and GPU data (vLLM Model Chooser dataset, 2026-12-12) ---------- */
 const DEFAULT_MEM_UTIL = 0.92;
 const TIGHT_HEADROOM_GB_PER_GPU = 8;
 const BYTES_PER_PARAM = { BF16: 2, FP8: 1, INT8: 1, INT4: 0.5, NVFP4: 0.5, MXFP4: 0.5, MXFP8: 1 };
@@ -639,16 +639,16 @@ const GPU_QUANT_COMPAT = {
 };
 
 const MODELS_DATA = [
-  // Head counts fetched from HuggingFace config.json (ungated mirror for gated Llama repos; text_config for gemma-4):
-  { id: 115, name: "Llama-3.1-8B-Instruct", provider: "meta-llama", params: "8B", totalParams: 8, activeParams: 8, prec: "BF16", vram: 16, variants: [{prec: "FP8", vram: 8}, {prec: "NVFP4", vram: 4}, {prec: "INT8", vram: 8, note: "synced from vLLM recipe"}, {prec: "INT4", vram: 4, note: "synced from vLLM recipe"}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.1-8B-Instruct", kvBytesPerToken: 131072, kvSource: "mirror", num_attention_heads: 32, num_key_value_heads: 8 }, // mirror: unsloth/Meta-Llama-3.1-8B-Instruct
-  { id: 112, name: "Llama-3.3-70B-Instruct", provider: "meta-llama", params: "70B", totalParams: 70, activeParams: 70, prec: "BF16", vram: 140, variants: [{prec: "FP8", vram: 70}, {prec: "NVFP4", vram: 35}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.3-70B-Instruct", kvBytesPerToken: 327680, kvSource: "mirror", num_attention_heads: 64, num_key_value_heads: 8 }, // mirror: unsloth/Llama-3.3-70B-Instruct
-  { id: 103, name: "Qwen3-32B", provider: "Qwen", params: "32B", totalParams: 32, activeParams: 32, prec: "BF16", vram: 64, variants: [{prec: "FP8", vram: 32}, {prec: "AWQ", vram: 16}, {prec: "NVFP4", vram: 16, note: "synced from vLLM recipe"}], type: "text", contextLength: 40960, hf_url: "Qwen/Qwen3-32B", kvBytesPerToken: 262144, kvSource: "config", num_attention_heads: 64, num_key_value_heads: 8 }, // own: Qwen/Qwen3-32B
-  { id: 31, name: "gemma-4-31B-it", provider: "Google", params: "31B", totalParams: 31, activeParams: 31, prec: "BF16", vram: 62, variants: [{prec: "FP8", vram: 31}, {prec: "NVFP4", vram: 16}, {prec: "W4A16", vram: 16}], type: "text", contextLength: 262144, hf_url: "google/gemma-4-31B-it", kvBytesPerToken: 163840, kvSlidingBytesPerToken: 819200, kvWindow: 1024, kvSource: "config", recipe_id: "Google/gemma-4-31B-it", num_attention_heads: 32, num_key_value_heads: 16 }, // own: google/gemma-4-31B-it (text_config; num_global_key_value_heads: 4)
-  { id: 91, name: "gpt-oss-120b", provider: "openai", params: "120B/5.1B", totalParams: 120, activeParams: 5.1, prec: "MXFP4", vram: 63, variants: [{prec: "AMD-FP8", vram: 80}], type: "moe", contextLength: 131072, hf_url: "openai/gpt-oss-120b", kvBytesPerToken: 36864, kvSlidingBytesPerToken: 36864, kvWindow: 128, kvSource: "config", num_attention_heads: 64, num_key_value_heads: 8 }, // own: openai/gpt-oss-120b
-  { id: 122, name: "DeepSeek-V3.2", provider: "deepseek-ai", params: "671B/37B", totalParams: 671, activeParams: 37, prec: "FP8", vram: 671, variants: [{prec: "NVFP4", vram: 336, note: "Blackwell only"}], type: "moe", contextLength: 163840, hf_url: "deepseek-ai/DeepSeek-V3.2", kvBytesPerToken: 70272, kvSource: "config", num_attention_heads: 128, num_key_value_heads: 128, isMLA: true } // own: deepseek-ai/DeepSeek-V3.2 (MLA: attention-head rule only)
+  // Attention head counts come from each model's HuggingFace config.json:
+  { id: 115, name: "Llama-3.1-8B-Instruct", provider: "meta-llama", params: "8B", totalParams: 8, activeParams: 8, prec: "BF16", vram: 16, variants: [{prec: "FP8", vram: 8}, {prec: "NVFP4", vram: 4}, {prec: "INT8", vram: 8, note: "synced from vLLM recipe"}, {prec: "INT4", vram: 4, note: "synced from vLLM recipe"}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.1-8B-Instruct", kvBytesPerToken: 131072, kvSource: "mirror", num_attention_heads: 32, num_key_value_heads: 8 }, // config: unsloth/Meta-Llama-3.1-8B-Instruct (public copy of the gated Meta repo)
+  { id: 112, name: "Llama-3.3-70B-Instruct", provider: "meta-llama", params: "70B", totalParams: 70, activeParams: 70, prec: "BF16", vram: 140, variants: [{prec: "FP8", vram: 70}, {prec: "NVFP4", vram: 35}], type: "text", contextLength: 131072, hf_url: "meta-llama/Llama-3.3-70B-Instruct", kvBytesPerToken: 327680, kvSource: "mirror", num_attention_heads: 64, num_key_value_heads: 8 }, // config: unsloth/Llama-3.3-70B-Instruct (public copy of the gated Meta repo)
+  { id: 103, name: "Qwen3-32B", provider: "Qwen", params: "32B", totalParams: 32, activeParams: 32, prec: "BF16", vram: 64, variants: [{prec: "FP8", vram: 32}, {prec: "AWQ", vram: 16}, {prec: "NVFP4", vram: 16, note: "synced from vLLM recipe"}], type: "text", contextLength: 40960, hf_url: "Qwen/Qwen3-32B", kvBytesPerToken: 262144, kvSource: "config", num_attention_heads: 64, num_key_value_heads: 8 }, // config: Qwen/Qwen3-32B
+  { id: 31, name: "gemma-4-31B-it", provider: "Google", params: "31B", totalParams: 31, activeParams: 31, prec: "BF16", vram: 62, variants: [{prec: "FP8", vram: 31}, {prec: "NVFP4", vram: 16}, {prec: "W4A16", vram: 16}], type: "text", contextLength: 262144, hf_url: "google/gemma-4-31B-it", kvBytesPerToken: 163840, kvSlidingBytesPerToken: 819200, kvWindow: 1024, kvSource: "config", recipe_id: "Google/gemma-4-31B-it", num_attention_heads: 32, num_key_value_heads: 16 }, // config: google/gemma-4-31B-it (text_config; 4 global KV heads)
+  { id: 91, name: "gpt-oss-120b", provider: "openai", params: "120B/5.1B", totalParams: 120, activeParams: 5.1, prec: "MXFP4", vram: 63, variants: [{prec: "AMD-FP8", vram: 80}], type: "moe", contextLength: 131072, hf_url: "openai/gpt-oss-120b", kvBytesPerToken: 36864, kvSlidingBytesPerToken: 36864, kvWindow: 128, kvSource: "config", num_attention_heads: 64, num_key_value_heads: 8 }, // config: openai/gpt-oss-120b
+  { id: 122, name: "DeepSeek-V3.2", provider: "deepseek-ai", params: "671B/37B", totalParams: 671, activeParams: 37, prec: "FP8", vram: 671, variants: [{prec: "NVFP4", vram: 336, note: "Blackwell only"}], type: "moe", contextLength: 163840, hf_url: "deepseek-ai/DeepSeek-V3.2", kvBytesPerToken: 70272, kvSource: "config", num_attention_heads: 128, num_key_value_heads: 128, isMLA: true } // config: deepseek-ai/DeepSeek-V3.2 (MLA, so only the attention-head rule applies)
 ];
 
-/* ---------- Faithful port of app.js fit logic ---------- */
+/* ---------- Fit logic: weights, KV cache, budget, format check ---------- */
 function normalizePrec(prec) {
   if (!prec) return null;
   const upper = prec.toUpperCase();
@@ -875,8 +875,7 @@ function setKVDtype(v) {
     R(svg, x0, 138, Math.max(6, gb * sc), 34, `fill:${fObj.col}`, { rx: 6 });
     TX(svg, Math.min(x0 + gb * sc + 8, 660), 160, `${gb} GB${usingCurated ? ' (curated MXFP4)' : ''}`, 12.5, 'font-weight:800');
     TX(svg, x0 - 10, 160, usingCurated ? 'MXFP4' : fObj.id, 12, 'text-anchor:end;font-weight:800');
-    /* B200 (180) and B100 (192) sit close together: same row, labels pointing away from each other */
-    /* all tick lines first, then labels with a background halo, so a line never runs through a label */
+    /* B200 (180) and B100 (192) share a row with labels on opposite sides; lines are drawn before labels so labels stay readable */
     const ticks = [[24, 'L4 24G'], [80, 'A100/H100 80G'], [141, 'H200 141G'], [180, 'B200 180G'], [192, 'B100 192G'], [288, 'B300 288G']].map(([v, lab], idx) => {
       const gx = x0 + v * sc;
       const ly = gb > 700 ? [188, 201, 188, 214, 214, 188][idx] : gb > 300 ? [198, 212, 198, 212, 212, 198][idx] : [216, 202, 216, 202, 202, 216][idx];
@@ -893,10 +892,10 @@ function setKVDtype(v) {
     TX(svg, 10, 238, formulaText, 11, 'font-weight:700;fill:var(--accent)');
 
     $('#w-note').innerHTML = secLink(usingCurated
-      ? 'Mixed-precision checkpoints like gpt-oss-120b keep attention/routers higher precision, so data.js stores curated 63 GB rather than 60 GB. All 120B weights stay loaded even though only 5.1B activate per token.'
+      ? 'Mixed-precision checkpoints like gpt-oss-120b keep attention/routers higher precision, so the checkpoint is 63 GB rather than 60 GB. All 120B weights stay loaded even though only 5.1B activate per token.'
       : isMoe
       ? `MoE models (like DeepSeek-V3.2: ${params}B total, ${activeP}B active) compute faster per token, but GPU memory still pays for all ${params}B weights.`
-      : `Pure formats compute weights as totalParams × bytesPerParam (${fObj.bpp} B/param). Actual checkpoint files run a few percent larger due to quantization scales and unquantized embeddings.`);
+      : `Weights = total parameters × ${fObj.bpp} byte(s) per parameter. Actual checkpoint files run a few percent larger due to quantization scales and unquantized embeddings.`);
     stats($('#w-stats'), [
       { v: gb + ' GB', l: 'weight-only VRAM' },
       { v: fObj.bpp + ' B', l: 'bytes per parameter' },
@@ -1027,9 +1026,9 @@ function setKVDtype(v) {
   ];
   const COMPARE = [
     { l: 'Full MHA (hypothetical 8B, 32 KV heads)', bpt: 524288, col: 'var(--g0)', tag: '4× larger than GQA' },
-    { l: 'Llama-3.3-70B-Instruct (GQA, 80 layers)', bpt: 327680, col: 'var(--g1)', tag: 'data.js' },
-    { l: 'Llama-3.1-8B-Instruct (GQA, 32 layers)',  bpt: 131072, col: 'var(--g3)', tag: 'data.js' },
-    { l: 'DeepSeek-V3.2 (MLA, 61 layers)',          bpt: 70272,  col: 'var(--accent)', tag: 'data.js' }
+    { l: 'Llama-3.3-70B-Instruct (GQA, 80 layers)', bpt: 327680, col: 'var(--g1)', tag: '' },
+    { l: 'Llama-3.1-8B-Instruct (GQA, 32 layers)',  bpt: 131072, col: 'var(--g3)', tag: '' },
+    { l: 'DeepSeek-V3.2 (MLA, 61 layers)',          bpt: 70272,  col: 'var(--accent)', tag: '' }
   ];
   let cur = 'l8', tokens = 8192, timer = null;
   const MAX_TOK = 32768;
@@ -1155,7 +1154,7 @@ function setKVDtype(v) {
     TX(svg, rx + 12, 148, `Overcount ratio: ${ratio.toFixed(1)}×`, 12.5, 'font-weight:800');
     wrapText(svg, rx + 12, 174, 'Past 1,024 tokens, sliding layers freeze at 839 MB while full layers keep growing.', 26, 10.5, 15, 'fill:var(--muted)');
 
-    $('#sl-note').innerHTML = secLink(`At ${tok.toLocaleString('en-US')} tokens (${SHARED.kvDtype.toUpperCase()}): ${rNow.toFixed(1)} GB real vs ${fNow.toFixed(1)} GB if every layer grew with context (${ratio.toFixed(1)}×). At 131,072 tokens in FP16, gemma-4-31B-it is 22.3 GB vs 128.8 GB (5.8×).`);
+    $('#sl-note').innerHTML = secLink(`At ${tok.toLocaleString('en-US')} tokens (${SHARED.kvDtype.toUpperCase()}): ${rNow.toFixed(1)} GB real vs ${fNow.toFixed(1)} GB if every layer grew with context (${ratio.toFixed(1)}×).`);
     stats($('#sl-stats'), [
       { v: rNow.toFixed(1) + ' GB', l: 'real KV (' + SHARED.kvDtype.toUpperCase() + ')', c: 'good' },
       { v: fNow.toFixed(1) + ' GB', l: 'if all layers were full', c: 'warn' },
@@ -1511,7 +1510,7 @@ function setKVDtype(v) {
       ? (mod.isMLA ? `${mod.num_attention_heads} attention heads (MLA)` : `${mod.num_attention_heads} attention heads, ${mod.num_key_value_heads} KV heads`)
       : 'unannotated head geometry';
     $('#mg-note').innerHTML = secLink(minFit
-      ? `${mod.name} (${headDesc}) first fits memory on ${minFit}× ${GPU_CONFIG[gpuType].name}; smallest TP-valid fit is ${minTpFit ? minTpFit + '×' : 'none (1–8×)'}. Amber TP lines are this page's annotation — the chooser itself checks memory and format only.`
+      ? `${mod.name} (${headDesc}) first fits memory on ${minFit}× ${GPU_CONFIG[gpuType].name}; smallest TP-valid fit is ${minTpFit ? minTpFit + '×' : 'none (1–8×)'}. Amber lines flag GPU counts that cannot split the attention heads evenly.`
       : `${mod.name} does not fit on 8× ${GPU_CONFIG[gpuType].name} at ${tok.toLocaleString('en-US')} tokens. Try a larger GPU (H200/B200/B300) or shorter context.`);
     stats($('#mg-stats'), [
       { v: minFit ? minFit + '×' : 'None (1–8×)', l: 'minimum GPU count', c: minFit ? 'good' : 'warn' },
@@ -1532,13 +1531,13 @@ function setKVDtype(v) {
     { m: '(none)', src: 'config', ex: 'Qwen3-32B, gemma-4-31B-it, gpt-oss-120b, DeepSeek-V3.2', desc: 'KV geometry parsed directly from the model’s own HuggingFace config.json.' },
     { m: '°', src: 'mirror', ex: 'Llama-3.1-8B-Instruct, Llama-3.3-70B-Instruct', desc: 'Original HuggingFace repo is gated; config read from an ungated same-architecture mirror.' },
     { m: '†', src: 'estimate', ex: 'plamo-3-nict-31b-base', desc: 'Gated with no public mirror; layer and head counts hand-sourced from model documentation.' },
-    { m: '‡', src: 'proxy', ex: 'Missing geometry fallback', desc: 'Coarse totalParams × tokens × 3.3e-6 proxy; ignores GQA/MLA and over-counts MoE.' },
+    { m: '‡', src: 'proxy', ex: 'any model with no geometry', desc: 'Rough guess from total parameters × tokens × 3.3e-6; ignores GQA/MLA and over-counts MoE.' },
     { m: '—', src: 'none', ex: 'GLM-Image, stable-diffusion-3.5-medium', desc: 'Single-pass diffusion / generative models with no autoregressive KV cache at any context.' }
   ];
   function render() {
     clear(svg);
     if (tab === 'markers') {
-      TX(svg, 10, 18, 'PROVENANCE SOURCES & KV CONFIDENCE MARKERS IN DATA.JS', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+      TX(svg, 10, 18, 'WHERE KV GEOMETRY COMES FROM, AND HOW SURE IT IS', 10.5, 'fill:var(--muted);letter-spacing:.04em');
       MARKERS.forEach((r, i) => {
         const y = 34 + i * 44;
         R(svg, 10, y, 740, 38, 'fill:var(--surface-2);stroke:var(--line)', { rx: 7 });
@@ -1548,17 +1547,17 @@ function setKVDtype(v) {
         TX(svg, 168, y + 32, 'Example: ' + r.ex, 9.5, 'fill:var(--muted)');
       });
       TX(svg, 10, 272, 'Upstream truth: recipes.vllm.ai (specs/variants) + HuggingFace config.json (KV) + vLLM docs (compat)', 10.5, 'font-weight:700;fill:var(--muted)');
-      $('#pr-note').innerHTML = 'Hovering or opening any model card in the live tool surfaces its exact marker so estimated numbers never masquerade as direct config reads.';
+      $('#pr-note').innerHTML = 'The live tool shows each model\'s marker next to its KV figure, so an estimate is never mistaken for a value read from the config.';
     } else {
-      TX(svg, 10, 18, 'WHY BENCHMARK SCORES WERE REMOVED (NOT HIDDEN)', 10.5, 'fill:var(--muted);letter-spacing:.04em');
+      TX(svg, 10, 18, 'WHY THE CHOOSER SHOWS NO BENCHMARK SCORES', 10.5, 'fill:var(--muted);letter-spacing:.04em');
       R(svg, 10, 38, 740, 62, 'fill:var(--surface-2);stroke:var(--line)', { rx: 9 });
       TX(svg, 24, 62, '135 MODELS IN LIVE TOOL', 12, 'font-weight:800');
       R(svg, 24, 72, 712, 16, 'fill:var(--idle)', { rx: 4 });
       R(svg, 24, 72, (2 / 135) * 712, 16, 'fill:var(--bad)', { rx: 4 });
-      TX(svg, 44, 84, 'Only 2 of 135 exposed structured HF evals (cardData.model-index) — and on incomparable unnamed tasks', 10.5, 'font-weight:700;fill:var(--bad)');
+      TX(svg, 44, 84, 'Only 2 of 135 publish structured HuggingFace evals, and on different, unnamed tasks', 10.5, 'font-weight:700;fill:var(--bad)');
       R(svg, 10, 120, 740, 104, 'fill:var(--surface-2);stroke:var(--bad);stroke-width:1.5', { rx: 10 });
-      TX(svg, 24, 146, 'POLICY ENFORCED BY AUTOMATED TEST (TESTS/LOGIC.TEST.MJS)', 11, 'font-weight:800;fill:var(--bad)');
-      wrapText(svg, 24, 172, 'Previous MMLU/HumanEval bars had no verifiable source yet drove sorting and model selection. Unsourced scores mislead deployment choices, so they were deleted completely.', 88, 12, 18, 'font-weight:600');
+      TX(svg, 24, 146, 'RULE: EVERY NUMBER NEEDS A SOURCE', 11, 'font-weight:800;fill:var(--bad)');
+      wrapText(svg, 24, 172, 'A score with no verifiable source would still sort models and steer hardware picks. Without a source it misleads, so memory, format and context are the only inputs to the fit.', 88, 12, 18, 'font-weight:600');
       $('#pr-note').innerHTML = 'Every number displayed by vLLM Model Chooser traces directly to vLLM recipes, HuggingFace config.json, NVIDIA datasheets, or documented math.';
     }
   }
@@ -1568,7 +1567,7 @@ function setKVDtype(v) {
 
 /* ---------- 13 run (Pyodide pure Python, no numpy) ---------- */
 const PYCODE = `# vLLM Model Chooser — pure-Python fit calculator (no NumPy required)
-# Snapshot of vllm-model-chooser data.js (synced 2026-12-12)
+# Model data: vLLM Model Chooser dataset (2026-12-12)
 
 DEFAULT_MEM_UTIL = 0.92
 TIGHT_HEADROOM_GB_PER_GPU = 8
