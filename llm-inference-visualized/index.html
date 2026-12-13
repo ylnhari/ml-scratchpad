@@ -266,7 +266,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 </div>
 <section id="architecture">
   <div class="sh"><span class="n">00.1</span><h2>The transformer, end to end</h2></div>
-  <p class="cap">Most large language models, including GPT, Llama, Gemini and Mistral, are built from variations of this one diagram. Data flows from the bottom to the top. Press play to follow it, or click any part.</p>
+  <p class="cap">Most large language models, including GPT, Llama, Gemini and Mistral, are built from variations of this one diagram. Data flows from the bottom to the top. Press play to follow it, or click any part. To walk through a tiny one in 3D, open <a href="https://ylnhari.github.io/ml-3d/transformer/">the Transformer in 3D</a>.</p>
   <p class="cap">The 2017 Transformer was built for translation. It had two stacks: an <b>encoder</b> that read the source sentence, and a <b>decoder</b> that wrote the translation. GPT-style language models keep only the decoder stack, because their one job is to continue text. That decoder-only design is what you see here.</p>
   <div class="fig">
     <div class="controls"><button class="btn solid" id="ar-prev" type="button">◀ Prev</button><button class="btn solid" id="ar-next" type="button">Next ▶</button><button class="btn solid" id="ar-play" type="button">Play the data flow</button><span class="spd" aria-label="Animation speed">speed</span></div>
@@ -283,7 +283,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
     <li>a <b>key</b>: what do I contain?</li>
     <li>a <b>value</b>: what will I pass on if someone picks me?</li>
   </ul>
-  <p class="cap">The query is compared with every earlier key, and its own, using a dot product. The scores are divided by √d_head, where d_head is the length of each head's query and key vectors (section 00.3 sizes it), to keep them in a sensible range, then turned into weights with softmax (<a href="#x-softmax">Extras X3</a> shows how). The token's new vector is the weighted mix of the values. A model runs many heads like this side by side; their outputs are joined and mixed by one more learned matrix, <b>W_O</b> (section 00.3, step 9).</p>
+  <p class="cap">The query is compared with every earlier key, and its own, using a dot product. The scores are divided by √d_head, where d_head is the length of each head's query and key vectors (section 00.3 sizes it), to keep them in a sensible range, then turned into weights with softmax (<a href="#x-softmax">Extras X3</a> shows how). The token's new vector is the weighted mix of the values. A model runs many heads like this side by side; their outputs are joined and mixed by one more learned matrix, <b>W_O</b> (section 00.3, step 9). <a href="https://ylnhari.github.io/ml-3d/transformer/#step-5">See queries, keys and values in 3D</a>.</p>
   <div class="fig">
     <div class="controls"><div class="seg" id="ax-head"></div></div>
     <div class="svgbox"><svg id="ax-svg" viewBox="0 0 760 520" role="img" aria-label="Attention weights for a chosen word"></svg></div>
@@ -293,7 +293,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 
 <section id="anatomy">
   <div class="sh"><span class="n">00.3</span><h2>Follow the shapes: one forward pass</h2></div>
-  <p class="cap">Now trace one batch through the diagram above and watch the shape of the data at every stage. Every b, s and h later on the page refers back to this.</p>
+  <p class="cap">Now trace one batch through the diagram above and watch the shape of the data at every stage. Every b, s and h later on the page refers back to this. <a href="https://ylnhari.github.io/ml-3d/transformer/#step-2">See the same pass in 3D</a>, on a tiny model.</p>
   <p class="cap">Two kinds of numbers appear. <b>Weights</b> (E, W_Q, W₁, W_U…) are learned once and stay fixed. <b>Activations</b> are the tensors computed from your input as it flows through (X, Q, K, V, the MLP's wide output, the logits); a new prompt gives new activations. Not the same thing as the <i>activation function</i> (act) inside the MLP.</p>
   <div class="fig">
     <div class="controls">
