@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Transformer in 3D (prototype)</title>
+<meta name="description" content="A tiny transformer, end to end, in 3D: watch the text become tokens, embeddings, queries, keys and values, attention, the feed-forward network and the next word, one part at a time, or stop at any part and inspect what goes in and what comes out.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<style>
+:root{
+  --bg0:#f4f6fb; --bg1:#dfe4ee; --ink:#111522; --muted:#586179; --line:rgba(17,21,34,.12);
+  --card:rgba(255,255,255,.84); --card-line:rgba(17,21,34,.09); --chip:#ffffff;
+  --k:#0e9fb8; --v:#e0457b; --p:#4f6bff; --neg:#4f5bd5; --pos:#e8930c;
+  --sgn:#e0457b; --exp:#4f6bff; --man:#0e9f6e;
+  --f:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg0:#141a2a; --bg1:#070a12; --ink:#eef2fa; --muted:#9aa5be; --line:rgba(255,255,255,.12);
+  --card:rgba(16,21,34,.86); --card-line:rgba(255,255,255,.08); --chip:#1d2436;
+  --k:#3fe0f0; --v:#ff6f9f; --p:#7d93ff; --neg:#8c95ff; --pos:#ffb340;
+  --sgn:#ff6f9f; --exp:#7d93ff; --man:#3fd99a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{font-family:var(--f);color:var(--ink);background:var(--bg1);line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:3px}
+a:hover{color:var(--p)}
+b.k{color:var(--k)} b.v{color:var(--v)}
+.top{position:absolute;inset:0 0 auto 0;z-index:6;display:flex;align-items:center;gap:14px;padding:14px 22px;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font-size:13px;font-weight:600;color:var(--muted);text-decoration:none;letter-spacing:.02em}
+.top h1{font-size:15px;font-weight:650;margin:0;letter-spacing:-.01em}
+.proto{font:700 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--p);border:1px solid var(--p);border-radius:999px;padding:2px 7px;margin-left:6px;vertical-align:2px}
+.top .sp{flex:1}
+.iconbtn{font:inherit;font-size:13px;color:var(--ink);background:var(--chip);border:1px solid var(--card-line);border-radius:999px;padding:6px 12px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.iconbtn:hover{border-color:var(--p)}
+
+/* ---------- the stage ---------- */
+.stage{position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden;
+  background:radial-gradient(120% 90% at 55% 40%,var(--bg0) 0%,var(--bg0) 30%,var(--bg1) 100%)}
+#c3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;cursor:grab}
+#c3d:active{cursor:grabbing}
+.labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--muted);visibility:hidden}
+.lb.ax{font-family:var(--mono);font-size:13px}
+.lb.pill{padding:3px 9px;border-radius:999px;background:var(--chip);border:1px solid var(--card-line);box-shadow:0 2px 8px rgba(0,0,0,.08);color:var(--ink)}
+.lb.k{color:var(--k)} .lb.v{color:var(--v)}
+.lb.row{font-family:var(--mono);font-size:11.5px;transform:translate(-100%,-50%);padding-right:6px}
+.lb.row i{font-style:normal;color:var(--ink);font-weight:700}
+.crumbs{position:absolute;left:22px;top:54px;z-index:5;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px;max-width:calc(100% - 44px)}
+.crumbs button{font:inherit;font-size:13px;font-weight:600;color:var(--muted);background:var(--chip);border:1px solid var(--card-line);border-radius:999px;padding:4px 11px;cursor:pointer}
+.crumbs button[aria-current="true"]{color:var(--ink);border-color:var(--p)}
+.crumbs button:hover{color:var(--ink)}
+.crumbs span{color:var(--muted)}
+.tip{position:absolute;left:0;top:0;z-index:7;pointer-events:none;max-width:300px;font:500 12px/1.45 var(--mono);background:var(--ink);color:var(--bg0);border-radius:8px;padding:6px 9px;box-shadow:0 4px 18px rgba(0,0,0,.2)}
+
+.card{position:absolute;left:22px;bottom:22px;z-index:4;width:min(440px,calc(100% - 44px));max-height:calc(100% - 110px);overflow:auto;background:var(--card);
+  -webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);
+  border:1px solid var(--card-line);border-radius:18px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(6,10,24,.16)}
+.kicker{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
+.card h2{font-size:21px;line-height:1.2;margin:5px 0 7px;letter-spacing:-.015em}
+.card p{margin:0 0 8px;font-size:14px}
+.card p.dim{color:var(--muted);font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.stat{background:var(--chip);border:1px solid var(--card-line);border-radius:10px;padding:6px 9px}
+.stat b{display:block;font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stat span{font-size:11px;color:var(--muted);line-height:1.25;display:block}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px;font-size:12.5px}
+.row .lab{font-family:var(--mono);font-size:11.5px;color:var(--muted);min-width:64px}
+.row input[type=range]{flex:1;min-width:120px;accent-color:var(--p)}
+.row output{font-family:var(--mono);font-weight:700;min-width:54px}
+.btn{font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);background:var(--chip);border:1px solid var(--card-line);border-radius:9px;padding:5px 10px;cursor:pointer}
+.btn:hover{border-color:var(--p)}
+.btn.pri{background:var(--ink);color:var(--bg0);border-color:var(--ink)}
+.btn[aria-pressed="true"]{background:var(--p);color:#fff;border-color:var(--p)}
+.btn:disabled{opacity:.4;cursor:default}
+.seg{display:inline-flex;gap:2px;flex-wrap:wrap}
+.bits{display:grid;gap:3px;margin:10px 0 4px}
+.bits div{height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font:700 13px var(--mono);color:#fff}
+.bits .s{background:var(--sgn)} .bits .e{background:var(--exp)} .bits .m{background:var(--man)}
+.bits .z{opacity:.42}
+.bitkey{display:flex;gap:12px;font-size:11.5px;color:var(--muted);margin-bottom:8px}
+.bitkey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.eq{font-family:var(--mono);font-size:12.5px;background:var(--chip);border:1px solid var(--card-line);border-radius:10px;padding:8px 10px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.legend{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);margin:6px 0}
+.legend .bar{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--neg),var(--chip) 50%,var(--pos))}
+.hint{position:absolute;right:22px;bottom:22px;z-index:3;font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--card-line);border-radius:999px;padding:6px 12px;transition:opacity .5s}
+.hint.gone{opacity:0}
+.fallback{position:absolute;inset:90px 22px auto 22px;max-width:760px;margin:auto;z-index:3;font-size:14px;color:var(--muted)}
+.fallback svg{width:100%;height:auto}
+
+/* ---------- the reading part under the stage ---------- */
+.read{background:var(--bg0);border-top:1px solid var(--line)}
+.wrap{max-width:1180px;margin:0 auto;padding:44px 24px 20px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.read section h2{font-size:16px;margin:0 0 8px;letter-spacing:-.01em}
+.read section p,.read section li{font-size:14.5px;color:var(--muted);margin:0 0 8px}
+.read section ul{padding-left:18px;margin:0}
+.read section strong{color:var(--ink)}
+.runwrap{max-width:1180px;margin:0 auto;padding:12px 24px 40px;display:grid;grid-template-columns:1fr 1.25fr;gap:28px}
+#py-code{width:100%;min-height:340px;font:13px/1.5 var(--mono);color:var(--ink);background:var(--chip);border:1px solid var(--card-line);border-radius:12px;padding:12px;resize:vertical}
+.log{font:12.5px/1.5 var(--mono);background:var(--chip);border:1px solid var(--card-line);border-radius:12px;padding:12px;white-space:pre-wrap;min-height:90px;margin:8px 0 0}
+footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:var(--muted)}
+
+@media (max-width:760px){
+  .stage{height:auto;min-height:0;overflow:visible;background:none}
+  .canvaswrap{position:relative;height:64vh;height:64svh;min-height:400px;overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 40%,var(--bg0) 0%,var(--bg0) 30%,var(--bg1) 100%)}
+  .card{position:relative;left:auto;bottom:auto;width:auto;max-height:none;margin:-14px 10px 14px;border-radius:16px}
+  .hint{bottom:12px;right:10px;font-size:11px}
+  .crumbs{left:12px;top:50px;font-size:12px}
+  .top{padding:12px 14px;gap:10px}.top h1{font-size:13.5px;white-space:nowrap}.brand{white-space:nowrap;font-size:12px}
+  .wrap,.runwrap{grid-template-columns:1fr;padding:28px 18px 20px}
+  .lb{font-size:11px}
+}
+@media (min-width:761px){.canvaswrap{position:absolute;inset:0}}
+</style>
+
+<style>
+.top{gap:10px}
+.modes{display:inline-flex;gap:2px;background:var(--chip);border:1px solid var(--card-line);border-radius:999px;padding:3px}
+.modes button{font:inherit;font-size:13px;font-weight:600;color:var(--muted);background:none;border:none;border-radius:999px;padding:5px 13px;cursor:pointer}
+.modes button[aria-pressed="true"]{background:var(--p);color:#fff}
+.dots{display:flex;gap:4px;margin:8px 0 4px;flex-wrap:wrap}
+.dots button{flex:1;min-width:12px;height:6px;border-radius:3px;border:none;background:var(--line);cursor:pointer;padding:0}
+.dots button.done{background:color-mix(in srgb,var(--p) 45%,var(--line))}
+.dots button[aria-current="true"]{background:var(--p)}
+.ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ctl .sp{flex:1}
+.btn.play{min-width:84px}
+.btn.play.pulse{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--p) 55%,transparent)}50%{box-shadow:0 0 0 7px transparent}}
+.card{width:min(460px,calc(100% - 44px))}
+.card .eq{white-space:normal}
+.grp{color:var(--p)}
+.sel{display:flex;gap:6px;align-items:center;margin:6px 0 8px}
+.sel select{flex:1;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);background:var(--chip);border:1px solid var(--card-line);border-radius:9px;padding:6px 8px}
+.io{margin:8px 0 6px}
+.io h3{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:10px 0 4px;display:flex;gap:8px;align-items:center}
+.io h3 i{font-style:normal;flex:1;height:1px;background:var(--line)}
+.tbl{overflow-x:auto;margin:4px 0 6px;border-radius:9px;border:1px solid var(--card-line);background:var(--chip)}
+.tbl .cap{font:600 11.5px var(--mono);padding:5px 8px 2px;color:var(--ink)}
+.tbl .cap span{color:var(--muted);font-weight:500}
+.tbl table{border-collapse:separate;border-spacing:2px;font:10.5px/1.2 var(--mono);padding:0 4px 5px}
+.tbl th{font-weight:600;color:var(--muted);padding:2px 4px;text-align:right}
+.tbl td{padding:3px 4px;text-align:right;border-radius:4px;font-variant-numeric:tabular-nums;cursor:default;min-width:34px}
+.tbl td.on{outline:2px solid var(--p);outline-offset:-1px}
+.tbl td.mask{color:var(--muted);text-align:center}
+details.w summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0}
+.op{font-family:var(--mono);font-size:12.5px;background:color-mix(in srgb,var(--p) 10%,var(--chip));border:1px solid color-mix(in srgb,var(--p) 35%,var(--card-line));border-radius:10px;padding:8px 10px;margin:6px 0}
+.op small{display:block;color:var(--muted);font-family:var(--f);font-size:12px;margin-top:3px}
+.lb.mt{font-family:var(--mono);font-size:12px;font-weight:600;transform:translate(-50%,0)}
+.lb.mt span{color:var(--muted);font-weight:500}
+.lb.mt.lr{font-size:10.5px;color:var(--muted)}
+.lb.sym{font-size:22px;font-weight:300;color:var(--muted)}
+.lb.op2{font:600 12px var(--mono);color:var(--ink);background:var(--chip);border:1px solid var(--card-line);border-radius:999px;padding:3px 9px}
+.lb.tok{font-family:var(--mono);font-size:11px;transform:translate(-100%,-50%);padding-right:4px;color:var(--muted)}
+.lb.colw{font-family:var(--mono);font-size:10px;transform:translate(-50%,-100%) rotate(-50deg);transform-origin:50% 100%;color:var(--muted)}
+.lb.st{font-size:13px;font-weight:650;color:var(--ink);cursor:pointer;pointer-events:auto;padding:3px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--card-line)}
+.lb.st:hover{border-color:var(--p)}
+.lb.grp2{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--p)}
+.lb.pct{font:700 11px var(--mono);color:var(--ink);transform:translate(-50%,-100%)}
+.lb.chip3d{font:600 13px var(--mono)}
+.lb.note{font-size:11.5px;color:var(--muted);font-style:italic}
+.whole{font:inherit;font-size:13px}
+@media (max-width:760px){.modes button{padding:4px 9px;font-size:12px}.top{flex-wrap:wrap}.top h1{order:-1}.card{width:auto}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/","https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js"}}</script>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="top">
+    <a class="brand" href="../">ML Scratchpad</a>
+    <h1>The Transformer in 3D<span class="proto">prototype</span></h1>
+    <span class="sp"></span>
+    <div class="modes" role="group" aria-label="Mode"><button type="button" id="m-watch" aria-pressed="true">Watch</button><button type="button" id="m-explore" aria-pressed="false">Explore</button></div>
+    <button class="iconbtn" id="whole" type="button">Whole model</button>
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch light or dark">Light</button>
+  </div>
+  <div class="canvaswrap" id="cw">
+    <canvas id="c3d" tabindex="0" role="img" aria-label="3D view of a tiny transformer"></canvas>
+    <div class="labels" id="labels"></div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="fallback" id="fallback" hidden></div>
+    <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom · hover a tile to read its number</div>
+  </div>
+  <div class="card" id="card" aria-live="polite">
+    <div id="watch">
+      <div class="kicker"><span id="w-kick">Step 1 of 15 · Input</span><a id="w-link" href="#step-1">link</a></div>
+      <h2 id="w-title"></h2>
+      <div id="w-body"></div>
+      <div class="eq" id="w-eq"></div>
+      <div class="dots" id="dots" role="tablist" aria-label="Steps"></div>
+      <div class="ctl">
+        <button class="btn" id="back" type="button" aria-label="Previous step">◀ Back</button>
+        <button class="btn pri play pulse" id="play" type="button">▶ Play</button>
+        <button class="btn" id="next" type="button" aria-label="Next step">Next ▶</button>
+        <span class="sp"></span>
+        <span class="seg" id="speed" role="group" aria-label="Speed"></span>
+      </div>
+      <div class="ctl"><button class="btn" id="inspect" type="button">Inspect this part ↗</button></div>
+    </div>
+    <div id="explore" hidden>
+      <div class="kicker"><span id="x-kick">Explore</span><a id="x-link" href="#">link</a></div>
+      <div class="sel"><button class="btn" id="x-prev" type="button" aria-label="Previous part">‹</button><select id="x-sel" aria-label="Part of the model"></select><button class="btn" id="x-next" type="button" aria-label="Next part">›</button></div>
+      <h2 id="x-title"></h2>
+      <p id="x-what"></p>
+      <div class="ctl"><span class="seg" id="phase" role="group" aria-label="Phase"></span><span class="sp"></span><button class="btn" id="x-replay" type="button">↻ Replay</button></div>
+      <div id="x-io"></div>
+    </div>
+  </div>
+</div>
+<div class="read">
+  <div class="wrap">
+    <section id="how"><h2>How to use it</h2><ul>
+      <li><strong>Watch</strong> plays the whole forward pass like a video, one part at a time. Pause, step back or forward, or change the speed.</li>
+      <li><strong>Explore</strong> lets you stop at any part: pick it from the list or click it, then step through its input, the operation and its output. Every table shows the real numbers.</li>
+      <li>Drag to turn, scroll or pinch to zoom, hover any tile to read it. <strong>Whole model</strong> shows everything at once.</li></ul></section>
+    <section id="toy"><h2>The toy model</h2>
+      <p>A decoder-only transformer, the GPT shape, shrunk so every matrix fits: <strong>12 words</strong>, <strong>8 numbers per token</strong>, <strong>2 attention heads</strong> of 4, a feed-forward width of 16 and <strong>2 layers</strong>. Real models use about 100,000 tokens, thousands of numbers per token and 30 to 120 layers, but the steps are the same.</p>
+      <p>The weights are random (seeded), so the numbers mean nothing yet. Only the embedding of "mat" is set so this toy predicts it; a trained model learns that. Normalization comes after each part, as in the 2017 paper, and there are no bias terms.</p></section>
+    <section id="why"><h2>Why 3D here</h2>
+      <p>A transformer is a long chain of matrices. Flat diagrams either show the whole chain and hide the numbers, or show the numbers and lose the chain. Here the chain is one camera path: you can stop anywhere, see every number of that part, and still see the wires coming in and going out. Tile height is the size of a number, colour is its sign.</p></section>
+  </div>
+  <footer>Prototype for ML Scratchpad. Drawn with three.js in your browser; every number is computed on this page.</footer>
+</div>
+<script>
+/* theme first, so the page never flashes the wrong colours */
+(function(){var t=null;try{t=localStorage.getItem('tf3d-theme')}catch(e){}document.documentElement.dataset.theme=t||'dark';})();
+/* if three.js cannot load (offline, blocked CDN), say so instead of showing an empty stage */
+setTimeout(function(){if(!window.__tfReady){var f=document.getElementById('fallback');f.hidden=false;document.getElementById('hint').hidden=true;
+  f.innerHTML='<p>The 3D view could not start here (the three.js library did not load, or WebGL is off). The Explore panel and the reading below still work once it loads; try reloading the page.</p>';}},9000);
+/* ---------- the toy transformer, computed for real in your browser ---------- */
+var TF=(function(){
+const VOCAB=['the','cat','sat','on','mat','a','dog','ran','red','big','.','and'];
+const TEXT='the cat sat on the', IDS=[0,1,2,3,0], T=5, D=8, NH=2, DH=4, FF=16, NL=2;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+const rnd=mulberry32(20261213);
+let spare=null;
+function gauss(){if(spare!==null){const s=spare;spare=null;return s;}let u=0;while(u<1e-9)u=rnd();const v=rnd(),r=Math.sqrt(-2*Math.log(u));spare=r*Math.sin(2*Math.PI*v);return r*Math.cos(2*Math.PI*v);}
+const r2=x=>Math.round(x*100)/100;
+const mat=(R,C,std)=>Array.from({length:R},()=>Array.from({length:C},()=>r2(gauss()*std)));
+const mm=(A,B)=>A.map(a=>B[0].map((_,j)=>a.reduce((s,x,k)=>s+x*B[k][j],0)));
+const add=(A,B)=>A.map((a,i)=>a.map((x,j)=>x+B[i][j]));
+const tr=A=>A[0].map((_,j)=>A.map(a=>a[j]));
+const cols=(A,a,b)=>A.map(r=>r.slice(a,b));
+const ln=A=>A.map(r=>{const m=r.reduce((s,x)=>s+x,0)/r.length,v=r.reduce((s,x)=>s+(x-m)**2,0)/r.length;return r.map(x=>(x-m)/Math.sqrt(v+1e-5));});
+const relu=A=>A.map(r=>r.map(x=>Math.max(0,x)));
+const softmaxRow=r=>{const ok=r.filter(x=>x!==null),m=Math.max(...ok),e=r.map(x=>x===null?0:Math.exp(x-m)),s=e.reduce((a,b)=>a+b,0);return e.map(x=>x/s);};
+const E=mat(12,D,0.9);
+const LW=[];for(let l=0;l<NL;l++)LW.push({Wq:mat(D,D,0.32),Wk:mat(D,D,0.32),Wv:mat(D,D,0.45),Wo:mat(D,D,0.35),W1:mat(D,FF,0.5),W2:mat(FF,D,0.35)});
+const P=Array.from({length:T},(_,p)=>Array.from({length:D},(_,j)=>{const i=Math.floor(j/2),a=p/Math.pow(10000,2*i/D);return j%2?Math.cos(a):Math.sin(a);}));
+function layer(H,w){
+  const Q=mm(H,w.Wq),K=mm(H,w.Wk),V=mm(H,w.Wv),heads=[];
+  for(let h=0;h<NH;h++){
+    const Qh=cols(Q,h*DH,(h+1)*DH),Kh=cols(K,h*DH,(h+1)*DH),Vh=cols(V,h*DH,(h+1)*DH),KhT=tr(Kh);
+    const S=mm(Qh,KhT).map((r,i)=>r.map((x,j)=>j>i?null:x/Math.sqrt(DH)));
+    const A=S.map(softmaxRow),Z=mm(A,Vh);
+    heads.push({Qh,Kh,KhT,Vh,S,A,Z});
+  }
+  const Z=heads[0].Z.map((r,i)=>r.concat(heads[1].Z[i])),O=mm(Z,w.Wo),R1=add(H,O),H1=ln(R1);
+  const Pre=mm(H1,w.W1),Act=relu(Pre),F=mm(Act,w.W2),R2=add(H1,F),Hout=ln(R2);
+  return {H,Q,K,V,heads,Z,O,R1,H1,Pre,Act,F,R2,Hout,...w};
+}
+function forward(){
+  const X=IDS.map(i=>E[i].slice()),H0=add(X,P),L=[];let H=H0;
+  for(let l=0;l<NL;l++){const r=layer(H,LW[l]);L.push(r);H=r.Hout;}
+  const h=[H[T-1]],ET=tr(E),logits=mm(h,ET),probs=[softmaxRow(logits[0])];
+  return {X,P,H0,L,h,ET,logits,probs};
+}
+let M=forward();
+/* set the 'mat' embedding so this random toy predicts it (a trained model learns that) */
+{const h=M.h[0],n2=h.reduce((s,x)=>s+x*x,0),lg=M.logits[0];
+ let s=0;lg.forEach((x,i)=>{if(i!==4)s+=Math.exp(x);});
+ const z=Math.log(0.62/0.38*s);E[4]=h.map(x=>r2(x*z/n2));M=forward();}
+const best=M.probs[0].indexOf(Math.max(...M.probs[0]));
+return {VOCAB,TEXT,IDS,T,D,NH,DH,FF,NL,E,P,M,best,words:IDS.map(i=>VOCAB[i])};
+})();
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+/* RoomEnvironment: from three.js r187 examples (MIT licence), inlined so the page needs one fewer download */
+const RoomEnvironment=(()=>{const {BackSide, BoxGeometry, InstancedMesh, Mesh, MeshLambertMaterial, MeshStandardMaterial, PointLight, Scene, Object3D}=THREE;
+class RoomEnvironment extends Scene {
+	constructor() {
+		super();
+		this.name = 'RoomEnvironment';
+		this.position.y = - 3.5;
+		const geometry = new BoxGeometry();
+		geometry.deleteAttribute( 'uv' );
+		const roomMaterial = new MeshStandardMaterial( { side: BackSide } );
+		const boxMaterial = new MeshStandardMaterial();
+		const mainLight = new PointLight( 0xffffff, 900, 28, 2 );
+		mainLight.position.set( 0.418, 16.199, 0.300 );
+		this.add( mainLight );
+		const room = new Mesh( geometry, roomMaterial );
+		room.position.set( - 0.757, 13.219, 0.717 );
+		room.scale.set( 31.713, 28.305, 28.591 );
+		this.add( room );
+		const boxes = new InstancedMesh( geometry, boxMaterial, 6 );
+		const transform = new Object3D();
+		// box1
+		transform.position.set( - 10.906, 2.009, 1.846 );
+		transform.rotation.set( 0, - 0.195, 0 );
+		transform.scale.set( 2.328, 7.905, 4.651 );
+		transform.updateMatrix();
+		boxes.setMatrixAt( 0, transform.matrix );
+		// box2
+		transform.position.set( - 5.607, - 0.754, - 0.758 );
+		transform.rotation.set( 0, 0.994, 0 );
+		transform.scale.set( 1.970, 1.534, 3.955 );
+		transform.updateMatrix();
+		boxes.setMatrixAt( 1, transform.matrix );
+		// box3
+		transform.position.set( 6.167, 0.857, 7.803 );
+		transform.rotation.set( 0, 0.561, 0 );
+		transform.scale.set( 3.927, 6.285, 3.687 );
+		transform.updateMatrix();
+		boxes.setMatrixAt( 2, transform.matrix );
+		// box4
+		transform.position.set( - 2.017, 0.018, 6.124 );
+		transform.rotation.set( 0, 0.333, 0 );
+		transform.scale.set( 2.002, 4.566, 2.064 );
+		transform.updateMatrix();
+		boxes.setMatrixAt( 3, transform.matrix );
+		// box5
+		transform.position.set( 2.291, - 0.756, - 2.621 );
+		transform.rotation.set( 0, - 0.286, 0 );
+		transform.scale.set( 1.546, 1.552, 1.496 );
+		transform.updateMatrix();
+		boxes.setMatrixAt( 4, transform.matrix );
+		// box6
+		transform.position.set( - 2.193, - 0.369, - 5.547 );
+		transform.rotation.set( 0, 0.516, 0 );
+		transform.scale.set( 3.875, 3.487, 2.986 );
+		transform.updateMatrix();
+		boxes.setMatrixAt( 5, transform.matrix );
+		this.add( boxes );
+		// -x right
+		const light1 = new Mesh( geometry, createAreaLightMaterial( 50 ) );
+		light1.position.set( - 16.116, 14.37, 8.208 );
+		light1.scale.set( 0.1, 2.428, 2.739 );
+		this.add( light1 );
+		// -x left
+		const light2 = new Mesh( geometry, createAreaLightMaterial( 50 ) );
+		light2.position.set( - 16.109, 18.021, - 8.207 );
+		light2.scale.set( 0.1, 2.425, 2.751 );
+		this.add( light2 );
+		// +x
+		const light3 = new Mesh( geometry, createAreaLightMaterial( 17 ) );
+		light3.position.set( 14.904, 12.198, - 1.832 );
+		light3.scale.set( 0.15, 4.265, 6.331 );
+		this.add( light3 );
+		// +z
+		const light4 = new Mesh( geometry, createAreaLightMaterial( 43 ) );
+		light4.position.set( - 0.462, 8.89, 14.520 );
+		light4.scale.set( 4.38, 5.441, 0.088 );
+		this.add( light4 );
+		// -z
+		const light5 = new Mesh( geometry, createAreaLightMaterial( 20 ) );
+		light5.position.set( 3.235, 11.486, - 12.541 );
+		light5.scale.set( 2.5, 2.0, 0.1 );
+		this.add( light5 );
+		// +y
+		const light6 = new Mesh( geometry, createAreaLightMaterial( 100 ) );
+		light6.position.set( 0.0, 20.0, 0.0 );
+		light6.scale.set( 1.0, 0.1, 1.0 );
+		this.add( light6 );
+	}
+	dispose() {
+		const resources = new Set();
+		this.traverse( ( object ) => {
+			if ( object.isMesh ) {
+				resources.add( object.geometry );
+				resources.add( object.material );
+			}
+		} );
+		for ( const resource of resources ) {
+			resource.dispose();
+		}
+	}
+}
+function createAreaLightMaterial( intensity ) {
+	// create an emissive-only material. see #31348
+	const material = new MeshLambertMaterial( {
+		color: 0x000000,
+		emissive: 0xffffff,
+		emissiveIntensity: intensity
+	} );
+	return material;
+}
+
+return RoomEnvironment;})();
+/* RoundedBoxGeometry: from three.js r187 examples (MIT licence), inlined so the page needs one fewer download */
+const RoundedBoxGeometry=(()=>{const {BoxGeometry, Vector3}=THREE;
+const _tempNormal = new Vector3();
+function getUv( faceDirVector, normal, uvAxis, projectionAxis, radius, sideLength ) {
+	const totArcLength = 2 * Math.PI * radius / 4;
+	// length of the planes between the arcs on each axis
+	const centerLength = Math.max( sideLength - 2 * radius, 0 );
+	const halfArc = Math.PI / 4;
+	// Get the vector projected onto the Y plane
+	_tempNormal.copy( normal );
+	_tempNormal[ projectionAxis ] = 0;
+	_tempNormal.normalize();
+	// total amount of UV space alloted to a single arc
+	const arcUvRatio = 0.5 * totArcLength / ( totArcLength + centerLength );
+	// the distance along one arc the point is at
+	const arcAngleRatio = 1.0 - ( _tempNormal.angleTo( faceDirVector ) / halfArc );
+	if ( Math.sign( _tempNormal[ uvAxis ] ) === 1 ) {
+		return arcAngleRatio * arcUvRatio;
+	} else {
+		// total amount of UV space alloted to the plane between the arcs
+		const lenUv = centerLength / ( totArcLength + centerLength );
+		return lenUv + arcUvRatio + arcUvRatio * ( 1.0 - arcAngleRatio );
+	}
+}
+class RoundedBoxGeometry extends BoxGeometry {
+	constructor( width = 1, height = 1, depth = 1, segments = 2, radius = 0.1 ) {
+		// calculate total segments needed &
+		// ensure it's odd so that we have a plane connecting the rounded corners
+		const totalSegments = segments * 2 + 1;
+		// ensure radius isn't bigger than shortest side
+		radius = Math.min( width / 2, height / 2, depth / 2, radius );
+		// start with a unit box geometry, its vertices will be modified to form the rounded box
+		super( 1, 1, 1, totalSegments, totalSegments, totalSegments );
+		this.type = 'RoundedBoxGeometry';
+		this.parameters = {
+			width: width,
+			height: height,
+			depth: depth,
+			segments: segments,
+			radius: radius,
+		};
+		// if totalSegments is 1, no rounding is needed - return regular box
+		if ( totalSegments === 1 ) return;
+		const geometry2 = this.toNonIndexed();
+		this.index = null;
+		this.attributes.position = geometry2.attributes.position;
+		this.attributes.normal = geometry2.attributes.normal;
+		this.attributes.uv = geometry2.attributes.uv;
+		//
+		const position = new Vector3();
+		const normal = new Vector3();
+		const box = new Vector3( width, height, depth ).divideScalar( 2 ).subScalar( radius );
+		const positions = this.attributes.position.array;
+		const normals = this.attributes.normal.array;
+		const uvs = this.attributes.uv.array;
+		const faceTris = positions.length / 6;
+		const faceDirVector = new Vector3();
+		const halfSegmentSize = 0.5 / totalSegments;
+		for ( let i = 0, j = 0; i < positions.length; i += 3, j += 2 ) {
+			position.fromArray( positions, i );
+			normal.copy( position );
+			normal.x -= Math.sign( normal.x ) * halfSegmentSize;
+			normal.y -= Math.sign( normal.y ) * halfSegmentSize;
+			normal.z -= Math.sign( normal.z ) * halfSegmentSize;
+			normal.normalize();
+			positions[ i + 0 ] = box.x * Math.sign( position.x ) + normal.x * radius;
+			positions[ i + 1 ] = box.y * Math.sign( position.y ) + normal.y * radius;
+			positions[ i + 2 ] = box.z * Math.sign( position.z ) + normal.z * radius;
+			normals[ i + 0 ] = normal.x;
+			normals[ i + 1 ] = normal.y;
+			normals[ i + 2 ] = normal.z;
+			const side = Math.floor( i / faceTris );
+			switch ( side ) {
+				case 0: // right
+					// generate UVs along Z then Y
+					faceDirVector.set( 1, 0, 0 );
+					uvs[ j + 0 ] = getUv( faceDirVector, normal, 'z', 'y', radius, depth );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'z', radius, height );
+					break;
+				case 1: // left
+					// generate UVs along Z then Y
+					faceDirVector.set( - 1, 0, 0 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'z', 'y', radius, depth );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'z', radius, height );
+					break;
+				case 2: // top
+					// generate UVs along X then Z
+					faceDirVector.set( 0, 1, 0 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'x', 'z', radius, width );
+					uvs[ j + 1 ] = getUv( faceDirVector, normal, 'z', 'x', radius, depth );
+					break;
+				case 3: // bottom
+					// generate UVs along X then Z
+					faceDirVector.set( 0, - 1, 0 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'x', 'z', radius, width );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'z', 'x', radius, depth );
+					break;
+				case 4: // front
+					// generate UVs along X then Y
+					faceDirVector.set( 0, 0, 1 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'x', 'y', radius, width );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'x', radius, height );
+					break;
+				case 5: // back
+					// generate UVs along X then Y
+					faceDirVector.set( 0, 0, - 1 );
+					uvs[ j + 0 ] = getUv( faceDirVector, normal, 'x', 'y', radius, width );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'x', radius, height );
+					break;
+			}
+		}
+	}
+	static fromJSON( data ) {
+		return new RoundedBoxGeometry(
+			data.width,
+			data.height,
+			data.depth,
+			data.segments,
+			data.radius
+		);
+	}
+}
+
+return RoundedBoxGeometry;})();
+/* ============================================================
+   0. helpers
+   ============================================================ */
+const {VOCAB,M,T,D,IDS,words}=TF;
+const $=q=>document.querySelector(q);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PHONE=matchMedia('(max-width:760px)').matches;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const easeOut=t=>1-Math.pow(1-t,3);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const root=document.documentElement;
+const f2=v=>v===null||v===undefined?'–':(Math.abs(v)<0.005?'0.00':v.toFixed(2));
+let speed=1;
+
+/* ============================================================
+   1. the world: renderer, studio lights, floor
+   ============================================================ */
+const canvas=$('#c3d'),wrap=$('#cw');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,PHONE?1.75:2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+const camera=new THREE.PerspectiveCamera(32,1,0.1,2000);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=!RM;controls.dampingFactor=0.08;controls.screenSpacePanning=true;controls.zoomToCursor=true;
+controls.minDistance=2;controls.maxDistance=700;controls.zoomSpeed=1.1;
+const hemi=new THREE.HemisphereLight(0xffffff,0x6c7390,0.55);scene.add(hemi);
+const key=new THREE.DirectionalLight(0xffffff,2.1);key.castShadow=true;
+key.shadow.mapSize.set(PHONE?1024:2048,PHONE?1024:2048);
+Object.assign(key.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:1,far:90});
+key.shadow.radius=6;key.shadow.bias=-0.0004;key.shadow.normalBias=0.02;
+scene.add(key);scene.add(key.target);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.6);scene.add(rim);scene.add(rim.target);
+const FLOOR=-6.2;
+function dotTexture(dark){
+  const c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');
+  const grd=g.createRadialGradient(512,512,0,512,512,512);
+  grd.addColorStop(0,dark?'rgba(255,255,255,1)':'rgba(40,48,70,1)');grd.addColorStop(.75,dark?'rgba(255,255,255,.5)':'rgba(40,48,70,.5)');grd.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=grd;for(let y=8;y<1024;y+=16)for(let x=8;x<1024;x+=16){g.beginPath();g.arc(x,y,1.6,0,7);g.fill();}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+const dots=new THREE.Mesh(new THREE.CircleGeometry(34,64),new THREE.MeshBasicMaterial({transparent:true,opacity:.14,depthWrite:false}));
+dots.rotation.x=-Math.PI/2;dots.position.y=FLOOR;scene.add(dots);
+const shadowMat=new THREE.ShadowMaterial({opacity:.3});
+const catcher=new THREE.Mesh(new THREE.PlaneGeometry(1200,120),shadowMat);catcher.rotation.x=-Math.PI/2;catcher.position.set(150,FLOOR+0.01,0);catcher.receiveShadow=true;scene.add(catcher);
+
+/* colours: one tint per role, diverging blue/amber for values */
+const ROLE={emb:0xa78bfa,pos:0x34d3c9,q:0x4ade80,k:0xc084fc,v:0xf472b6,att:0x60a5fa,w:0x94a3b8,act:0xcbd5e1,ffn:0xfb923c,out:0xfacc15,tok:0x7d93ff};
+const COL={};
+function readColours(){
+  const dark=root.dataset.theme==='dark';COL.dark=dark;
+  COL.neg=new THREE.Color(dark?0x5b7cff:0x3f63f0);COL.pos=new THREE.Color(dark?0xffb347:0xf08c00);
+  COL.zero=new THREE.Color(dark?0x4a5266:0xcfd5e0);COL.ghost=new THREE.Color(dark?0x2b3142:0xe2e6ee);
+  COL.fade=new THREE.Color(dark?0x161b28:0xe6eaf2);COL.plate=new THREE.Color(dark?0x232a3c:0xf7f8fb);
+  COL.white=new THREE.Color(0xffffff);
+  renderer.toneMappingExposure=dark?1.05:1.0;scene.environmentIntensity=dark?0.55:0.85;
+  shadowMat.opacity=dark?.38:.16;dots.material.map=dotTexture(dark);dots.material.opacity=dark?.12:.15;dots.material.needsUpdate=true;
+}
+readColours();
+const tmpC=new THREE.Color();
+function valColour(v,max,out){
+  const t=clamp(Math.abs(v)/(max||1));out.copy(COL.zero).lerp(v<0?COL.neg:COL.pos,Math.pow(t,0.65));return out;
+}
+
+/* ============================================================
+   2. a matrix: a wall of rounded tiles, height = size of the number
+   ============================================================ */
+const PITCH=0.36,TILE=0.30,HG=0.22,GAP=1.15;
+const gTile=new RoundedBoxGeometry(1,1,1,2,0.1);
+const MATS=[];
+function Mat(o){
+  const data=o.data,R=data.length,C=data[0].length;
+  const m={...o,R,C,id:MATS.length};
+  m.split=o.split||0;                          /* gap after this column index (heads side by side) */
+  m.w=C*PITCH+(m.split?HG:0);m.h=R*PITCH;
+  let max=0;data.forEach(r=>r.forEach(v=>{if(v!==null&&isFinite(v))max=Math.max(max,Math.abs(v));}));m.max=max||1;
+  m.group=new THREE.Group();scene.add(m.group);
+  const mat=new THREE.MeshPhysicalMaterial({roughness:.32,metalness:.03,clearcoat:.6,clearcoatRoughness:.25});
+  m.mesh=new THREE.InstancedMesh(gTile,mat,R*C);m.mesh.castShadow=true;m.mesh.receiveShadow=true;m.mesh.userData.mat=m;
+  const pm=new THREE.MeshPhysicalMaterial({roughness:.55,metalness:0,clearcoat:.3,color:0xffffff});
+  m.plate=new THREE.Mesh(new RoundedBoxGeometry(m.w+0.18,m.h+0.18,0.07,2,0.05),pm);m.plate.receiveShadow=true;m.plate.castShadow=true;
+  m.group.add(m.plate);m.group.add(m.mesh);
+  m.rev=new Float32Array(R*C);m.glow=new Float32Array(R*C);m.dim=0;m.hidden=false;m.hl=-1;m.dirty=true;
+  m.masked=(r,c)=>data[r][c]===null||(o.mask&&o.mask(r,c));
+  m.cellX=c=>c*PITCH+PITCH/2+(m.split&&c>=m.split?HG:0);
+  m.cellY=r=>(R/2-r-0.5)*PITCH;
+  m.place=(x,y,z=0)=>{m.x=x;m.y=y;m.z=z;m.group.position.set(x,y,z);m.plate.position.set(m.w/2,0,0);};
+  m.left=()=>new THREE.Vector3(m.x-0.12,m.y,m.z+0.15);
+  m.right=()=>new THREE.Vector3(m.x+m.w+0.12,m.y,m.z+0.15);
+  m.cellWorld=(r,c,out=new THREE.Vector3())=>out.set(m.x+m.cellX(c),m.y+m.cellY(r),m.z+0.3);
+  MATS.push(m);return m;
+}
+const DM=new THREE.Object3D();
+function writeMat(m){
+  if(!m.dirty)return;m.dirty=false;
+  const show=!m.hidden;m.group.visible=show;if(!show)return;
+  const dim=m.dim;
+  for(let r=0;r<m.R;r++)for(let c=0;c<m.C;c++){
+    const i=r*m.C+c,v=m.data[r][c],s=easeOut(clamp(m.rev[i])),ghost=m.masked(r,c);
+    const d=ghost?0.035:0.06+0.36*clamp(Math.abs(v)/m.max);
+    DM.position.set(m.cellX(c),m.cellY(r),0.045+d*s/2);
+    DM.scale.set(Math.max(1e-4,TILE*s),Math.max(1e-4,TILE*s),Math.max(1e-4,d*s));DM.updateMatrix();m.mesh.setMatrixAt(i,DM.matrix);
+    if(ghost)tmpC.copy(COL.ghost);else valColour(v,m.max,tmpC);
+    const g=Math.max(m.glow[i],i===m.hl?1:0);
+    if(g>0)tmpC.lerp(COL.white,0.55*g);
+    if(dim>0)tmpC.lerp(COL.fade,0.68*dim);
+    m.mesh.setColorAt(i,tmpC);
+  }
+  m.mesh.instanceMatrix.needsUpdate=true;if(m.mesh.instanceColor)m.mesh.instanceColor.needsUpdate=true;
+  tmpC.copy(COL.plate).lerp(new THREE.Color(ROLE[m.role]),0.22*(1-dim)+0.06);m.plate.material.color.copy(tmpC);
+}
+const setRev=(m,f)=>{for(let i=0;i<m.rev.length;i++)m.rev[i]=typeof f==='function'?f(Math.floor(i/m.C),i%m.C):f;m.dirty=true;};
+const setGlow=(m,f)=>{for(let i=0;i<m.glow.length;i++)m.glow[i]=typeof f==='function'?f(Math.floor(i/m.C),i%m.C):f;m.dirty=true;};
+const rowsBy=f=>(r)=>clamp(f-r);                                   /* rows fill one after another */
+
+/* a small pool of flying tiles (a row of E lifting out, heads sliding together) */
+const flyMesh=new THREE.InstancedMesh(gTile,new THREE.MeshPhysicalMaterial({roughness:.3,clearcoat:.7}),64);
+flyMesh.castShadow=true;flyMesh.count=0;flyMesh.frustumCulled=false;scene.add(flyMesh);
+let flyN=0;
+const FA=new THREE.Vector3(),FB=new THREE.Vector3();
+function flyCell(mA,r,c,mB,r2,c2,t,lift=1.2){
+  if(flyN>=64)return;const v=mA.data[r][c];
+  mA.cellWorld(r,c,FA);mB.cellWorld(r2,c2,FB);const e=ease(clamp(t));
+  DM.position.lerpVectors(FA,FB,e);DM.position.z+=Math.sin(e*Math.PI)*lift;DM.position.y+=Math.sin(e*Math.PI)*lift*0.35;
+  const d=0.06+0.36*clamp(Math.abs(v)/mA.max);DM.scale.set(TILE,TILE,d);DM.updateMatrix();
+  flyMesh.setMatrixAt(flyN,DM.matrix);valColour(v,mA.max,tmpC).lerp(COL.white,0.3);flyMesh.setColorAt(flyN,tmpC);flyN++;
+}
+
+/* ============================================================
+   3. HTML labels that follow 3D points
+   ============================================================ */
+const labBox=$('#labels');const LB={};let W=1,Hh=1,offX=0,offY=0;
+function lab(id,cls,html){let e=LB[id];if(!e){e=document.createElement('div');labBox.appendChild(e);LB[id]=e;e._on=false;}
+  if(e.className!=='lb '+cls)e.className='lb '+cls;if(html!==undefined&&e._h!==html){e.innerHTML=html;e._h=html;}return e;}
+const PV=new THREE.Vector3();let FR=0;
+function place(e,v,show,op){
+  if(!show){if(e._on){e.style.visibility='hidden';e._on=false;}return;}
+  e._seen=FR;
+  PV.copy(v).project(camera);const x=(PV.x+1)/2*W,y=(1-PV.y)/2*Hh,ok=PV.z<1&&x>-60&&x<W+60&&y>-30&&y<Hh+30;
+  e.style.visibility=ok?'visible':'hidden';e._on=ok;e.style.left=x+'px';e.style.top=y+'px';e.style.opacity=op===undefined?'':op;
+}
+
+/* ============================================================
+   4. the stations, laid out left to right
+   ============================================================ */
+const STATIONS=[];const SG=4.6;let cursor=0;
+const Lw=M.L;
+/* lay one row of matrices and symbols: items are matrices or {sym:'×',op:'softmax'} */
+function rowOf(st,items,y,x0=0){
+  let x=x0;const out=[];
+  for(const it of items){
+    if(it.sym!==undefined){const w=it.op?Math.max(1.6,it.op.length*0.13+0.9):GAP;st.syms.push({sym:it.sym,op:it.op,x:st.x0+x+w/2,y});x+=w;}
+    else{it.place(st.x0+x,y);st.mats.push(it);x+=it.w;out.push(it);}
+  }
+  return x;
+}
+const S_=(sym,op)=>({sym,op});
+function Station(o){
+  const st={...o,mats:[],syms:[],x0:cursor,idx:STATIONS.length,p:1,hidden:false};
+  st.build(st);
+  const box=new THREE.Box3();st.mats.forEach(m=>{box.expandByPoint(new THREE.Vector3(m.x-0.1,m.y-m.h/2-0.1,0));box.expandByPoint(new THREE.Vector3(m.x+m.w+0.1,m.y+m.h/2+0.1,0.5));});
+  if(st.extra)st.extra.forEach(b=>box.union(b));
+  st.box=box;cursor=box.max.x+SG;STATIONS.push(st);return st;
+}
+const tokRows=words.map((w,i)=>`${w}`);
+const head=(A,h)=>A.map(r=>r.slice(h*4,h*4+4));
+
+/* ---- input ---- */
+/* tokens: a bar of text that splits into chips */
+const chipGeo=new RoundedBoxGeometry(1,1,1,3,0.14);
+const chips=new THREE.InstancedMesh(chipGeo,new THREE.MeshPhysicalMaterial({roughness:.35,clearcoat:.8,clearcoatRoughness:.2}),7);
+chips.castShadow=true;chips.frustumCulled=false;scene.add(chips);
+const CHIPW=[0.9,0.9,0.9,0.75,0.9];
+Station({id:'tokens',grp:'Input',title:'Tokens',build(st){
+  st.chipX=(i,sp)=>{let x=0;for(let k=0;k<i;k++)x+=CHIPW[k]+sp;return st.x0+x+CHIPW[i]/2;};
+  st.extra=[new THREE.Box3(new THREE.Vector3(st.x0-0.3,-1.2,0),new THREE.Vector3(st.x0+6.6,1.4,0.6))];
+}});
+const E_T=M.ET;
+Station({id:'embed',grp:'Input',title:'Embedding lookup',build(st){
+  st.E=Mat({name:'E',data:TF.E,role:'emb',learned:true,rows:VOCAB,note:'embedding table'});
+  st.X=Mat({name:'X',data:M.X,role:'emb',rows:words});
+  rowOf(st,[st.E,S_('→','look up'),st.X],0);
+}});
+Station({id:'pos',grp:'Input',title:'Add positions',build(st){
+  st.X=Mat({name:'X',data:M.X,role:'emb',rows:words});
+  st.P=Mat({name:'P',data:M.P,role:'pos',note:'positions'});
+  st.H=Mat({name:'H',data:M.H0,role:'act'});
+  rowOf(st,[st.X,S_('+'),st.P,S_('='),st.H],0);
+}});
+/* ---- one transformer block: eight stations ---- */
+function block(l){
+  const L=Lw[l],g='Layer '+(l+1),pre='L'+(l+1)+'-';
+  const hd=L.heads;
+  Station({id:pre+'qkv',grp:g,title:'Query, key, value',layer:l,build(st){
+    st.H=Mat({name:'H',data:L.H,role:'act',rows:words,note:'block input'});
+    st.Wq=Mat({name:'W_Q',data:L.Wq,role:'w',learned:true});st.Wk=Mat({name:'W_K',data:L.Wk,role:'w',learned:true});st.Wv=Mat({name:'W_V',data:L.Wv,role:'w',learned:true});
+    st.Q=Mat({name:'Q',data:L.Q,role:'q',split:4});st.K=Mat({name:'K',data:L.K,role:'k',split:4});st.V=Mat({name:'V',data:L.V,role:'v',split:4});
+    st.H.place(st.x0,0);st.mats.push(st.H);
+    const xw=st.x0+st.H.w+GAP+0.6;
+    [[st.Wq,st.Q,3.6],[st.Wk,st.K,0],[st.Wv,st.V,-3.6]].forEach(([w,o,y])=>{
+      w.place(xw,y);o.place(xw+w.w+GAP,y);st.mats.push(w,o);
+      st.syms.push({sym:'×',x:xw-0.45,y});st.syms.push({sym:'=',x:xw+w.w+GAP/2,y});});
+  }});
+  Station({id:pre+'scores',grp:g,title:'Queries meet keys',layer:l,build(st){
+    st.Qh=[0,1].map(h=>Mat({name:'Q'+(h+1),data:hd[h].Qh,role:'q',rows:words,head:h}));
+    st.KT=[0,1].map(h=>Mat({name:'K'+(h+1)+'ᵀ',data:hd[h].KhT,role:'k',head:h}));
+    st.S=[0,1].map(h=>Mat({name:'S'+(h+1),data:hd[h].S,role:'att',head:h,mask:(r,c)=>c>r}));
+    [0,1].forEach(h=>rowOf(st,[st.Qh[h],S_('×'),st.KT[h],S_('=','÷ √4'),st.S[h]],h?-2.0:2.0));
+  }});
+  Station({id:pre+'softmax',grp:g,title:'Softmax',layer:l,build(st){
+    st.S=[0,1].map(h=>Mat({name:'S'+(h+1),data:hd[h].S,role:'att',rows:words,head:h,mask:(r,c)=>c>r}));
+    st.A=[0,1].map(h=>Mat({name:'A'+(h+1),data:hd[h].A,role:'att',head:h,mask:(r,c)=>c>r}));
+    [0,1].forEach(h=>rowOf(st,[st.S[h],S_('→','softmax'),st.A[h]],h?-1.6:1.6));
+  }});
+  Station({id:pre+'mix',grp:g,title:'Weighted sum of values',layer:l,build(st){
+    st.A=[0,1].map(h=>Mat({name:'A'+(h+1),data:hd[h].A,role:'att',rows:words,head:h,mask:(r,c)=>c>r}));
+    st.Vh=[0,1].map(h=>Mat({name:'V'+(h+1),data:hd[h].Vh,role:'v',head:h}));
+    st.Z=[0,1].map(h=>Mat({name:'Z'+(h+1),data:hd[h].Z,role:'act',head:h}));
+    [0,1].forEach(h=>rowOf(st,[st.A[h],S_('×'),st.Vh[h],S_('='),st.Z[h]],h?-1.6:1.6));
+  }});
+  Station({id:pre+'concat',grp:g,title:'Join heads, mix with W_O',layer:l,build(st){
+    st.Zh=[0,1].map(h=>Mat({name:'Z'+(h+1),data:hd[h].Z,role:'act',rows:words,head:h}));
+    st.Zh[0].place(st.x0,1.4);st.Zh[1].place(st.x0,-1.4);st.mats.push(...st.Zh);
+    st.Z=Mat({name:'Z',data:L.Z,role:'act',split:4});st.Wo=Mat({name:'W_O',data:L.Wo,role:'w',learned:true});st.O=Mat({name:'O',data:L.O,role:'act',note:'attention output'});
+    st.syms.push({sym:'→',op:'join',x:st.x0+st.Zh[0].w+0.9,y:0});
+    rowOf(st,[st.Z,S_('×'),st.Wo,S_('='),st.O],0,st.Zh[0].w+1.8);
+  }});
+  Station({id:pre+'norm1',grp:g,title:'Add and normalize',layer:l,build(st){
+    st.H=Mat({name:'H',data:L.H,role:'act',rows:words,note:'block input'});st.O=Mat({name:'O',data:L.O,role:'act'});
+    st.R=Mat({name:'H+O',data:L.R1,role:'act'});st.H1=Mat({name:'H₁',data:L.H1,role:'act'});
+    rowOf(st,[st.H,S_('+'),st.O,S_('='),st.R,S_('→','LayerNorm'),st.H1],0);
+  }});
+  Station({id:pre+'ffn',grp:g,title:'Feed-forward network',layer:l,build(st){
+    st.H1=Mat({name:'H₁',data:L.H1,role:'act',rows:words});st.W1=Mat({name:'W₁',data:L.W1,role:'w',learned:true});
+    st.Pre=Mat({name:'H₁·W₁',data:L.Pre,role:'ffn'});st.Act=Mat({name:'ReLU',data:L.Act,role:'ffn'});
+    st.W2=Mat({name:'W₂',data:L.W2,role:'w',learned:true});st.F=Mat({name:'F',data:L.F,role:'act'});
+    rowOf(st,[st.H1,S_('×'),st.W1,S_('='),st.Pre,S_('→','ReLU'),st.Act,S_('×'),st.W2,S_('='),st.F],0);
+  }});
+  Station({id:pre+'norm2',grp:g,title:'Add and normalize',layer:l,build(st){
+    st.H1=Mat({name:'H₁',data:L.H1,role:'act',rows:words});st.F=Mat({name:'F',data:L.F,role:'act'});
+    st.R=Mat({name:'H₁+F',data:L.R2,role:'act'});st.Ho=Mat({name:'H_out',data:L.Hout,role:'act',note:'block output'});
+    rowOf(st,[st.H1,S_('+'),st.F,S_('='),st.R,S_('→','LayerNorm'),st.Ho],0);
+  }});
+}
+block(0);block(1);
+/* ---- output ---- */
+Station({id:'logits',grp:'Output',title:'Score every word',build(st){
+  st.Ho=Mat({name:'H_out',data:Lw[1].Hout,role:'act',rows:words});
+  st.h=Mat({name:'h',data:M.h,role:'out',note:'last token'});
+  st.ET=Mat({name:'Eᵀ',data:E_T,role:'emb',learned:true,cols:VOCAB,note:'same E, turned'});
+  st.lg=Mat({name:'logits',data:M.logits,role:'out',cols:VOCAB});
+  st.Ho.place(st.x0,0);st.mats.push(st.Ho);
+  st.syms.push({sym:'→',op:'last row',x:st.x0+st.Ho.w+0.95,y:0});
+  rowOf(st,[st.h,S_('×'),st.ET,S_('='),st.lg],0,st.Ho.w+1.9);
+}});
+const bars=new THREE.InstancedMesh(new RoundedBoxGeometry(1,1,1,2,0.08),new THREE.MeshPhysicalMaterial({roughness:.3,clearcoat:.7}),12);
+bars.castShadow=true;bars.frustumCulled=false;scene.add(bars);
+Station({id:'next',grp:'Output',title:'Pick the next word',build(st){
+  st.lg=Mat({name:'logits',data:M.logits,role:'out',cols:VOCAB});
+  rowOf(st,[st.lg],-2.6);
+  st.syms.push({sym:'→',op:'softmax',x:st.x0+st.lg.w+0.95,y:-2.6});
+  st.bx=st.x0+st.lg.w+1.9;st.bw=0.42;st.bp=0.56;
+  st.extra=[new THREE.Box3(new THREE.Vector3(st.bx-0.3,-3.2,0),new THREE.Vector3(st.bx+12*st.bp+0.3,3.4,0.5))];
+}});
+const ST=Object.fromEntries(STATIONS.map(s=>[s.id,s]));
+const TOTAL=cursor;
+
+/* ============================================================
+   5. wires between parts, with particles flowing along them
+   ============================================================ */
+const EDGES=[];
+function edge(a,b,kind,role){
+  const A=a.right(),B=b.left();let c;
+  if(kind==='arc'){const top=Math.max(A.y+a.h/2,B.y+b.h/2,5.2)+1.4+(EDGES.filter(e=>e.kind==='arc').length%3)*0.5;
+    c=new THREE.CubicBezierCurve3(A,new THREE.Vector3(A.x+2,top,A.z+0.6),new THREE.Vector3(B.x-2,top,B.z+0.6),B);}
+  else{const dx=Math.max(1,(B.x-A.x)*0.5);c=new THREE.CubicBezierCurve3(A,new THREE.Vector3(A.x+dx,A.y,A.z),new THREE.Vector3(B.x-dx,B.y,B.z),B);}
+  const mat=new THREE.MeshBasicMaterial({color:ROLE[role||a.role],transparent:true,opacity:.15,depthWrite:false});
+  const mesh=new THREE.Mesh(new THREE.TubeGeometry(c,48,kind==='arc'?0.04:0.05,8,false),mat);scene.add(mesh);
+  const e={a,b,kind,curve:c,mesh,from:null,to:null,role:role||a.role};EDGES.push(e);return e;
+}
+const owner=m=>STATIONS.find(s=>s.mats.includes(m));
+function wire(){
+  const T0=ST.tokens;
+  /* tokens to the embedding table: from the chip bar */
+  const fake={right:()=>new THREE.Vector3(T0.box.max.x,0,0.15),h:1,role:'tok'};
+  const e0=edge(fake,ST.embed.E,'main','tok');e0.from=T0;e0.to=ST.embed;
+  const add=(a,b,k,r)=>{const e=edge(a,b,k,r);e.from=owner(a);e.to=owner(b);};
+  add(ST.embed.X,ST.pos.X);
+  let prevOut=ST.pos.H;
+  for(let l=0;l<2;l++){const p='L'+(l+1)+'-',q=ST[p+'qkv'],sc=ST[p+'scores'],sm=ST[p+'softmax'],mx=ST[p+'mix'],cc=ST[p+'concat'],n1=ST[p+'norm1'],ff=ST[p+'ffn'],n2=ST[p+'norm2'];
+    add(prevOut,q.H);
+    add(q.Q,sc.Qh[0]);add(q.Q,sc.Qh[1]);add(q.K,sc.KT[0],'main');add(q.K,sc.KT[1],'main');
+    add(sc.S[0],sm.S[0]);add(sc.S[1],sm.S[1]);add(sm.A[0],mx.A[0]);add(sm.A[1],mx.A[1]);
+    add(q.V,mx.Vh[0],'arc');add(q.V,mx.Vh[1],'arc');
+    add(mx.Z[0],cc.Zh[0]);add(mx.Z[1],cc.Zh[1]);add(cc.O,n1.O);add(q.H,n1.H,'arc','act');
+    add(n1.H1,ff.H1);add(n1.H1,n2.H1,'arc','act');add(ff.F,n2.F);prevOut=n2.Ho;}
+  add(prevOut,ST.logits.Ho);add(ST.logits.lg,ST.next.lg);
+}
+wire();
+const PPER=7;const parts=new THREE.InstancedMesh(new THREE.SphereGeometry(0.075,12,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.95}),EDGES.length*PPER);
+parts.count=0;parts.frustumCulled=false;scene.add(parts);
+
+/* ============================================================
+   6. what each part does to its matrices at progress p (0 = inputs only, 1 = done)
+   ============================================================ */
+const inMats=st=>({
+  tokens:[],embed:[st.E],pos:[st.X,st.P],logits:[st.Ho,st.ET],next:[st.lg],
+}[st.id]||(st.id.endsWith('qkv')?[st.H,st.Wq,st.Wk,st.Wv]:st.id.endsWith('scores')?[...st.Qh,...st.KT]:st.id.endsWith('softmax')?st.S:
+  st.id.endsWith('mix')?[...st.A,...st.Vh]:st.id.endsWith('concat')?[...st.Zh,st.Wo]:st.id.endsWith('norm1')?[st.H,st.O]:st.id.endsWith('ffn')?[st.H1,st.W1,st.W2]:[st.H1,st.F]));
+function anim(st,p){
+  const id=st.id,ins=inMats(st);
+  /* default: inputs fully shown, everything else hidden, then reveal */
+  st.mats.forEach(m=>{const isIn=ins.includes(m);setRev(m,isIn?1:0);setGlow(m,0);});
+  if(id==='tokens')return;
+  if(id==='embed'){const f=p*5;for(let k=0;k<5;k++){const t=clamp(f-k);if(t>0&&t<1){setGlow(st.E,(r)=>r===IDS[k]?1:0);for(let c=0;c<8;c++)flyCell(st.E,IDS[k],c,st.X,k,c,t,1.6);}}
+    setRev(st.X,r=>clamp(f-r)>=1?1:0);return;}
+  if(id==='next'){return;}
+  if(id==='logits'){const a=clamp(p/0.3);setGlow(st.Ho,r=>r===4?a:0);for(let c=0;c<8;c++)if(a>0&&a<1)flyCell(st.Ho,4,c,st.h,0,c,a,1);
+    setRev(st.h,a>=1?1:0);const b=clamp((p-0.3)/0.7)*12;setRev(st.lg,(r,c)=>clamp(b-c));setGlow(st.ET,(r,c)=>b>c&&b<c+1?1:0);setGlow(st.h,b>0&&b<12?0.5:0);return;}
+  if(id==='pos'){const f=p*5;setRev(st.H,rowsBy(f));setGlow(st.X,r=>f>r&&f<r+1?1:0);setGlow(st.P,r=>f>r&&f<r+1?1:0);return;}
+  if(id.endsWith('qkv')){[st.Q,st.K,st.V].forEach((o,j)=>{const f=clamp(p*3-j)*5;setRev(o,rowsBy(f));});
+    const j=Math.min(2,Math.floor(p*3)),f=clamp(p*3-j)*5,w=[st.Wq,st.Wk,st.Wv][j];if(p<1){setGlow(w,0.35);setGlow(st.H,r=>f>r&&f<r+1?1:0);}return;}
+  if(id.endsWith('scores')){[0,1].forEach(h=>{const f=p*5;setRev(st.S[h],rowsBy(f));if(p<1){setGlow(st.Qh[h],r=>f>r&&f<r+1?1:0);setGlow(st.KT[h],0.2);}});return;}
+  if(id.endsWith('softmax')){[0,1].forEach(h=>{const f=p*5;setRev(st.A[h],rowsBy(f));if(p<1)setGlow(st.S[h],r=>f>r&&f<r+1?1:0);});return;}
+  if(id.endsWith('mix')){[0,1].forEach(h=>{const f=p*5;setRev(st.Z[h],rowsBy(f));if(p<1){setGlow(st.A[h],r=>f>r&&f<r+1?1:0);setGlow(st.Vh[h],0.2);}});return;}
+  if(id.endsWith('concat')){const a=clamp(p/0.4);if(a>0&&a<1){for(let h=0;h<2;h++)for(let r=0;r<5;r++)for(let c=0;c<4;c++){if(flyN<64&&(r*4+c)%1===0)flyCell(st.Zh[h],r,c,st.Z,r,h*4+c,clamp(a*1.4-r*0.1),0.8);}}
+    setRev(st.Z,a>=1?1:0);const f=clamp((p-0.4)/0.6)*5;setRev(st.O,rowsBy(f));if(p>0.4&&p<1){setGlow(st.Z,r=>f>r&&f<r+1?1:0);setGlow(st.Wo,0.2);}return;}
+  if(id.endsWith('norm1')||id.endsWith('norm2')){const out=st.H1&&id.endsWith('norm1')?st.H1:st.Ho;const f=clamp(p/0.55)*5,g=clamp((p-0.55)/0.45)*5;
+    setRev(st.R,rowsBy(f));setRev(out,rowsBy(g));const a=id.endsWith('norm1')?[st.H,st.O]:[st.H1,st.F];if(p<0.55)a.forEach(m=>setGlow(m,r=>f>r&&f<r+1?1:0));else if(p<1)setGlow(st.R,r=>g>r&&g<r+1?1:0);return;}
+  if(id.endsWith('ffn')){const f=clamp(p/0.42)*5,g=clamp((p-0.42)/0.18),k=clamp((p-0.6)/0.4)*5;
+    setRev(st.Pre,rowsBy(f));setRev(st.Act,g>0?1:0);setRev(st.F,rowsBy(k));
+    if(p<0.42){setGlow(st.H1,r=>f>r&&f<r+1?1:0);setGlow(st.W1,0.2);}else if(p<0.6){setGlow(st.Pre,(r,c)=>st.Pre.data[r][c]<0?g:0);}else if(p<1){setGlow(st.Act,r=>k>r&&k<r+1?1:0);setGlow(st.W2,0.2);}
+    /* ReLU: negative tiles shrink flat as the step plays */
+    if(g>0&&g<1){const d=st.Act;d._relu=g;}else st.Act._relu=g>=1?1:0;return;}
+}
+/* ReLU in action: Act shows Pre's values, negatives sinking to zero */
+const _w=writeMat;
+function writeAll(){
+  for(const st of STATIONS){if(st.Act&&st.Act._relu!==undefined&&st.Act._relu<1&&st.Act.rev[0]>0){
+      const L=Lw[st.layer];st.Act.data=L.Pre.map(r=>r.map(v=>v<0?v*(1-st.Act._relu):v));st.Act.dirty=true;}
+    else if(st.Act&&st.Act.data!==Lw[st.layer].Act){st.Act.data=Lw[st.layer].Act;st.Act.dirty=true;}
+    st.mats.forEach(_w);}
+}
+
+/* chips and bars (tokens and the last part) */
+function writeChips(){
+  const t=ST.tokens,n=ST.next;let k=0;
+  const tp=t.hidden?0:t.p;const a=clamp(tp/0.3),sp=clamp((tp-0.35)/0.45);
+  for(let i=0;i<5;i++){
+    const x=lerp(t.chipX(i,0.02),t.chipX(i,0.4),ease(sp)),s=easeOut(a);
+    DM.position.set(x,0,0.25);DM.scale.set(CHIPW[i]*s+1e-4,0.62*s+1e-4,0.34*s+1e-4);DM.updateMatrix();chips.setMatrixAt(k,DM.matrix);
+    tmpC.set(ROLE.tok).lerp(COL.plate,lerp(0.55,0.1,sp));if(t.dim)tmpC.lerp(COL.fade,0.6*t.dim);chips.setColorAt(k,tmpC);k++;
+  }
+  /* the sentence above the bars, and the new word joining it */
+  const np=n.hidden?0:n.p,show=np>0.62?1:0,fly=clamp((np-0.68)/0.32);
+  for(let i=0;i<6;i++){
+    let x=n.bx+i*1.0+0.45,y=2.4,s=show;
+    if(i===5){const w=TF.best,bx=n.bx+w*n.bp+n.bw/2,by=-3.2+M.probs[0][w]*5.2+0.5;x=lerp(bx,x,ease(fly));y=lerp(by,y,ease(fly));s=fly>0?1:0;}
+    DM.position.set(x,y,0.25);DM.scale.set(0.86*s+1e-4,0.5*s+1e-4,0.3*s+1e-4);DM.updateMatrix();chips.setMatrixAt(k,DM.matrix);
+    tmpC.set(i===5?ROLE.out:ROLE.tok).lerp(COL.plate,i===5?0:0.25);if(n.dim)tmpC.lerp(COL.fade,0.6*n.dim);chips.setColorAt(k,tmpC);k++;
+  }
+  chips.count=k;chips.instanceMatrix.needsUpdate=true;chips.instanceColor.needsUpdate=true;
+  const g=clamp((np-0.05)/0.5),win=clamp((np-0.55)/0.1);
+  for(let i=0;i<12;i++){const pr=M.probs[0][i],h=Math.max(0.04,pr*5.2)*easeOut(g);
+    DM.position.set(n.bx+i*n.bp+n.bw/2,-3.2+h/2,0.25);DM.scale.set(n.bw,h+1e-4,n.bw);DM.updateMatrix();bars.setMatrixAt(i,DM.matrix);
+    tmpC.copy(COL.zero).lerp(COL.pos,Math.pow(pr,0.5));if(i===TF.best&&win>0)tmpC.lerp(new THREE.Color(ROLE.out),win).lerp(COL.white,0.25*win);if(n.dim)tmpC.lerp(COL.fade,0.6*n.dim);bars.setColorAt(i,tmpC);}
+  bars.visible=!n.hidden;bars.instanceMatrix.needsUpdate=true;bars.instanceColor.needsUpdate=true;
+}
+
+/* ============================================================
+   7. the state: which parts are reached, which one is in focus
+   ============================================================ */
+const view={mode:'watch',focus:-1,reached:-1,overview:false,hlEdge:null};
+function applyState(){
+  STATIONS.forEach((st,i)=>{
+    const reached=view.mode==='explore'||i<=view.reached;
+    st.hidden=!reached;const dim=view.overview?0:(i===view.focus?0:(view.focus<0?0:0.75));
+    st.dim=dim;
+    st.mats.forEach(m=>{m.hidden=!reached&&!m.learned;m.dim=reached?dim:0.85;m.dirty=true;});
+    if(reached&&i!==view.focus){st.p=1;anim(st,1);}
+    if(!reached){st.p=0;st.mats.forEach(m=>{if(m.learned){setRev(m,1);setGlow(m,0);}});}
+  });
+  if(view.focus>=0){const st=STATIONS[view.focus];anim(st,st.p);}
+  EDGES.forEach(e=>{const vis=view.mode==='explore'||(e.from.idx<=view.reached&&e.to.idx<=view.reached);
+    e.mesh.visible=vis;const on=!view.overview&&(e.from.idx===view.focus||e.to.idx===view.focus);e.on=vis&&on;
+    e.mesh.material.opacity=on?0.85:(view.overview?0.45:0.12);});
+}
+
+/* ============================================================
+   8. camera: frame one part (or a range), card-aware
+   ============================================================ */
+function viewAspect(){return Math.max(0.3,(W-offX*2)/(Hh-offY*2));}
+function resize(){
+  W=wrap.clientWidth;Hh=wrap.clientHeight;renderer.setSize(W,Hh,false);
+  const card=$('#card').getBoundingClientRect(),cw=wrap.getBoundingClientRect();
+  offX=PHONE?0:Math.max(0,(card.right-cw.left)/2*0.92);offY=PHONE?24:0;
+  camera.aspect=W/Hh;camera.setViewOffset(W,Hh,-offX,-offY,W,Hh);camera.updateProjectionMatrix();
+}
+const DIR=new THREE.Vector3(0.3,0.22,1).normalize();
+function fitBox(box,dir=DIR,margin=1.1){
+  const c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
+  const vf=THREE.MathUtils.degToRad(camera.fov),hf=2*Math.atan(Math.tan(vf/2)*viewAspect());
+  const d=Math.max(s.x/2/Math.tan(hf/2),(s.y/2+0.6)/Math.tan(vf/2))*margin+s.z;
+  return {pos:dir.clone().multiplyScalar(d).add(c),tgt:c};
+}
+const fly={t:1,dur:1.3,p0:new THREE.Vector3(),p1:new THREE.Vector3(),t0:new THREE.Vector3(),t1:new THREE.Vector3()};
+function flyTo(v,dur=1.3){
+  if(RM){camera.position.copy(v.pos);controls.target.copy(v.tgt);fly.t=1;return;}
+  fly.p0.copy(camera.position);fly.t0.copy(controls.target);fly.p1.copy(v.pos);fly.t1.copy(v.tgt);fly.t=0;
+  fly.dur=dur*clamp(fly.p0.distanceTo(fly.p1)/40,0.75,1.6);
+}
+function boxOf(list){const b=new THREE.Box3();list.forEach(x=>b.union(x.box||x));return b;}
+function matsBox(ms){const b=new THREE.Box3();ms.forEach(m=>{b.expandByPoint(new THREE.Vector3(m.x-0.3,m.y-m.h/2-0.5,0));b.expandByPoint(new THREE.Vector3(m.x+m.w+0.3,m.y+m.h/2+0.5,0.5));});return b;}
+/* the feed-forward part is wide: the camera follows the active matrices */
+function camBox(st,p){
+  if(st.id.endsWith('ffn')&&!PHONE&&viewAspect()<2.6){
+    if(p<0.42)return matsBox([st.H1,st.W1,st.Pre]);if(p<0.6)return matsBox([st.Pre,st.Act]);return matsBox([st.Act,st.W2,st.F]);}
+  return st.box;
+}
+function overviewView(){
+  const b=new THREE.Box3(new THREE.Vector3(0,-5,0),new THREE.Vector3(TOTAL,5,1));
+  const dir=new THREE.Vector3(-0.62,0.42,0.66).normalize(),c=new THREE.Vector3(TOTAL*0.36,-1,0);
+  return {pos:dir.multiplyScalar(TOTAL*0.42).add(c),tgt:c};
+}
+
+/* ============================================================
+   9. Watch: fifteen steps
+   ============================================================ */
+const L2=['qkv','scores','softmax','mix','concat','norm1','ffn','norm2'].map(s=>'L2-'+s);
+const STEPS=[
+ {st:'tokens',p:[0,0.3],grp:'Input',title:'A sentence goes in',body:"A transformer reads text and predicts the next word. Ours reads <b>“the cat sat on the”</b>. It is a tiny toy (12 words, 8 numbers per word, 2 attention heads, 2 layers) so every matrix fits on screen.",eq:'input: "the cat sat on the"'},
+ {st:'tokens',p:[0.3,1],grp:'Input',title:'Text becomes tokens',body:'The tokenizer cuts the text into tokens and looks each one up in a fixed vocabulary, giving one ID per token. Real models have about 100,000 subword tokens; ours has 12 words.',eq:'ids = [0, 1, 2, 3, 0]'},
+ {st:'embed',grp:'Input',title:'Each ID picks a row',body:'The embedding table E holds one learned row of 8 numbers per word. Five IDs pull out five rows, so X is 5 × 8. Both “the”s get the same row.',eq:'X = E[ids]   (12 × 8) → (5 × 8)'},
+ {st:'pos',grp:'Input',title:'Add where each token sits',body:'Attention ignores order, so a position vector is added to each row. Now the two “the”s differ: one sits at position 0, the other at 4.',eq:'H = X + P',dim:'Sine and cosine positions from the 2017 paper. Most new models rotate Q and K instead (RoPE).'},
+ {st:'L1-qkv',grp:'Layer 1',title:'Query, key and value',body:'Three learned 8 × 8 matrices turn every token into a <b>query</b> (what am I looking for), a <b>key</b> (what do I offer) and a <b>value</b> (what do I pass on). Each is cut into 2 heads of 4 numbers.',eq:'Q = H·W_Q   K = H·W_K   V = H·W_V'},
+ {st:'L1-scores',grp:'Layer 1',title:'Queries meet keys',body:'In each head every query is compared with every key by a dot product: a 5 × 5 table of how well token i matches token j, divided by √4 = 2. Grey tiles are the future: a token may only look at itself and earlier tokens (the causal mask).',eq:'S = Q_h · K_hᵀ / √4'},
+ {st:'L1-softmax',grp:'Layer 1',title:'Scores become weights',body:'Softmax turns each row into positive weights that add up to 1. Blocked tiles get 0.',eq:'A = softmax(S), row by row'},
+ {st:'L1-mix',grp:'Layer 1',title:'A weighted mix of values',body:'Row i of A says how much token i takes from each earlier token’s value. Each head gives a 5 × 4 result.',eq:'Z_h = A_h · V_h'},
+ {st:'L1-concat',grp:'Layer 1',title:'Join the heads, then mix',body:'The two heads sit side by side again (5 × 8), and a learned W_O mixes them.',eq:'O = [Z₁ | Z₂] · W_O'},
+ {st:'L1-norm1',grp:'Layer 1',title:'Add and normalize',body:'The attention output is added back to the block’s input (the wire arching over the top) and each row is rescaled to mean 0, spread 1: layer normalization.',eq:'H₁ = LayerNorm(H + O)',dim:'GPT-2 and Llama normalize before each part instead.'},
+ {st:'L1-ffn',grp:'Layer 1',title:'The feed-forward network',body:'Each token on its own: widen to 16 numbers, set negatives to 0 (ReLU), squeeze back to 8. Tokens don’t talk to each other here, and most of a model’s parameters live here.',eq:'F = ReLU(H₁·W₁)·W₂'},
+ {st:'L1-norm2',grp:'Layer 1',title:'Add and normalize again',body:'Another residual add and layer normalization. That completes one transformer block: 5 × 8 in, 5 × 8 out.',eq:'H_out = LayerNorm(H₁ + F)'},
+ {st:L2,grp:'Layer 2',title:'Stack another block',body:'Layer 2 repeats the same eight steps with its own weights, on layer 1’s output. Real models stack 30 to 120 blocks.',eq:'H_out(2) = Block₂(H_out(1))'},
+ {st:'logits',grp:'Output',title:'Score every word',body:'Only the last row predicts what comes next. It is multiplied by the embedding table turned on its side (8 × 12): one score, a logit, per word. Reusing E here is called weight tying.',eq:'logits = h · Eᵀ   (1 × 8)·(8 × 12) → (1 × 12)'},
+ {st:'next',grp:'Output',title:'Pick the next word',body:`Softmax turns the 12 scores into probabilities. The top one, <b>mat</b> (${(M.probs[0][TF.best]*100).toFixed(0)}%), joins the text, and the whole model runs again for the next word.`,eq:'p = softmax(logits)  →  “the cat sat on the mat”',dim:'The weights are random; only the “mat” embedding is set so this toy predicts it.'},
+];
+const W_={step:0,t:0,phase:'fly',playing:false,dur:3.6};
+const HOLD=2.4;
+function stepStations(s){return Array.isArray(STEPS[s].st)?STEPS[s].st.map(id=>ST[id]):[ST[STEPS[s].st]];}
+function go(s,fromHash){
+  s=clamp(s,0,STEPS.length-1);W_.step=s;W_.t=0;W_.phase='fly';const S=STEPS[s],sts=stepStations(s);
+  view.mode='watch';view.overview=false;
+  view.reached=sts[0].idx-(sts.length>1?1:0);if(sts.length===1)view.reached=sts[0].idx;
+  view.focus=sts.length>1?-2:sts[0].idx;
+  if(sts.length>1){view.reached=sts[0].idx-1;}
+  sts.forEach(st=>st.p=S.p?S.p[0]:0);
+  applyState();
+  W_.dur=sts.length>1?2.0*sts.length:(S.p?(S.p[1]-S.p[0])*4.2:3.6);
+  const box=sts.length>1?boxOf(sts):camBox(sts[0],sts[0].p);
+  flyTo(fitBox(box,sts.length>1?new THREE.Vector3(0.12,0.42,1).normalize():DIR,sts.length>1?0.98:1.1));
+  renderWatchCard();if(!fromHash)history.replaceState(null,'','#step-'+(s+1));
+}
+function renderWatchCard(){
+  const s=W_.step,S=STEPS[s];
+  $('#w-kick').innerHTML=`<span>Step ${s+1} of ${STEPS.length} · <span class="grp">${S.grp}</span></span>`;
+  $('#w-link').href='#step-'+(s+1);
+  $('#w-title').textContent=S.title;$('#w-body').innerHTML=`<p>${S.body}</p>`+(S.dim?`<p class="dim">${S.dim}</p>`:'');$('#w-eq').textContent=S.eq;
+  [...$('#dots').children].forEach((d,i)=>{d.setAttribute('aria-current',String(i===s));d.classList.toggle('done',i<s);});
+  $('#back').disabled=s===0;$('#next').disabled=s===STEPS.length-1;
+}
+function setPlaying(on){W_.playing=on;$('#play').textContent=on?'❚❚ Pause':'▶ Play';$('#play').classList.remove('pulse');
+  if(on&&W_.step===STEPS.length-1&&W_.phase==='hold')go(0);}
+function watchTick(dt){
+  const S=STEPS[W_.step],sts=stepStations(W_.step);
+  if(W_.phase==='fly'){if(fly.t>=1||RM){W_.phase='anim';W_.t=0;}return;}
+  if(W_.phase==='anim'){W_.t+=dt/W_.dur;const u=clamp(W_.t);
+    if(sts.length>1){const n=sts.length,f=u*n;sts.forEach((st,i)=>{const pi=clamp(f-i);if(pi>0&&view.reached<st.idx){view.reached=st.idx;applyState();}st.p=pi;if(pi>0)anim(st,pi);});}
+    else{const st=sts[0],a=S.p?lerp(S.p[0],S.p[1],ease(u)):u;st.p=a;anim(st,a);
+      if(st.id.endsWith('ffn')&&!userMoved){const v=fitBox(camBox(st,a),DIR,1.1);camera.position.lerp(v.pos,0.04);controls.target.lerp(v.tgt,0.04);}}
+    if(W_.t>=1){W_.phase='hold';W_.t=0;}return;}
+  if(W_.phase==='hold'&&W_.playing){W_.t+=dt;if(W_.t>=HOLD){if(W_.step<STEPS.length-1){userMoved=false;go(W_.step+1);}else setPlaying(false);}}
+}
+
+/* ============================================================
+   10. Explore: stop at any part, input → transform → output
+   ============================================================ */
+const X_={sel:0,phase:'out',t:1};
+const WHAT={
+ tokens:['Text → tokens','The tokenizer splits the text and maps each piece to its ID in the vocabulary.'],
+ embed:['Embedding lookup','Each token ID selects one row of the learned embedding table.'],
+ pos:['Add positions','A fixed position vector is added to each token’s row, so order is visible.'],
+ qkv:['Query, key, value','Three learned matrices project every token into a query, a key and a value, each split into 2 heads of 4.'],
+ scores:['Attention scores','Every query is dotted with every key (scaled by √4); future tokens are blocked.'],
+ softmax:['Softmax','Each row of scores becomes weights that are positive and add up to 1.'],
+ mix:['Weighted sum of values','Each token takes a weighted average of the values of itself and earlier tokens.'],
+ concat:['Join heads and project','The two 5 × 4 head outputs are joined into 5 × 8, then mixed by W_O.'],
+ norm1:['Add and normalize','The residual path adds the block input back; LayerNorm rescales each row to mean 0, spread 1.'],
+ ffn:['Feed-forward network','Each token separately: 8 → 16 numbers, ReLU sets negatives to 0, then 16 → 8.'],
+ norm2:['Add and normalize','The second residual add and LayerNorm; this is the block’s output.'],
+ logits:['Final linear','The last token’s row times Eᵀ gives one score (logit) per vocabulary word.'],
+ next:['Softmax over words','The logits become probabilities; the most likely word is appended to the text.'],
+};
+const kindOf=st=>st.id.replace(/^L\d-/,'');
+function ioOf(st){
+  const L=st.layer!==undefined?Lw[st.layer]:null,k=kindOf(st);
+  const t=(name,data,o={})=>({name,data,...o});
+  switch(k){
+    case 'tokens':return {in:[],raw:`<div class="op">“${TF.TEXT}”</div>`,op:'split into tokens, look up each ID',shape:'text → 5 IDs',out:[t('ids',[IDS],{cols:words})]};
+    case 'embed':return {in:[t('ids',[IDS],{cols:words}),t('E',TF.E,{rows:VOCAB,w:1,m:st.E})],op:'X = E[ids]',shape:'(12 × 8)[5 ids] → (5 × 8)',out:[t('X',M.X,{rows:words,m:st.X})]};
+    case 'pos':return {in:[t('X',M.X,{rows:words,m:st.X}),t('P',M.P,{rows:words,m:st.P})],op:'H = X + P',shape:'(5 × 8) + (5 × 8) → (5 × 8)',out:[t('H',M.H0,{rows:words,m:st.H})]};
+    case 'qkv':return {in:[t('H',L.H,{rows:words,m:st.H}),t('W_Q',L.Wq,{w:1,m:st.Wq}),t('W_K',L.Wk,{w:1,m:st.Wk}),t('W_V',L.Wv,{w:1,m:st.Wv})],op:'Q = H·W_Q, K = H·W_K, V = H·W_V',shape:'(5 × 8)·(8 × 8) → (5 × 8), three times; columns 1–4 are head 1, 5–8 head 2',out:[t('Q',L.Q,{rows:words,m:st.Q}),t('K',L.K,{rows:words,m:st.K}),t('V',L.V,{rows:words,m:st.V})]};
+    case 'scores':return {in:[0,1].flatMap(h=>[t('Q'+(h+1),L.heads[h].Qh,{rows:words,m:st.Qh[h]}),t('K'+(h+1),L.heads[h].Kh,{rows:words})]),op:'S_h = Q_h·K_hᵀ / √4, future masked',shape:'(5 × 4)·(4 × 5) → (5 × 5) per head',out:[0,1].map(h=>t('S'+(h+1),L.heads[h].S,{rows:words,cols:words,m:st.S[h]}))};
+    case 'softmax':return {in:[0,1].map(h=>t('S'+(h+1),L.heads[h].S,{rows:words,cols:words,m:st.S[h]})),op:'A = softmax(S) along each row',shape:'(5 × 5) → (5 × 5), each row adds to 1',out:[0,1].map(h=>t('A'+(h+1),L.heads[h].A.map((r,i)=>r.map((v,j)=>j>i?null:v)),{rows:words,cols:words,m:st.A[h]}))};
+    case 'mix':return {in:[0,1].flatMap(h=>[t('A'+(h+1),L.heads[h].A.map((r,i)=>r.map((v,j)=>j>i?null:v)),{rows:words,cols:words,m:st.A[h]}),t('V'+(h+1),L.heads[h].Vh,{rows:words,m:st.Vh[h]})]),op:'Z_h = A_h·V_h',shape:'(5 × 5)·(5 × 4) → (5 × 4) per head',out:[0,1].map(h=>t('Z'+(h+1),L.heads[h].Z,{rows:words,m:st.Z[h]}))};
+    case 'concat':return {in:[t('Z1',L.heads[0].Z,{rows:words,m:st.Zh[0]}),t('Z2',L.heads[1].Z,{rows:words,m:st.Zh[1]}),t('W_O',L.Wo,{w:1,m:st.Wo})],op:'O = [Z₁ | Z₂]·W_O',shape:'2 × (5 × 4) → (5 × 8), ·(8 × 8) → (5 × 8)',out:[t('O',L.O,{rows:words,m:st.O})]};
+    case 'norm1':return {in:[t('H (block input)',L.H,{rows:words,m:st.H}),t('O',L.O,{rows:words,m:st.O})],op:'H₁ = LayerNorm(H + O)',shape:'(5 × 8) → (5 × 8); each row ends with mean 0, spread 1',out:[t('H + O',L.R1,{rows:words,m:st.R}),t('H₁',L.H1,{rows:words,m:st.H1})]};
+    case 'ffn':return {in:[t('H₁',L.H1,{rows:words,m:st.H1}),t('W₁',L.W1,{w:1,m:st.W1}),t('W₂',L.W2,{w:1,m:st.W2})],op:'F = ReLU(H₁·W₁)·W₂',shape:'(5 × 8)·(8 × 16) → (5 × 16) → ReLU → ·(16 × 8) → (5 × 8)',out:[t('H₁·W₁',L.Pre,{rows:words,m:st.Pre}),t('ReLU',L.Act,{rows:words,m:st.Act}),t('F',L.F,{rows:words,m:st.F})]};
+    case 'norm2':return {in:[t('H₁',L.H1,{rows:words,m:st.H1}),t('F',L.F,{rows:words,m:st.F})],op:'H_out = LayerNorm(H₁ + F)',shape:'(5 × 8) → (5 × 8)',out:[t('H₁ + F',L.R2,{rows:words,m:st.R}),t('H_out',L.Hout,{rows:words,m:st.Ho})]};
+    case 'logits':return {in:[t('H_out (layer 2)',Lw[1].Hout,{rows:words,m:st.Ho}),t('Eᵀ',E_T,{cols:VOCAB,w:1,m:st.ET})],op:'logits = h·Eᵀ, h = last row',shape:'(1 × 8)·(8 × 12) → (1 × 12)',out:[t('logits',M.logits,{cols:VOCAB,m:st.lg})]};
+    case 'next':return {in:[t('logits',M.logits,{cols:VOCAB,m:st.lg})],op:'p = softmax(logits); pick the largest',shape:'(1 × 12) → (1 × 12), adds to 1',out:[t('p',M.probs,{cols:VOCAB,pct:1})]};
+  }
+}
+function table(o,ti){
+  const R=o.data.length,C=o.data[0].length;let mx=0;o.data.forEach(r=>r.forEach(v=>{if(v!==null)mx=Math.max(mx,Math.abs(v));}));
+  let h=`<div class="tbl"><div class="cap">${o.name} <span>${R} × ${C}${o.w?' · learned':''}</span></div><table><tr><th></th>${Array.from({length:C},(_,c)=>`<th>${o.cols?o.cols[c]:c+1}</th>`).join('')}</tr>`;
+  o.data.forEach((r,i)=>{h+=`<tr><th>${o.rows?o.rows[i]:i+1}</th>`+r.map((v,c)=>{
+    if(v===null)return `<td class="mask">–</td>`;const a=clamp(Math.abs(v)/(mx||1))*0.55,col=v<0?'91,124,255':'255,179,71';
+    return `<td data-t="${ti}" data-r="${i}" data-c="${c}" style="background:rgba(${col},${a.toFixed(2)})">${o.pct?(v*100).toFixed(1)+'%':f2(v)}</td>`;}).join('')+'</tr>';});
+  return h+'</table></div>';
+}
+let TBL=[];
+function renderExplore(){
+  const st=STATIONS[X_.sel],k=kindOf(st),io=ioOf(st);TBL=[];
+  $('#x-sel').value=String(X_.sel);
+  $('#x-kick').innerHTML=`<span>Explore · <span class="grp">${st.grp}</span> · part ${X_.sel+1} of ${STATIONS.length}</span>`;$('#x-link').href='#part-'+st.id;
+  $('#x-title').textContent=WHAT[k][0];$('#x-what').textContent=WHAT[k][1];
+  const tb=list=>list.map(o=>{TBL.push(o);const html=table(o,TBL.length-1);return o.w?`<details class="w"><summary>${o.name}, learned weights (${o.data.length} × ${o.data[0].length})</summary>${html}</details>`:html;}).join('');
+  const ph=X_.phase;
+  let h='';
+  h+=`<div class="io"><h3>1 · Input <i></i></h3>${io.raw||''}${tb(io.in)}</div>`;
+  h+=`<div class="io"${ph==='in'?' style="opacity:.45"':''}><h3>2 · Transform <i></i></h3><div class="op">${io.op}<small>${io.shape}</small></div></div>`;
+  h+=`<div class="io"${ph!=='out'?' style="opacity:.45"':''}><h3>3 · Output <i></i></h3>${ph==='in'?'<p class="dim">Press Transform to compute it.</p>':tb(io.out)}</div>`;
+  $('#x-io').innerHTML=h;
+  [...$('#phase').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(['in','tr','out'][i]===ph)));
+}
+function select(i,phase='in',fromHash){
+  X_.sel=clamp(i,0,STATIONS.length-1);view.mode='explore';view.overview=false;view.focus=X_.sel;
+  const st=STATIONS[X_.sel];X_.phase=phase;X_.t=phase==='out'?1:0;st.p=phase==='out'?1:pIn(st);applyState();
+  flyTo(fitBox(camBox(st,st.p),DIR,1.1));renderExplore();
+  if(!fromHash)history.replaceState(null,'','#part-'+st.id);
+}
+const pIn=st=>st.id==='tokens'?0.3:0;
+function setPhase(ph){
+  const st=STATIONS[X_.sel];X_.phase=ph;
+  if(ph==='in'){st.p=pIn(st);anim(st,st.p);}
+  if(ph==='tr'){X_.t=0;}
+  if(ph==='out'){st.p=1;anim(st,1);}
+  renderExplore();
+}
+function exploreTick(dt){
+  if(X_.phase!=='tr')return;const st=STATIONS[X_.sel];
+  X_.t+=dt/3.6;const u=clamp(X_.t);st.p=lerp(pIn(st),1,ease(u));anim(st,st.p);
+  if(st.id.endsWith('ffn')&&!userMoved){const v=fitBox(camBox(st,st.p),DIR,1.1);camera.position.lerp(v.pos,0.04);controls.target.lerp(v.tgt,0.04);}
+  if(X_.t>=1){X_.phase='out';renderExplore();}
+}
+
+/* ============================================================
+   11. labels for the parts in view
+   ============================================================ */
+const tv=new THREE.Vector3();
+function labels(){
+  FR++;labelsInner();
+  for(const id in LB){const e=LB[id];if(e._on&&e._seen!==FR){e.style.visibility='hidden';e._on=false;}}
+}
+function labelsInner(){
+  const f=view.focus,ov=view.overview,multi=view.focus===-2;
+  const near=i=>!ov&&(i===f||(multi&&stepStations(W_.step).some(s=>s.idx===i)));
+  STATIONS.forEach((st,i)=>{
+    const reached=!st.hidden,isF=near(i)&&reached,show=reached||st.mats.some(m=>m.learned);
+    /* the title of each part: the neighbours of the focused part, or all in the whole-model view */
+    const nb=Math.abs(i-f)===1&&f>=0;const showT=(ov&&reached)||(!multi&&nb&&reached)||(multi&&isF);
+    if(showT){const e=lab('st'+i,'st',st.title);if(!e.onclick)e.onclick=()=>{setMode('explore');select(i,'out');};
+      place(e,tv.set((st.box.min.x+st.box.max.x)/2,st.box.max.y+0.9,0.2),true,ov||multi?1:0.75);}
+    if(ov&&reached&&(i===0||STATIONS[i-1].grp!==st.grp))place(lab('g'+i,'grp2',st.grp),tv.set(st.box.min.x+2,9.2,0),true);
+    if(!isF||multi)return;
+    st.mats.forEach(m=>{
+      const vis=isF&&!m.hidden&&(m.rev.some(x=>x>0.5)||m.learned);
+      place(lab('m'+m.id,'mt',`${m.name} <span>${m.R}×${m.C}${m.learned?' · learned':''}</span>`),tv.set(m.x+m.w/2,m.y-m.h/2-0.12,m.z),vis);
+      if(m.rows){m.rows.forEach((w,r)=>place(lab('r'+m.id+'_'+r,'tok',w),tv.set(m.x-0.08,m.y+m.cellY(r),m.z),vis&&!multi));}
+      if(m.cols){m.cols.forEach((w,c)=>place(lab('c'+m.id+'_'+c,'colw',w),tv.set(m.x+m.cellX(c),m.y+m.h/2+0.12,m.z),vis&&!multi));}
+      if(m.head!==undefined&&m===st.mats.find(x=>x.head===m.head)){place(lab('h'+m.id,'note','head '+(m.head+1)),tv.set(m.x-0.9,m.y+m.h/2+0.25,m.z),vis&&!multi);}
+      if(m.split){place(lab('hs'+m.id+'a','note','head 1'),tv.set(m.x+m.cellX(1.5),m.y+m.h/2+0.22,m.z),vis&&!multi);place(lab('hs'+m.id+'b','note','head 2'),tv.set(m.x+m.cellX(5.5)+HG/2,m.y+m.h/2+0.22,m.z),vis&&!multi);}
+    });
+    st.syms.forEach((s,j)=>{const e=lab('s'+i+'_'+j,s.op?'op2':'sym',s.op?`${s.sym} ${s.op}`:s.sym);place(e,tv.set(s.x,s.y,0.2),true);});
+  });
+  /* tokens: the text bar and the IDs */
+  const t=ST.tokens,tp=t.hidden?0:t.p,inT=near(0)||(view.mode==='watch'&&W_.step<2);
+  for(let i=0;i<5;i++){
+    const sp=clamp((tp-0.35)/0.45),x=lerp(t.chipX(i,0.02),t.chipX(i,0.4),ease(sp));
+    place(lab('tw'+i,'chip3d',words[i]),tv.set(x,0,0.5),!t.hidden&&tp>0.08&&(inT||ov),clamp((tp-0.05)/0.2));
+    place(lab('ti'+i,'mt lr','id '+IDS[i]),tv.set(x,-0.55,0.3),!t.hidden&&tp>0.7&&(inT||ov),clamp((tp-0.7)/0.2));
+  }
+  const n=ST.next,np=n.hidden?0:n.p,inN=near(n.idx);
+  VOCAB.forEach((w,i)=>{const x=n.bx+i*n.bp+n.bw/2,pr=M.probs[0][i];
+    place(lab('bw'+i,'colw',w),tv.set(x,-3.35,0.3),inN&&!n.hidden);
+    place(lab('bp'+i,'pct',(pr*100).toFixed(pr<0.1?1:0)+'%'),tv.set(x,-3.2+pr*5.2*easeOut(clamp((np-0.05)/0.5))+0.12,0.3),inN&&np>0.3&&pr>0.004);});
+  const sent=[...words,VOCAB[TF.best]];
+  sent.forEach((w,i)=>{let x=n.bx+i*1.0+0.45,y=2.4;const fl=clamp((np-0.68)/0.32);
+    if(i===5){const bx=n.bx+TF.best*n.bp+n.bw/2,by=-3.2+M.probs[0][TF.best]*5.2+0.5;x=lerp(bx,x,ease(fl));y=lerp(by,y,ease(fl));}
+    place(lab('sw'+i,'chip3d',w),tv.set(x,y,0.5),inN&&np>0.62&&(i<5||fl>0));});
+}
+
+/* ============================================================
+   12. hover a tile to read it; hover a table cell to find its tile
+   ============================================================ */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let hoverM=null;
+MATS.forEach(m=>{setRev(m,1);writeMat(m);m.mesh.computeBoundingSphere();m.mesh.computeBoundingBox();});
+canvas.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch')return;
+  const r=canvas.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ptr,camera);
+  const cand=MATS.filter(m=>m.group.visible&&m.dim<0.5);
+  const hit=ray.intersectObjects(cand.map(m=>m.mesh),false)[0];
+  const tip=$('#tip');
+  if(hoverM&&(!hit||hit.object.userData.mat!==hoverM||hoverM.hl!==hit.instanceId)){hoverM.hl=-1;hoverM.dirty=true;document.querySelectorAll('.tbl td.on').forEach(x=>x.classList.remove('on'));}
+  if(!hit){tip.hidden=true;hoverM=null;return;}
+  const m=hit.object.userData.mat,i=hit.instanceId,rr=Math.floor(i/m.C),cc=i%m.C;
+  if(m.rev[i]<0.5){tip.hidden=true;return;}
+  m.hl=i;m.dirty=true;hoverM=m;
+  const v=m.data[rr][cc],rl=m.rows?m.rows[rr]:rr+1,cl=m.cols?m.cols[cc]:cc+1;
+  tip.hidden=false;tip.textContent=`${m.name}[${rl}, ${cl}] = ${m.masked(rr,cc)?'blocked (future)':f2(v)}`;
+  tip.style.left=(e.clientX-r.left+14)+'px';tip.style.top=(e.clientY-r.top+14)+'px';
+  if(view.mode==='explore'){const ti=TBL.findIndex(o=>o.m===m);if(ti>=0){const td=document.querySelector(`.tbl td[data-t="${ti}"][data-r="${rr}"][data-c="${cc}"]`);if(td)td.classList.add('on');}}
+});
+canvas.addEventListener('pointerleave',()=>{$('#tip').hidden=true;if(hoverM){hoverM.hl=-1;hoverM.dirty=true;hoverM=null;}});
+$('#x-io').addEventListener('pointerover',e=>{const td=e.target.closest('td[data-t]');if(hoverM){hoverM.hl=-1;hoverM.dirty=true;hoverM=null;}
+  if(!td)return;const o=TBL[+td.dataset.t];if(!o||!o.m)return;const m=o.m,r=+td.dataset.r,c=+td.dataset.c;
+  if(r<m.R&&c<m.C){m.hl=r*m.C+c;m.dirty=true;hoverM=m;}});
+/* click a part to explore it */
+let downAt=null;
+canvas.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];});
+canvas.addEventListener('pointerup',e=>{
+  if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;downAt=null;
+  const r=canvas.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ptr,camera);
+  const hit=ray.intersectObjects(MATS.filter(m=>m.group.visible).flatMap(m=>[m.mesh,m.plate]),false)[0];if(!hit)return;
+  const m=hit.object.userData.mat||MATS.find(x=>x.plate===hit.object);const st=owner(m);if(!st)return;
+  if(view.mode==='explore'&&st.idx===X_.sel)return;
+  setMode('explore');select(st.idx,'out');
+});
+
+/* ============================================================
+   13. the loop
+   ============================================================ */
+let userMoved=false,lastT=0;
+controls.addEventListener('start',()=>{fly.t=1;userMoved=true;});
+function loop(now){
+  const dt=Math.min(0.05,lastT?(now-lastT)/1000:0.016)*speed;lastT=now;
+  flyN=0;
+  if(fly.t<1){fly.t=Math.min(1,fly.t+dt/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
+  if(view.mode==='watch')watchTick(dt);else exploreTick(dt);
+  flyMesh.count=flyN;if(flyN){flyMesh.instanceMatrix.needsUpdate=true;flyMesh.instanceColor.needsUpdate=true;}
+  writeAll();writeChips();
+  /* particles on the wires in and out of the focused part */
+  let k=0;const tt=now/1000;
+  EDGES.forEach((e,j)=>{if(!e.on&&!(view.overview&&e.mesh.visible))return;const n=view.overview?3:PPER;
+    for(let q=0;q<n;q++){const u=((tt*0.22+q/n+j*0.137)%1);e.curve.getPointAt(u,tv);DM.position.copy(tv);DM.scale.setScalar(view.overview?2.2:1);DM.updateMatrix();parts.setMatrixAt(k++,DM.matrix);}});
+  parts.count=k;parts.instanceMatrix.needsUpdate=true;
+  controls.update();
+  /* the light, the floor dots and the rim follow the camera target */
+  const tg=controls.target;key.position.set(tg.x+9,tg.y+20,tg.z+14);key.target.position.copy(tg);
+  rim.position.set(tg.x-16,tg.y+9,tg.z-12);rim.target.position.copy(tg);dots.position.x=tg.x;dots.position.z=tg.z;
+  renderer.render(scene,camera);labels();
+  requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   14. the card controls, modes, theme, links
+   ============================================================ */
+STEPS.forEach((S,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',`Step ${i+1}: ${S.title}`);b.title=S.title;b.onclick=()=>{userMoved=false;go(i);};$('#dots').appendChild(b);});
+$('#play').onclick=()=>{setMode('watch');setPlaying(!W_.playing);};
+$('#next').onclick=()=>{userMoved=false;go(W_.step+1);};
+$('#back').onclick=()=>{userMoved=false;go(W_.step-1);};
+$('#inspect').onclick=()=>{const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
+KVseg($('#speed'),[{l:'0.5×',v:0.5},{l:'1×',v:1},{l:'2×',v:2}],1,v=>{speed=v;});
+function KVseg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));
+  b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
+const PH=[['in','1 Input'],['tr','2 Transform'],['out','3 Output']];
+PH.forEach(([v,l])=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=l;b.onclick=()=>setPhase(v);$('#phase').appendChild(b);});
+$('#x-replay').onclick=()=>setPhase('tr');
+{const sel=$('#x-sel');let og=null,cur='';STATIONS.forEach((st,i)=>{if(st.grp!==cur){og=document.createElement('optgroup');og.label=st.grp;sel.appendChild(og);cur=st.grp;}
+  const o=document.createElement('option');o.value=String(i);o.textContent=st.title;og.appendChild(o);});
+  sel.onchange=()=>select(+sel.value,'in');}
+$('#x-prev').onclick=()=>select(X_.sel-1,'in');$('#x-next').onclick=()=>select(X_.sel+1,'in');
+function setMode(m){
+  $('#m-watch').setAttribute('aria-pressed',String(m==='watch'));$('#m-explore').setAttribute('aria-pressed',String(m==='explore'));
+  $('#watch').hidden=m!=='watch';$('#explore').hidden=m!=='explore';
+  if(m==='watch'&&view.mode!=='watch'){userMoved=false;go(W_.step);}
+  if(m==='explore'){if(W_.playing)setPlaying(false);}
+  view.mode=m;requestAnimationFrame(resize);
+}
+$('#m-watch').onclick=()=>setMode('watch');
+$('#m-explore').onclick=()=>{if(view.mode==='explore')return;const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
+$('#whole').onclick=()=>{if(W_.playing)setPlaying(false);view.overview=true;view.focus=-1;if(view.mode==='watch')view.reached=Math.max(view.reached,STATIONS.length-1);applyState();flyTo(overviewView(),1.8);};
+function setTheme(t){root.dataset.theme=t;$('#theme').textContent=t==='dark'?'Light':'Dark';try{localStorage.setItem('tf3d-theme',t)}catch(e){}readColours();MATS.forEach(m=>m.dirty=true);}
+$('#theme').onclick=()=>setTheme(root.dataset.theme==='dark'?'light':'dark');
+setTheme((()=>{try{return localStorage.getItem('tf3d-theme')}catch(e){return null}})()||'dark');
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;
+  if(e.key===' '){e.preventDefault();setMode('watch');setPlaying(!W_.playing);}
+  else if(e.key==='ArrowRight'){if(view.mode==='watch'){userMoved=false;go(W_.step+1);}else select(X_.sel+1,'in');}
+  else if(e.key==='ArrowLeft'){if(view.mode==='watch'){userMoved=false;go(W_.step-1);}else select(X_.sel-1,'in');}
+  else if(e.key==='Escape'&&view.mode==='explore')setMode('watch');});
+function fromHash(){const h=location.hash;let m=h.match(/^#step-(\d+)/);if(m){setMode('watch');go(+m[1]-1,true);return true;}
+  m=h.match(/^#part-(.+)/);if(m&&ST[m[1]]){setMode('explore');select(ST[m[1]].idx,'out',true);return true;}return false;}
+addEventListener('hashchange',fromHash);
+addEventListener('resize',resize);
+new ResizeObserver(resize).observe($('#card'));
+resize();
+if(!fromHash()){go(0,true);}
+camera.position.copy(fly.p1);controls.target.copy(fly.t1);fly.t=1;
+canvas.setAttribute('aria-label','3D view of a tiny transformer: the sentence "the cat sat on the" goes through tokens, embeddings, two attention blocks and the output, which predicts "mat".');
+setTimeout(()=>{$('#hint').classList.add('gone');},9000);
+window.__tf={steps:STEPS,stations:STATIONS,go,select,setPhase,model:M,setMode,view,W_,X_,
+  advance(sec){const n=Math.ceil(sec/0.05);for(let i=0;i<n;i++){flyN=0;if(fly.t<1){fly.t=Math.min(1,fly.t+0.05/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
+    if(view.mode==='watch')watchTick(0.05*speed);else exploreTick(0.05*speed);}writeAll();writeChips();controls.update();renderer.render(scene,camera);labels();}};
+window.__tfReady=true;
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
