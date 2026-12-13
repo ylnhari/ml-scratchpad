@@ -118,6 +118,10 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
   .lb{font-size:11px}
 }
 @media (min-width:761px){.canvaswrap{position:absolute;inset:0}}
+.xback{display:flex;align-items:center;gap:8px;margin-bottom:10px}.xback .sp{flex:1}.xhint{font-size:11.5px;color:var(--muted)}
+.lb.num{font:600 9.5px/1 var(--mono);color:#fff;background:rgba(8,11,20,.62);padding:2px 2px;border-radius:3px;pointer-events:none;font-weight:600}
+.lb.num.ghost{background:none;color:var(--muted)}
+.hint b{color:var(--ink)}
 </style>
 
 <style>
@@ -178,6 +182,7 @@ details.w summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0}
     <h1>The Transformer in 3D<span class="proto">prototype</span></h1>
     <span class="sp"></span>
     <div class="modes" role="group" aria-label="Mode"><button type="button" id="m-watch" aria-pressed="true">Watch</button><button type="button" id="m-explore" aria-pressed="false">Explore</button></div>
+    <div class="modes" role="group" aria-label="View"><button type="button" id="v-3d" aria-pressed="true" title="Bars: height is the size of the number, positive in front, negative behind">3D</button><button type="button" id="v-mat" aria-pressed="false" title="Flat matrix with the numbers">Matrix</button></div>
     <button class="iconbtn" id="whole" type="button">Whole model</button>
     <button class="iconbtn" id="theme" type="button" aria-label="Switch light or dark">Light</button>
   </div>
@@ -186,7 +191,7 @@ details.w summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0}
     <div class="labels" id="labels"></div>
     <div class="tip" id="tip" hidden></div>
     <div class="fallback" id="fallback" hidden></div>
-    <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom · hover a tile to read its number</div>
+    <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom · hover a tile to read its number · bars in front are positive, behind the glass are negative</div>
   </div>
   <div class="card" id="card" aria-live="polite">
     <div id="watch">
@@ -202,9 +207,9 @@ details.w summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0}
         <span class="sp"></span>
         <span class="seg" id="speed" role="group" aria-label="Speed"></span>
       </div>
-      <div class="ctl"><button class="btn" id="inspect" type="button">Inspect this part ↗</button></div>
     </div>
     <div id="explore" hidden>
+      <div class="xback"><button class="btn pri" id="x-back" type="button">◀ Back to step 1</button><span class="sp"></span><span class="xhint">or press Esc</span></div>
       <div class="kicker"><span id="x-kick">Explore</span><a id="x-link" href="#">link</a></div>
       <div class="sel"><button class="btn" id="x-prev" type="button" aria-label="Previous part">‹</button><select id="x-sel" aria-label="Part of the model"></select><button class="btn" id="x-next" type="button" aria-label="Next part">›</button></div>
       <h2 id="x-title"></h2>
@@ -594,6 +599,12 @@ function valColour(v,max,out){
    ============================================================ */
 const PITCH=0.36,TILE=0.30,HG=0.22,GAP=1.15;
 const gTile=new RoundedBoxGeometry(1,1,1,2,0.1);
+/* bars: height = size of the number; positive in front of the glass slab, negative behind it.
+   FLAT goes 0 -> 1 when the reader switches to the matrix view (thin tiles with the numbers on them). */
+let FLAT=0,FLATT=0;
+const BARMAX=1.05;
+function barH(v,max){return lerp(0.05+BARMAX*clamp(Math.abs(v)/(max||1)),0.05,FLAT);}
+function barZ(v,h){return (v<0&&FLAT<0.5)?-(0.045+h/2):(0.045+h/2);}
 const MATS=[];
 function Mat(o){
   const data=o.data,R=data.length,C=data[0].length;
@@ -604,8 +615,8 @@ function Mat(o){
   m.group=new THREE.Group();scene.add(m.group);
   const mat=new THREE.MeshPhysicalMaterial({roughness:.32,metalness:.03,clearcoat:.6,clearcoatRoughness:.25});
   m.mesh=new THREE.InstancedMesh(gTile,mat,R*C);m.mesh.castShadow=true;m.mesh.receiveShadow=true;m.mesh.userData.mat=m;
-  const pm=new THREE.MeshPhysicalMaterial({roughness:.55,metalness:0,clearcoat:.3,color:0xffffff});
-  m.plate=new THREE.Mesh(new RoundedBoxGeometry(m.w+0.18,m.h+0.18,0.07,2,0.05),pm);m.plate.receiveShadow=true;m.plate.castShadow=true;
+  const pm=new THREE.MeshPhysicalMaterial({roughness:.2,metalness:0,clearcoat:.8,color:0xffffff,transparent:true,opacity:.3,depthWrite:false});
+  m.plate=new THREE.Mesh(new RoundedBoxGeometry(m.w+0.18,m.h+0.18,0.05,2,0.025),pm);m.plate.receiveShadow=false;m.plate.castShadow=false;m.plate.renderOrder=2;
   m.group.add(m.plate);m.group.add(m.mesh);
   m.rev=new Float32Array(R*C);m.glow=new Float32Array(R*C);m.dim=0;m.hidden=false;m.hl=-1;m.dirty=true;
   m.masked=(r,c)=>data[r][c]===null||(o.mask&&o.mask(r,c));
@@ -624,8 +635,8 @@ function writeMat(m){
   const dim=m.dim;
   for(let r=0;r<m.R;r++)for(let c=0;c<m.C;c++){
     const i=r*m.C+c,v=m.data[r][c],s=easeOut(clamp(m.rev[i])),ghost=m.masked(r,c);
-    const d=ghost?0.035:0.06+0.36*clamp(Math.abs(v)/m.max);
-    DM.position.set(m.cellX(c),m.cellY(r),0.045+d*s/2);
+    const d=ghost?0.035:barH(v,m.max),zc=ghost?0.045+d*s/2:barZ(v,d*s);
+    DM.position.set(m.cellX(c),m.cellY(r),zc);
     DM.scale.set(Math.max(1e-4,TILE*s),Math.max(1e-4,TILE*s),Math.max(1e-4,d*s));DM.updateMatrix();m.mesh.setMatrixAt(i,DM.matrix);
     if(ghost)tmpC.copy(COL.ghost);else valColour(v,m.max,tmpC);
     const g=Math.max(m.glow[i],i===m.hl?1:0);
@@ -649,7 +660,7 @@ function flyCell(mA,r,c,mB,r2,c2,t,lift=1.2){
   if(flyN>=64)return;const v=mA.data[r][c];
   mA.cellWorld(r,c,FA);mB.cellWorld(r2,c2,FB);const e=ease(clamp(t));
   DM.position.lerpVectors(FA,FB,e);DM.position.z+=Math.sin(e*Math.PI)*lift;DM.position.y+=Math.sin(e*Math.PI)*lift*0.35;
-  const d=0.06+0.36*clamp(Math.abs(v)/mA.max);DM.scale.set(TILE,TILE,d);DM.updateMatrix();
+  const d=barH(v,mA.max);DM.scale.set(TILE,TILE,d);DM.updateMatrix();
   flyMesh.setMatrixAt(flyN,DM.matrix);valColour(v,mA.max,tmpC).lerp(COL.white,0.3);flyMesh.setColorAt(flyN,tmpC);flyN++;
 }
 
@@ -927,7 +938,8 @@ function resize(){
   offX=PHONE?0:Math.max(0,(card.right-cw.left)/2*0.92);offY=PHONE?24:0;
   camera.aspect=W/Hh;camera.setViewOffset(W,Hh,-offX,-offY,W,Hh);camera.updateProjectionMatrix();
 }
-const DIR=new THREE.Vector3(0.3,0.22,1).normalize();
+const DIR3=new THREE.Vector3(0.3,0.22,1).normalize(),DIRF=new THREE.Vector3(0.02,0.04,1).normalize();
+const DIR=DIR3.clone();
 function fitBox(box,dir=DIR,margin=1.1){
   const c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
   const vf=THREE.MathUtils.degToRad(camera.fov),hf=2*Math.atan(Math.tan(vf/2)*viewAspect());
@@ -1108,6 +1120,7 @@ function labels(){
   FR++;labelsInner();
   for(const id in LB){const e=LB[id];if(e._on&&e._seen!==FR){e.style.visibility='hidden';e._on=false;}}
 }
+const fmtN=v=>Math.abs(v)>=10?v.toFixed(0):Math.abs(v)>=1?v.toFixed(1):v.toFixed(2).replace(/^(-?)0\./,'$1.');
 let OVX=-1e9;
 function labelsInner(){OVX=-1e9;
   const f=view.focus,ov=view.overview,multi=false;
@@ -1126,6 +1139,8 @@ function labelsInner(){OVX=-1e9;
       place(lab('m'+m.id,'mt',`${m.name} <span>${m.R}×${m.C}${m.learned?' · learned':''}</span>`),tv.set(m.x+m.w/2,m.y-m.h/2-0.12,m.z),vis);
       if(m.rows){m.rows.forEach((w,r)=>place(lab('r'+m.id+'_'+r,'tok',w),tv.set(m.x-0.08,m.y+m.cellY(r),m.z),vis&&!multi));}
       if(m.cols){m.cols.forEach((w,c)=>place(lab('c'+m.id+'_'+c,'colw',w),tv.set(m.x+m.cellX(c),m.y+m.h/2+0.12,m.z),vis&&!multi));}
+      if(FLAT>0.6&&vis){for(let r=0;r<m.R;r++)for(let c=0;c<m.C;c++){const i=r*m.C+c,v=m.data[r][c];
+        place(lab('n'+m.id+'_'+i,'num'+(m.masked(r,c)?' ghost':''),m.masked(r,c)?'–':fmtN(v)),tv.set(m.x+m.cellX(c),m.y+m.cellY(r),m.z+0.12),m.rev[i]>0.5);}}
       if(m.head!==undefined&&m===st.mats.find(x=>x.head===m.head)){place(lab('h'+m.id,'note','head '+(m.head+1)),tv.set(m.x-0.9,m.y+m.h/2+0.25,m.z),vis&&!multi);}
       if(m.split){place(lab('hs'+m.id+'a','note','head 1'),tv.set(m.x+m.cellX(1.5),m.y+m.h/2+0.22,m.z),vis&&!multi);place(lab('hs'+m.id+'b','note','head 2'),tv.set(m.x+m.cellX(5.5)+HG/2,m.y+m.h/2+0.22,m.z),vis&&!multi);}
     });
@@ -1191,9 +1206,10 @@ canvas.addEventListener('pointerup',e=>{
    ============================================================ */
 let userMoved=false,lastT=0;
 controls.addEventListener('start',()=>{fly.t=1;userMoved=true;});
+function flatTick(dt){if(FLAT===FLATT)return;FLAT=FLATT>FLAT?Math.min(FLATT,FLAT+dt*2.2):Math.max(FLATT,FLAT-dt*2.2);MATS.forEach(m=>m.dirty=true);}
 function loop(now){
   const dt=Math.min(0.05,lastT?(now-lastT)/1000:0.016)*speed;lastT=now;
-  flyN=0;
+  flyN=0;flatTick(Math.min(0.05,dt/(speed||1)));
   if(fly.t<1){fly.t=Math.min(1,fly.t+dt/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
   if(view.mode==='watch')watchTick(dt);else exploreTick(dt);ovTick(dt);
   flyMesh.count=flyN;if(flyN){flyMesh.instanceMatrix.needsUpdate=true;flyMesh.instanceColor.needsUpdate=true;}
@@ -1218,7 +1234,11 @@ STEPS.forEach((S,i)=>{const b=document.createElement('button');b.type='button';b
 $('#play').onclick=()=>{setMode('watch');setPlaying(!W_.playing);};
 $('#next').onclick=()=>{userMoved=false;go(view.overview?W_.step:W_.step+1);};
 $('#back').onclick=()=>{userMoved=false;go(W_.step-1);};
-$('#inspect').onclick=()=>{const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
+$('#x-back').onclick=()=>setMode('watch');
+function setView(f){FLATT=f?1:0;$('#v-3d').setAttribute('aria-pressed',String(!f));$('#v-mat').setAttribute('aria-pressed',String(!!f));
+  DIR.copy(f?DIRF:DIR3);userMoved=false;
+  if(view.overview)return;const st=STATIONS[view.focus];if(st)flyTo(fitBox(camBox(st,st.p),DIR,1.1),0.9);}
+$('#v-3d').onclick=()=>setView(false);$('#v-mat').onclick=()=>setView(true);
 KVseg($('#speed'),[{l:'0.5×',v:0.5},{l:'1×',v:1},{l:'2×',v:2}],1,v=>{speed=v;});
 function KVseg(box,opts,init,cb){box.innerHTML='';opts.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=o.l;b.setAttribute('aria-pressed',String(o.v===init));
   b.onclick=()=>{[...box.children].forEach(c=>c.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');cb(o.v);};box.appendChild(b);});}
@@ -1234,7 +1254,7 @@ function setMode(m){
   $('#watch').hidden=m!=='watch';$('#explore').hidden=m!=='explore';
   if(m==='watch'&&view.mode!=='watch'){userMoved=false;go(W_.step);}
   if(m==='explore'){if(W_.playing)setPlaying(false);}
-  view.mode=m;requestAnimationFrame(resize);
+  view.mode=m;$('#x-back').textContent='◀ Back to step '+(W_.step+1);requestAnimationFrame(resize);
 }
 $('#m-watch').onclick=()=>setMode('watch');
 $('#m-explore').onclick=()=>{if(view.mode==='explore')return;const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
@@ -1260,7 +1280,7 @@ camera.position.copy(fly.p1);controls.target.copy(fly.t1);fly.t=1;
 canvas.setAttribute('aria-label','3D view of a tiny transformer: the sentence "the cat sat on the" goes through tokens, embeddings, two attention blocks and the output, which predicts "mat".');
 setTimeout(()=>{$('#hint').classList.add('gone');},9000);
 window.__tf={total:()=>TOTAL,cam(p,t){camera.position.set(...p);controls.target.set(...t);fly.t=1;},steps:STEPS,stations:STATIONS,go,select,setPhase,model:M,setMode,view,W_,X_,
-  advance(sec){const n=Math.ceil(sec/0.05);for(let i=0;i<n;i++){flyN=0;if(fly.t<1){fly.t=Math.min(1,fly.t+0.05/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
+  advance(sec){const n=Math.ceil(sec/0.05);for(let i=0;i<n;i++){flyN=0;flatTick(0.05);if(fly.t<1){fly.t=Math.min(1,fly.t+0.05/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
     if(view.mode==='watch')watchTick(0.05*speed);else exploreTick(0.05*speed);ovTick(0.05*speed);}writeAll();writeChips();controls.update();renderer.render(scene,camera);labels();}};
 window.__tfReady=true;
 requestAnimationFrame(loop);
