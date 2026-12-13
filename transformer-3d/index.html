@@ -191,7 +191,7 @@ details.w summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0}
     <div class="labels" id="labels"></div>
     <div class="tip" id="tip" hidden></div>
     <div class="fallback" id="fallback" hidden></div>
-    <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom · hover a tile to read its number · bars in front are positive, behind the glass are negative</div>
+    <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom · hover a tile to read its number</div>
   </div>
   <div class="card" id="card" aria-live="polite">
     <div id="watch">
@@ -222,16 +222,13 @@ details.w summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0}
 <div class="read">
   <div class="wrap">
     <section id="how"><h2>How to use it</h2><ul>
-      <li><strong>Watch</strong> plays the whole forward pass like a video, one part at a time. Pause, step back or forward, or change the speed.</li>
-      <li><strong>Explore</strong> lets you stop at any part: pick it from the list or click it, then step through its input, the operation and its output. Every table shows the real numbers.</li>
-      <li>Drag to turn, scroll or pinch to zoom, hover any tile to read it. <strong>Whole model</strong> shows everything at once.</li></ul></section>
+      <li><strong>Watch</strong> plays the model one part at a time. Pause, step or change the speed.</li>
+      <li><strong>Explore</strong> shows any part's input, operation and output with the real numbers. <strong>Back to step</strong> or Esc returns to Watch.</li>
+      <li><strong>3D</strong>: bar height is the size of a number; positive bars stand in front of the glass, negative ones behind. <strong>Matrix</strong> lays them flat with the numbers.</li></ul></section>
     <section id="toy"><h2>The toy model</h2>
-      <p>A decoder-only transformer, the GPT shape, shrunk so every matrix fits: <strong>12 words</strong>, <strong>8 numbers per token</strong>, <strong>2 attention heads</strong> of 4, a feed-forward width of 16 and <strong>2 layers</strong>. Real models use about 100,000 tokens, thousands of numbers per token and 30 to 120 layers, but the steps are the same.</p>
-      <p>The weights are random (seeded), so the numbers mean nothing yet. Only the embedding of "mat" is set so this toy predicts it; a trained model learns that. Normalization comes after each part, as in the 2017 paper, and there are no bias terms.</p></section>
-    <section id="why"><h2>Why 3D here</h2>
-      <p>A transformer is a long chain of matrices. Flat diagrams either show the whole chain and hide the numbers, or show the numbers and lose the chain. Here the chain is one camera path: you can stop anywhere, see every number of that part, and still see the wires coming in and going out. Tile height is the size of a number, colour is its sign.</p></section>
+      <p>12 words, 8 numbers per token, 2 attention heads of 4, a feed-forward width of 16 and 2 layers. Real models are far larger, with the same steps.</p>
+      <p>The weights are random; only the embedding of "mat" is set so the toy predicts it.</p></section>
   </div>
-  <footer>Prototype for ML Scratchpad. Drawn with three.js in your browser; every number is computed on this page.</footer>
 </div>
 <script>
 /* theme first, so the page never flashes the wrong colours */
