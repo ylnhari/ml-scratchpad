@@ -1531,7 +1531,7 @@ function setKVDtype(v) {
     { m: '(none)', src: 'config', ex: 'Qwen3-32B, gemma-4-31B-it, gpt-oss-120b, DeepSeek-V3.2', desc: 'KV geometry parsed directly from the model’s own HuggingFace config.json.' },
     { m: '°', src: 'mirror', ex: 'Llama-3.1-8B-Instruct, Llama-3.3-70B-Instruct', desc: 'Original HuggingFace repo is gated; config read from an ungated same-architecture mirror.' },
     { m: '†', src: 'estimate', ex: 'plamo-3-nict-31b-base', desc: 'Gated with no public mirror; layer and head counts hand-sourced from model documentation.' },
-    { m: '‡', src: 'proxy', ex: 'Missing geometry fallback', desc: 'Rough guess from total parameters × tokens × 3.3e-6; ignores GQA/MLA and over-counts MoE.' },
+    { m: '‡', src: 'proxy', ex: 'any model with no geometry', desc: 'Rough guess from total parameters × tokens × 3.3e-6; ignores GQA/MLA and over-counts MoE.' },
     { m: '—', src: 'none', ex: 'GLM-Image, stable-diffusion-3.5-medium', desc: 'Single-pass diffusion / generative models with no autoregressive KV cache at any context.' }
   ];
   function render() {
