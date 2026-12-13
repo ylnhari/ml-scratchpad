@@ -227,7 +227,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
       <button class="btn solid" id="theme-btn" type="button" aria-label="Toggle color theme">Theme: Auto</button>
     </div>
     <p class="dek">How <a href="https://ylnhari.github.io/vllm-model-chooser">vLLM Model Chooser</a> (<a href="https://github.com/ylnhari/vllm-model-chooser">GitHub</a>) decides whether a large language model (LLM) actually fits on a graphics processing unit (GPU) setup under vLLM — combining model weights, memory budget, key/value cache geometry, and hardware format compatibility.</p>
-    <p class="snap-note">The figures on this page are calculated in your browser from six models taken from the chooser's dataset (12 Dec 2026). The live tool covers 135 models.</p>
+    <p class="snap-note">The figures on this page are calculated in your browser from six models taken from the chooser's dataset (12 Dec 2026). The live tool covers 137 models.</p>
     <div class="legend" aria-label="Color key">
       <span><i class="sw" style="background:var(--accent)"></i>Weights</span>
       <span><i class="sw" style="background:var(--g3)"></i>KV cache</span>
@@ -471,7 +471,7 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
   <ul class="cap">
     <li>The chooser's model data comes from three sources: <b>recipes.vllm.ai</b> (model inventory, parameter counts, context limits, variants), <b>HuggingFace <code>config.json</code></b> (KV attention geometry), and <b>vLLM supported-hardware docs</b> plus NVIDIA datasheets (GPU memory and format support).</li>
     <li>Five markers flag geometry confidence: <b>(none)</b> = own <code>config.json</code>, <b>°</b> = ungated mirror (for gated repos like Llama), <b>†</b> = hand-sourced estimate, <b>‡</b> = coarse parameter-count proxy, <b>—</b> = no KV cache (single-pass diffusion models).</li>
-    <li><b>Why there are no benchmark scores:</b> only <b>2 of 135</b> models publish structured evaluation results on HuggingFace, and those two use different, unnamed tasks. A score with no source would steer model choice without evidence, so the chooser shows none.</li>
+    <li><b>Why there are no benchmark scores:</b> only <b>2 of 137</b> models publish structured evaluation results on HuggingFace, and those two use different, unnamed tasks. A score with no source would steer model choice without evidence, so the chooser shows none.</li>
   </ul>
   <div class="fig">
     <div class="controls"><div class="seg" id="pr-seg"></div></div>
@@ -551,7 +551,7 @@ Headroom: 66.46 GB | Worst-case full-context concurrency: 7 reqs</pre>
 <section id="next">
   <div class="sh"><span class="n">→</span><h2>Links and companion pages</h2></div>
   <nav class="parts" aria-label="Links and companions" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-    <a href="https://ylnhari.github.io/vllm-model-chooser"><span>LIVE TOOL</span><b>vLLM Model Chooser</b><small>Filter all 135 models by GPU, count, context length, utilization, and FP8 KV dtype.</small></a>
+    <a href="https://ylnhari.github.io/vllm-model-chooser"><span>LIVE TOOL</span><b>vLLM Model Chooser</b><small>Filter all 137 models by GPU, count, context length, utilization, and FP8 KV dtype.</small></a>
     <a href="https://github.com/ylnhari/vllm-model-chooser"><span>SOURCE CODE</span><b>vllm-model-chooser repo</b><small>The fit logic, the model dataset and how it is built from vLLM recipes and HuggingFace configs.</small></a>
     <a href="https://ylnhari.github.io/blog/posts/2026-06-22-vllm-model-chooser/"><span>BLOG POST</span><b>Design write-up (June 2026)</b><small>The original design walkthrough. It used 0.95 utilization and a fixed 4 GB reserve; this page follows vLLM's 0.92 default.</small></a>
     <a href="../vllm-memory/visual/"><span>COMPANION</span><b>vLLM Memory, Visualized</b><small>Startup profiling, block tables, continuous batching scheduler, and preemption step by step.</small></a>
@@ -1551,10 +1551,10 @@ function setKVDtype(v) {
     } else {
       TX(svg, 10, 18, 'WHY THE CHOOSER SHOWS NO BENCHMARK SCORES', 10.5, 'fill:var(--muted);letter-spacing:.04em');
       R(svg, 10, 38, 740, 62, 'fill:var(--surface-2);stroke:var(--line)', { rx: 9 });
-      TX(svg, 24, 62, '135 MODELS IN LIVE TOOL', 12, 'font-weight:800');
+      TX(svg, 24, 62, '137 MODELS IN LIVE TOOL', 12, 'font-weight:800');
       R(svg, 24, 72, 712, 16, 'fill:var(--idle)', { rx: 4 });
-      R(svg, 24, 72, (2 / 135) * 712, 16, 'fill:var(--bad)', { rx: 4 });
-      TX(svg, 44, 84, 'Only 2 of 135 publish structured HuggingFace evals, and on different, unnamed tasks', 10.5, 'font-weight:700;fill:var(--bad)');
+      R(svg, 24, 72, (2 / 137) * 712, 16, 'fill:var(--bad)', { rx: 4 });
+      TX(svg, 44, 84, 'Only 2 of 137 publish structured HuggingFace evals, and on different, unnamed tasks', 10.5, 'font-weight:700;fill:var(--bad)');
       R(svg, 10, 120, 740, 104, 'fill:var(--surface-2);stroke:var(--bad);stroke-width:1.5', { rx: 10 });
       TX(svg, 24, 146, 'RULE: EVERY NUMBER NEEDS A SOURCE', 11, 'font-weight:800;fill:var(--bad)');
       wrapText(svg, 24, 172, 'A score with no verifiable source would still sort models and steer hardware picks. Without a source it misleads, so memory, format and context are the only inputs to the fit.', 88, 12, 18, 'font-weight:600');
