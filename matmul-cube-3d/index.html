@@ -134,27 +134,12 @@ footer{max-width:1100px;margin:0 auto;padding:0 24px 40px;font-size:13px;color:v
 
 <div class="read">
   <div class="wrap">
-    <section id="why-3d">
-      <h3>Why this page is 3D</h3>
-      <p>A matrix multiply has <strong>three axes at once</strong>: i (rows of C), j (columns of C) and k, the shared dimension that gets added away. A flat drawing hides k inside each dot product.</p>
-      <p>As a cube, k becomes depth you can see, and k is exactly the axis the graphics processing unit (GPU) walks along. Tiling, reuse and the K-loop are all shapes in that cube.</p>
-    </section>
-    <section id="when-3d">
-      <h3>When 3D earns its place</h3>
-      <ul>
-        <li><strong>Three real axes</strong> that act together, like i, j and k here.</li>
-        <li><strong>A physical object</strong> whose layout matters: a chip, memory next to the die, a rack.</li>
-        <li><strong>Zooming across scales</strong> while keeping your place.</li>
-      </ul>
-      <p>Charts, timelines and tables stay flat. So does anything whose third axis is only copies of the same thing.</p>
-    </section>
     <section id="go-deeper">
       <h3>Go deeper</h3>
       <p>The flat version of this walk, with the numbers for one H100, is <a href="../gpu-stack-visualized/#gemm">GPU Stack: one matrix multiply on the chip</a>. Whether a kernel is limited by math or by memory is in <a href="../gpu-stack-visualized/#roofline">the roofline</a>.</p>
-      <p>The cube picture comes from PyTorch's <a href="https://pytorch.org/blog/inside-the-matrix/">Inside the Matrix</a>. The studio look and the "walls and volume" tensor core come from Branch Education's video on how AI processors work.</p>
     </section>
   </div>
-  <footer>Prototype for 3D pages on <a href="../">ML Scratchpad</a>. Drawn with three.js in your browser; nothing is pre-rendered.</footer>
+  <footer>Cube picture after PyTorch's <a href="https://pytorch.org/blog/inside-the-matrix/">Inside the Matrix</a>. Part of <a href="../">ML Scratchpad</a>.</footer>
 </div>
 
 <script>/* if the 3D library cannot be downloaded, say so instead of showing an empty stage */
