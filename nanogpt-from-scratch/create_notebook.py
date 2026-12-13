@@ -98,6 +98,8 @@ idx (B,T) ─▶ token_emb + pos_emb ─▶ [Block × n_layer] ─▶ LayerNorm 
 
 `B` = batch (how many sequences at once), `T` = context length, `C` = embedding width,
 `V` = vocab size. Watch how the shape flows from integer tokens to a distribution over `V`.
+
+[See a tiny model like this in 3D](https://ylnhari.github.io/ml-3d/transformer/).
 """))
 cells.append(code(r"""model = GPT(tok.vocab_size, block_size=16, n_embd=64, n_head=4, n_layer=2, seed=1337)
 

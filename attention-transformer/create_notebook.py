@@ -20,6 +20,8 @@ cells.append(md(r"""# Attention Is All You Need — Step-by-Step Visual Guide
 **Goal:** Take one sentence and walk every word through the full transformer encoder step by step.
 See every matrix. Plot every transformation. Understand *why* each piece exists.
 
+**In 3D:** [a tiny transformer you can turn and step through](https://ylnhari.github.io/ml-3d/transformer/).
+
 By the end you will know:
 - What "attention" actually computes — as a matrix operation you can trace by hand
 - Why random rotation / scaling matters (sqrt d_k)
