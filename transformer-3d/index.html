@@ -1101,14 +1101,16 @@ function labels(){
   FR++;labelsInner();
   for(const id in LB){const e=LB[id];if(e._on&&e._seen!==FR){e.style.visibility='hidden';e._on=false;}}
 }
-function labelsInner(){
+let OVX=-1e9;
+function labelsInner(){OVX=-1e9;
   const f=view.focus,ov=view.overview,multi=false;
   const near=i=>!ov&&i===f;
   STATIONS.forEach((st,i)=>{
     const reached=!st.hidden,isF=near(i)&&reached,show=reached||st.mats.some(m=>m.learned);
     /* the title of each part: the neighbours of the focused part, or all in the whole-model view */
     const nb=Math.abs(i-f)===1&&f>=0;const showT=(ov&&reached)||(!multi&&nb&&reached)||(multi&&isF);
-    if(showT){const e=lab('st'+i,'st',st.title);if(!e.onclick)e.onclick=()=>{setMode('explore');select(i,'out');};
+    let skipT=false;if(showT&&ov){PV.set((st.box.min.x+st.box.max.x)/2,st.box.max.y+0.9,0.2).project(camera);const sx=(PV.x+1)/2*W;if(Math.abs(sx-OVX)<118)skipT=true;else OVX=sx;}
+    if(showT&&!skipT){const e=lab('st'+i,'st',st.title);if(!e.onclick)e.onclick=()=>{setMode('explore');select(i,'out');};
       place(e,tv.set((st.box.min.x+st.box.max.x)/2,st.box.max.y+0.9,0.2),true,ov||multi?1:0.75);}
     if(ov&&reached&&(i===0||STATIONS[i-1].grp!==st.grp))place(lab('g'+i,'grp2',st.grp),tv.set(st.box.min.x+2,9.2,0),true);
     if(!isF||multi)return;
@@ -1248,7 +1250,7 @@ if(!fromHash()){go(0,true);}
 camera.position.copy(fly.p1);controls.target.copy(fly.t1);fly.t=1;
 canvas.setAttribute('aria-label','3D view of a tiny transformer: the sentence "the cat sat on the" goes through tokens, embeddings, two attention blocks and the output, which predicts "mat".');
 setTimeout(()=>{$('#hint').classList.add('gone');},9000);
-window.__tf={steps:STEPS,stations:STATIONS,go,select,setPhase,model:M,setMode,view,W_,X_,
+window.__tf={total:()=>TOTAL,cam(p,t){camera.position.set(...p);controls.target.set(...t);fly.t=1;},steps:STEPS,stations:STATIONS,go,select,setPhase,model:M,setMode,view,W_,X_,
   advance(sec){const n=Math.ceil(sec/0.05);for(let i=0;i<n;i++){flyN=0;if(fly.t<1){fly.t=Math.min(1,fly.t+0.05/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
     if(view.mode==='watch')watchTick(0.05*speed);else exploreTick(0.05*speed);}writeAll();writeChips();controls.update();renderer.render(scene,camera);labels();}};
 window.__tfReady=true;
