@@ -949,9 +949,8 @@ function camBox(st,p){
   return st.box;
 }
 function overviewView(){
-  const b=new THREE.Box3(new THREE.Vector3(0,-5,0),new THREE.Vector3(TOTAL,5,1));
-  const dir=new THREE.Vector3(-0.62,0.42,0.66).normalize(),c=new THREE.Vector3(TOTAL*0.36,-1,0);
-  return {pos:dir.multiplyScalar(TOTAL*0.42).add(c),tgt:c};
+  const b=new THREE.Box3(new THREE.Vector3(-1,-4.5,0),new THREE.Vector3(TOTAL,4.5,1));
+  return fitBox(b,new THREE.Vector3(-0.22,0.5,0.84).normalize(),0.92);
 }
 
 /* ============================================================
