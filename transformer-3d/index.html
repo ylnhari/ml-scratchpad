@@ -948,9 +948,16 @@ function camBox(st,p){
     if(p<0.42)return matsBox([st.H1,st.W1,st.Pre]);if(p<0.6)return matsBox([st.Pre,st.Act]);return matsBox([st.Act,st.W2,st.F]);}
   return st.box;
 }
-function overviewView(){
-  const b=new THREE.Box3(new THREE.Vector3(-1,-4.5,0),new THREE.Vector3(TOTAL,4.5,1));
-  return fitBox(b,new THREE.Vector3(-0.22,0.5,0.84).normalize(),0.92);
+function overviewView(){const T=TOTAL;return {pos:new THREE.Vector3(T*0.12,T*0.2,T*0.34),tgt:new THREE.Vector3(T*0.56,-1,0)};}
+/* whole model: a slow dolly along the row, then a pull-back to the full map */
+const OV={t:-1};
+function ovAt(u){const tgt=new THREE.Vector3(lerp(3,TOTAL-4,u),-0.5,0);return {pos:tgt.clone().add(new THREE.Vector3(-9,8,22)),tgt};}
+function ovTick(dt){
+  if(OV.t<0)return;if(!view.overview||userMoved){OV.t=-1;return;}
+  if(fly.t<1)return;
+  OV.t+=dt/16;const u=Math.min(1,OV.t),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2,v=ovAt(e);
+  camera.position.copy(v.pos);controls.target.copy(v.tgt);
+  if(OV.t>=1){OV.t=-1;flyTo(overviewView(),2.2);}
 }
 
 /* ============================================================
@@ -1188,7 +1195,7 @@ function loop(now){
   const dt=Math.min(0.05,lastT?(now-lastT)/1000:0.016)*speed;lastT=now;
   flyN=0;
   if(fly.t<1){fly.t=Math.min(1,fly.t+dt/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
-  if(view.mode==='watch')watchTick(dt);else exploreTick(dt);
+  if(view.mode==='watch')watchTick(dt);else exploreTick(dt);ovTick(dt);
   flyMesh.count=flyN;if(flyN){flyMesh.instanceMatrix.needsUpdate=true;flyMesh.instanceColor.needsUpdate=true;}
   writeAll();writeChips();
   /* particles on the wires in and out of the focused part */
@@ -1231,7 +1238,7 @@ function setMode(m){
 }
 $('#m-watch').onclick=()=>setMode('watch');
 $('#m-explore').onclick=()=>{if(view.mode==='explore')return;const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
-$('#whole').onclick=()=>{if(W_.playing)setPlaying(false);view.overview=true;view.focus=-1;if(view.mode==='watch')view.reached=Math.max(view.reached,STATIONS.length-1);applyState();flyTo(overviewView(),1.8);};
+$('#whole').onclick=()=>{if(W_.playing)setPlaying(false);view.overview=true;view.focus=-1;if(view.mode==='watch')view.reached=Math.max(view.reached,STATIONS.length-1);applyState();userMoved=false;OV.t=0;flyTo(ovAt(0),1.6);};
 function setTheme(t){root.dataset.theme=t;$('#theme').textContent=t==='dark'?'Light':'Dark';try{localStorage.setItem('tf3d-theme',t)}catch(e){}readColours();MATS.forEach(m=>m.dirty=true);}
 $('#theme').onclick=()=>setTheme(root.dataset.theme==='dark'?'light':'dark');
 setTheme((()=>{try{return localStorage.getItem('tf3d-theme')}catch(e){return null}})()||'dark');
@@ -1252,7 +1259,7 @@ canvas.setAttribute('aria-label','3D view of a tiny transformer: the sentence "t
 setTimeout(()=>{$('#hint').classList.add('gone');},9000);
 window.__tf={total:()=>TOTAL,cam(p,t){camera.position.set(...p);controls.target.set(...t);fly.t=1;},steps:STEPS,stations:STATIONS,go,select,setPhase,model:M,setMode,view,W_,X_,
   advance(sec){const n=Math.ceil(sec/0.05);for(let i=0;i<n;i++){flyN=0;if(fly.t<1){fly.t=Math.min(1,fly.t+0.05/fly.dur);const e=ease(fly.t);camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);}
-    if(view.mode==='watch')watchTick(0.05*speed);else exploreTick(0.05*speed);}writeAll();writeChips();controls.update();renderer.render(scene,camera);labels();}};
+    if(view.mode==='watch')watchTick(0.05*speed);else exploreTick(0.05*speed);ovTick(0.05*speed);}writeAll();writeChips();controls.update();renderer.render(scene,camera);labels();}};
 window.__tfReady=true;
 requestAnimationFrame(loop);
 </script>
