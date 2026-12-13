@@ -1216,7 +1216,7 @@ function loop(now){
    ============================================================ */
 STEPS.forEach((S,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',`Step ${i+1}: ${S.title}`);b.title=S.title;b.onclick=()=>{userMoved=false;go(i);};$('#dots').appendChild(b);});
 $('#play').onclick=()=>{setMode('watch');setPlaying(!W_.playing);};
-$('#next').onclick=()=>{userMoved=false;go(W_.step+1);};
+$('#next').onclick=()=>{userMoved=false;go(view.overview?W_.step:W_.step+1);};
 $('#back').onclick=()=>{userMoved=false;go(W_.step-1);};
 $('#inspect').onclick=()=>{const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
 KVseg($('#speed'),[{l:'0.5×',v:0.5},{l:'1×',v:1},{l:'2×',v:2}],1,v=>{speed=v;});
@@ -1238,7 +1238,9 @@ function setMode(m){
 }
 $('#m-watch').onclick=()=>setMode('watch');
 $('#m-explore').onclick=()=>{if(view.mode==='explore')return;const sts=stepStations(W_.step);setMode('explore');select(sts[0].idx,'in');};
-$('#whole').onclick=()=>{if(W_.playing)setPlaying(false);view.overview=true;view.focus=-1;if(view.mode==='watch')view.reached=Math.max(view.reached,STATIONS.length-1);applyState();userMoved=false;OV.t=0;flyTo(ovAt(0),1.6);};
+$('#whole').onclick=()=>{if(W_.playing)setPlaying(false);view.overview=true;view.focus=-1;if(view.mode==='watch')view.reached=Math.max(view.reached,STATIONS.length-1);applyState();userMoved=false;OV.t=0;flyTo(ovAt(0),1.6);
+  if(view.mode==='watch'){$('#w-kick').textContent='Whole model';$('#w-title').textContent='The whole model, end to end';
+    $('#w-body').innerHTML='The camera flies from the words to the prediction: tokens, embeddings, two transformer layers and the output. Drag to look around, or press Next to go part by part.';$('#w-eq').textContent='text → tokens → layer 1 → layer 2 → next word';}};
 function setTheme(t){root.dataset.theme=t;$('#theme').textContent=t==='dark'?'Light':'Dark';try{localStorage.setItem('tf3d-theme',t)}catch(e){}readColours();MATS.forEach(m=>m.dirty=true);}
 $('#theme').onclick=()=>setTheme(root.dataset.theme==='dark'?'light':'dark');
 setTheme((()=>{try{return localStorage.getItem('tf3d-theme')}catch(e){return null}})()||'dark');
