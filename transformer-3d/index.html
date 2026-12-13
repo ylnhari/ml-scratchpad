@@ -663,7 +663,7 @@ const PV=new THREE.Vector3();let FR=0;
 function place(e,v,show,op){
   if(!show){if(e._on){e.style.visibility='hidden';e._on=false;}return;}
   e._seen=FR;
-  PV.copy(v).project(camera);const x=(PV.x+1)/2*W,y=(1-PV.y)/2*Hh,ok=PV.z<1&&x>-60&&x<W+60&&y>-30&&y<Hh+30;
+  PV.copy(v).project(camera);const x=(PV.x+1)/2*W,y=(1-PV.y)/2*Hh,ok=PV.z<1&&x>-60&&x<W+60&&y>56&&y<Hh+30;
   e.style.visibility=ok?'visible':'hidden';e._on=ok;e.style.left=x+'px';e.style.top=y+'px';e.style.opacity=op===undefined?'':op;
 }
 
