@@ -456,5 +456,85 @@
       "gpt",
       "numpy"
     ]
+  },
+  {
+    "path": "classical-ml/linear-regression/",
+    "title": "Linear Regression: from data to a model",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Fit a line by gradient descent, watch the loss surface in 3D, then add ridge and lasso.",
+    "category": "classical",
+    "keywords": [
+      "mse",
+      "gradient descent",
+      "loss surface",
+      "ridge",
+      "lasso",
+      "least squares",
+      "r squared"
+    ]
+  },
+  {
+    "path": "classical-ml/logistic-regression/",
+    "title": "Logistic and Softmax Regression",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Turn scores into probabilities, train on log loss, and see the probability surface in 3D.",
+    "category": "classical",
+    "keywords": [
+      "sigmoid",
+      "log loss",
+      "cross-entropy",
+      "softmax",
+      "decision boundary",
+      "threshold",
+      "classification"
+    ]
+  },
+  {
+    "path": "classical-ml/decision-trees/",
+    "title": "Decision Trees and Random Forests",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Grow a tree split by split with Gini and entropy, then average many trees into a forest.",
+    "category": "classical",
+    "keywords": [
+      "gini",
+      "entropy",
+      "information gain",
+      "random forest",
+      "bagging",
+      "split"
+    ]
+  },
+  {
+    "path": "classical-ml/gradient-boosting/",
+    "title": "Gradient Boosting: XGBoost, LightGBM, CatBoost",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Add small trees that each fit the gradient, with leaf weights, split gain and early stopping.",
+    "category": "classical",
+    "keywords": [
+      "xgboost",
+      "lightgbm",
+      "catboost",
+      "gbdt",
+      "hessian",
+      "early stopping",
+      "learning rate",
+      "boosting"
+    ]
   }
 ]

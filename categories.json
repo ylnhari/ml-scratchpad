@@ -33,5 +33,10 @@
     "id": "systems",
     "title": "GPUs and production systems",
     "desc": "The hardware stack under the models, and how to test services under load."
+  },
+  {
+    "id": "classical",
+    "title": "Classical ML",
+    "desc": "Regression, classification and boosting on small tables: from raw rows to a trained model, one step at a time."
   }
 ]

@@ -362,3 +362,35 @@ The hardware stack under the models, and how to test services under load.
   - [18 One inference step, kernel by kernel](https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/#timeline)
   - [19 One training step on many GPUs](https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/#trainstep)
   - [→ Next: the model side](https://ylnhari.github.io/ml-scratchpad/gpu-stack-visualized/#next-llm)
+
+## Classical ML
+
+Regression, classification and boosting on small tables: from raw rows to a trained model, one step at a time.
+
+- [Linear Regression: from data to a model](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/) (interactive): Fit a line by gradient descent, watch the loss surface in 3D, then add ridge and lasso.
+  - [Start with observations.](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/#data)
+  - [Make a guess.](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/#model)
+  - [Put a cost on being wrong.](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/#loss)
+  - [Let the errors steer.](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/#training)
+  - [Read the fitted line.](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/#result)
+  - [Shrink the slope.](https://ylnhari.github.io/ml-scratchpad/classical-ml/linear-regression/#regularization)
+- [Logistic and Softmax Regression](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/) (interactive): Turn scores into probabilities, train on log loss, and see the probability surface in 3D.
+  - [Start with observations.](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/#data)
+  - [Squash a score into a probability.](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/#model)
+  - [Turn likelihood into log loss.](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/#loss)
+  - [Let the errors steer.](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/#training)
+  - [See the fitted probability surface.](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/#result)
+  - [Three classes: softmax and cross-entropy.](https://ylnhari.github.io/ml-scratchpad/classical-ml/logistic-regression/#softmax)
+- [Decision Trees and Random Forests](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/) (interactive): Grow a tree split by split with Gini and entropy, then average many trees into a forest.
+  - [Start with observations.](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/#data)
+  - [Cut along one feature at a time.](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/#model)
+  - [Score every candidate split.](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/#loss)
+  - [Grow the tree one split at a time.](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/#training)
+  - [Watch depth overfit held-out seeds.](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/#result)
+  - [Average bootstrap trees into a forest.](https://ylnhari.github.io/ml-scratchpad/classical-ml/decision-trees/#forest)
+- [Gradient Boosting: XGBoost, LightGBM, CatBoost](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/) (interactive): Add small trees that each fit the gradient, with leaf weights, split gain and early stopping.
+  - [Same seeds, now boosted.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#data)
+  - [Add scaled trees to a base guess.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#model)
+  - [Each tree fits the negative gradient.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#loss)
+  - [Grow the ensemble one round at a time.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#training)
+  - [Read the stopping point and compare libraries.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#result)
