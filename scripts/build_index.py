@@ -28,8 +28,8 @@ def interactive(src):
         h2 = re.search(r"<h2[^>]*>(.*?)</h2>", body, flags=re.S)
         if not h2 or sid in ("next", "next-vllm", "sources", "x-glossary", "glossary"):
             continue
-        num = re.search(r'<span class="n">([^<]+)</span>', body)
-        cap = re.search(r'<ul class="cap[^"]*">(.*?)</ul>', body, flags=re.S) or re.search(r'<p class="cap">(.*?)</p>', body, flags=re.S)
+        num = re.search(r'<span class="(?:n|number)">([^<]+)</span>', body)
+        cap = re.search(r'<ul class="cap[^"]*">(.*?)</ul>', body, flags=re.S) or re.search(r'<p class="cap">(.*?)</p>', body, flags=re.S) or re.search(r'<p class="intro">(.*?)</p>', body, flags=re.S)
         out.append({"type": "section", "id": sid, "num": text(num.group(1)) if num else "",
                     "heading": text(h2.group(1)), "text": clip(text(cap.group(1)) if cap else "", 1000)})
     for m in re.finditer(r'<div class="gl-i" id="([^"]+)"><dt>(.*?)</dt><dd>(.*?)</dd>', src, flags=re.S):
