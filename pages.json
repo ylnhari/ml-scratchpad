@@ -559,5 +559,30 @@
       "bias variance",
       "polynomial degree"
     ]
+  },
+  {
+    "path": "classical-ml/metrics/",
+    "title": "Metrics, Thresholds and Class Imbalance",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Slide a threshold over rare-fraud scores and watch the confusion matrix, ROC and precision–recall curves, and the cheapest cutoff.",
+    "category": "classical",
+    "keywords": [
+      "confusion matrix",
+      "precision",
+      "recall",
+      "f1",
+      "specificity",
+      "roc curve",
+      "auc",
+      "precision-recall",
+      "threshold",
+      "class imbalance",
+      "cost-sensitive",
+      "accuracy paradox"
+    ]
   }
 ]

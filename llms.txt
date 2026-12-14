@@ -401,3 +401,10 @@ Regression, classification and boosting on small tables: from raw rows to a trai
   - [04 Step through how the rows are split.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#training)
   - [05 Catch silent data leakage.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#leakage)
   - [06 Trust the honest check.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#result)
+- [Metrics, Thresholds and Class Imbalance](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/) (interactive): Slide a threshold over rare-fraud scores and watch the confusion matrix, ROC and precision–recall curves, and the cheapest cutoff.
+  - [01 Start with scored transactions.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#data)
+  - [02 Slide the threshold to count hits and misses.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#model)
+  - [03 See why accuracy misleads on rare fraud.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#loss)
+  - [04 Trace the curves and pick the cheapest cutoff.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#training)
+  - [05 Change the positive rate and watch the two curves split.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#imbalance)
+  - [06 Choose the threshold and report the right metric.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#result)
