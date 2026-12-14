@@ -394,3 +394,10 @@ Regression, classification and boosting on small tables: from raw rows to a trai
   - [03 Each tree fits the negative gradient.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#loss)
   - [04 Grow the ensemble one round at a time.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#training)
   - [05 Read the stopping point and compare libraries.](https://ylnhari.github.io/ml-scratchpad/classical-ml/gradient-boosting/#result)
+- [Splits, Leakage and Overfitting](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/) (interactive): Watch validation error turn up as a model overfits, compare random, k-fold and time splits, and catch leakage.
+  - [01 Start with a daily sales series.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#data)
+  - [02 Bend the curve with polynomial degree.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#model)
+  - [03 Watch the train–validation gap open.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#loss)
+  - [04 Step through how the rows are split.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#training)
+  - [05 Catch silent data leakage.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#leakage)
+  - [06 Trust the honest check.](https://ylnhari.github.io/ml-scratchpad/classical-ml/validation/#result)

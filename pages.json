@@ -536,5 +536,28 @@
       "learning rate",
       "boosting"
     ]
+  },
+  {
+    "path": "classical-ml/validation/",
+    "title": "Splits, Leakage and Overfitting",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Watch validation error turn up as a model overfits, compare random, k-fold and time splits, and catch leakage.",
+    "category": "classical",
+    "keywords": [
+      "train test split",
+      "validation set",
+      "cross-validation",
+      "k-fold",
+      "time series split",
+      "data leakage",
+      "overfitting",
+      "underfitting",
+      "bias variance",
+      "polynomial degree"
+    ]
   }
 ]
