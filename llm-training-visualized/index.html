@@ -176,6 +176,17 @@ footer{max-width:1640px;margin:0 auto;padding:20px;color:var(--muted);font-size:
 .cap .mono{overflow-wrap:anywhere}
 svg text{font-variant-ligatures:none}
 pre.code{font:500 12.5px/1.55 var(--f-mono);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0 0;overflow-x:auto;white-space:pre}
+/* section 10: FSDP vs TP step-by-step figure */
+.fvt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fvt-panel{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.fvt-panel svg{width:100%;height:auto;display:block;min-width:0}
+.fvt-cap{margin:0;font:600 13px/1.4 var(--f-body);color:var(--ink);min-height:2.8em}
+.fvt-bottom{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font:600 13.5px/1.5 var(--f-body);color:var(--ink)}
+@keyframes fvtFlow{to{stroke-dashoffset:-18}}
+.fvt-flow{stroke-dasharray:5 4;animation:fvtFlow 1s linear infinite}
+@media (max-width:759px){.fvt-grid{grid-template-columns:1fr}.fvt-cap{min-height:0}}
+@media (max-width:500px){.fvt-panel{padding:8px}}
+@media (prefers-reduced-motion: reduce){.fvt-flow{animation:none!important}}
 </style>
 </head>
 <body>
@@ -380,14 +391,36 @@ pre.code{font:500 12.5px/1.55 var(--f-mono);background:var(--surface-2);border:1
   <div class="sh"><span class="n">10</span><h2>Multi-GPU strategies: what each GPU holds and what moves between them</h2></div>
   <ul class="cap">
     <li><b>Data parallel (DDP):</b> every GPU holds the full model and a different slice of the batch; gradients are averaged with an all-reduce after the backward pass. Simple, but each GPU needs the full 16 bytes per parameter.</li>
-    <li><b>ZeRO / FSDP:</b> still data parallel, but each GPU keeps only its shard of optimizer state, gradients and (at stage 3) weights, gathering full weights layer by layer just in time. The default for fine-tuning up to tens of billions of parameters.</li>
-    <li><b>Tensor parallel (TP):</b> split each matrix multiply across GPUs; needs very fast links, so stays inside one 8-GPU node. <b>Pipeline parallel (PP):</b> give each GPU a range of layers and stream micro-batches through. <b>Context parallel</b> splits very long sequences; <b>expert parallel</b> spreads a mixture-of-experts model's experts.</li>
+    <li><b>ZeRO-3 / FSDP:</b> stores ¼ of each layer per GPU, gathers full weights to run on different tokens, then frees them.</li>
+    <li><b>Tensor parallel (TP):</b> keeps ¼ of each layer per GPU, runs all GPUs on the same tokens, and exchanges partial outputs (needs fast NVLink).</li>
+    <li><b>Pipeline parallel (PP):</b> gives each GPU a range of layers and streams micro-batches through. <b>Context parallel</b> splits long sequences; <b>expert parallel</b> spreads MoE experts.</li>
     <li>Large runs combine them: GPUs = DP × TP × PP (× CP). The <a href="https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#par-dp">inference page</a> animates each split's tensor shapes.</li>
   </ul>
   <div class="fig">
     <div class="controls"><div class="seg" id="pa-seg"></div></div>
     <div class="svgbox"><svg id="pa-svg" viewBox="0 0 760 360" role="img" aria-label="What each of four GPUs holds under a strategy"></svg></div>
     <div class="note" id="pa-note"></div>
+  </div>
+  <div class="fig" id="fvt-fig">
+    <h3 class="sub-h" style="margin:0 0 10px">FSDP vs tensor parallel, one layer step by step</h3>
+    <div class="controls">
+      <div class="seg" id="fvt-steps" role="group" aria-label="Step"></div>
+      <button type="button" class="btn solid" id="fvt-step">Step →</button>
+      <button type="button" class="btn solid" id="fvt-run" aria-pressed="false">Run</button>
+      <button type="button" class="btn solid" id="fvt-reset">Reset</button>
+    </div>
+    <div class="fvt-grid">
+      <div class="fvt-panel">
+        <svg id="fvt-fsdp" viewBox="0 0 344 404" role="img" aria-label="FSDP step-by-step on four GPUs for one linear layer Y equals X times W"></svg>
+        <p class="fvt-cap" id="fvt-fsdp-cap"></p>
+      </div>
+      <div class="fvt-panel">
+        <svg id="fvt-tp" viewBox="0 0 344 404" role="img" aria-label="Tensor parallel step-by-step on four GPUs for one linear layer Y equals X times W"></svg>
+        <p class="fvt-cap" id="fvt-tp-cap"></p>
+      </div>
+    </div>
+    <div class="fvt-bottom">FSDP moves weights, each GPU computes the whole layer on different tokens. Tensor parallel moves activations, each GPU computes part of the layer on the same tokens.</div>
+    <p class="cap" style="margin-top:10px;max-width:none">Shown here: one layer alone. In a transformer block a column-split layer feeds a row-split one, so the gather is skipped and each attention or MLP part needs one all-reduce: 2 per block forward, 2 backward.</p>
   </div>
 </section>
 
@@ -840,23 +873,136 @@ const fmtT=h=>h<1/60?Math.round(h*3600)+' s':h<1?Math.round(h*60)+' min':h<48?h.
   const svg=$('#pa-svg');let m='ddp';
   const INFO={ddp:{n:'Every GPU holds all 4 layers plus their full gradients and Adam state; each gets a different quarter of the batch. After backward, an all-reduce averages gradients so all copies stay identical.',c:'all-reduce gradients once per step'},
     z3:{n:'Each GPU owns a quarter of every tensor (shown by colour). Before computing a layer, GPUs all-gather its weights, use them, and free them. After backward, a reduce-scatter leaves each GPU with the summed gradients for its own quarter, and it updates only that quarter.',c:'all-gather weights per layer, reduce-scatter gradients'},
-    tp:{n:'Each matrix multiply is split column- or row-wise across the 4 GPUs, so each holds a quarter of every layer. All 4 work on the same batch and exchange partial results (an all-reduce) twice per layer in the forward pass and twice in the backward: very chatty, so it needs NVLink inside one node.',c:'2 all-reduces per layer forward, 2 backward'},
+    tp:{n:'Each matrix multiply is split column- or row-wise across the 4 GPUs, so each holds a quarter of every layer. All 4 work on the same batch and exchange partial results (an all-reduce) twice per block in the forward pass and twice in the backward: very chatty, so it needs NVLink inside one node.',c:'2 all-reduces per block forward, 2 backward'},
     pp:{n:'Each GPU holds one whole layer (a "stage"). The batch is cut into micro-batches that flow GPU 1 → 4 forward and back again; while GPU 2 works on micro-batch 1, GPU 1 starts micro-batch 2. Idle time at start and end is the pipeline bubble.',c:'send activations to the next stage'}};
   function render(){clear(svg);TX(svg,10,18,'FOUR GPUs, A 4-LAYER MODEL: WHAT EACH GPU HOLDS',10.5,'fill:var(--muted);letter-spacing:.04em');
-    const cw=170,x0=30,gap=12,rowsY={d:60,w:112,g:206,o:258};
-    [['d','data'],['w','weights'],['g','grads'],['o','Adam']].forEach(([k,l])=>{T(svg,16,rowsY[k]+(k==='w'?42:20),l,{'text-anchor':'middle',transform:`rotate(-90 16 ${rowsY[k]+(k==='w'?42:20)})`,style:'font-size:10.5px;fill:var(--muted)'});});
-    for(let g=0;g<4;g++){const x=x0+g*(cw+gap);R(svg,x,30,cw,290,'fill:var(--surface-2)',{rx:10});TM(svg,x+cw/2,48,'GPU '+(g+1),12.5,'font-weight:800');
-      /* data */const dq=m==='ddp'||m==='z3';R(svg,x+10,rowsY.d,cw-20,32,`fill:${dq?G(g):'var(--g0)'};opacity:${dq?1:.6}`,{rx:5});TM(svg,x+cw/2,rowsY.d+21,dq?'batch quarter '+(g+1):m==='tp'?'same full batch':'micro-batches',11.5,'font-weight:700;'+ON);
-      /* weights: 4 layers */for(let l=0;l<4;l++){const y=rowsY.w+l*22;let segs;
-        if(m==='ddp')segs=[[0,1,'var(--g0)',1]];else if(m==='z3')segs=[0,1,2,3].map(q=>[q/4,1/4,G(q),q===g?1:.15]);else if(m==='tp')segs=[0,1,2,3].map(q=>[q/4,1/4,G(q),q===g?1:.08]);else segs=[[0,1,G(l),l===g?1:.08]];
-        segs.forEach(([a,w,c,o])=>R(svg,x+10+a*(cw-20),y,w*(cw-20)-1,18,o===1?`fill:${c};${A(l*.03)}`:'fill:var(--surface);stroke:var(--line);stroke-dasharray:3 2',{rx:3}));TX(svg,x+14,y+13,'L'+(l+1),10.5,'font-weight:800;'+((m==='ddp'||m==='pp'&&l===g||m!=='pp'&&g===0)?ON:'fill:var(--muted)'));}
-      ['g','o'].forEach(k=>{const y=rowsY[k];let frac,c;if(m==='ddp'){frac=[0,1];c='var(--g1)';}else if(m==='z3'){frac=[g/4,1/4];c=G(g);}else{frac=[0,1];c='var(--g1)';}
-        R(svg,x+10,y,cw-20,32,'fill:var(--surface)',{rx:5});R(svg,x+10+frac[0]*(cw-20),y,frac[1]*(cw-20),32,`fill:${c};opacity:${k==='o'?.75:1}`,{rx:5});
-        TM(svg,x+cw/2,y+21,m==='ddp'?'full copy':m==='z3'?'own quarter':m==='tp'?'for its quarter':'for its layer',11,`font-weight:700;${m==='z3'?'fill:var(--ink)':ON}`);});
-      if(g<3){const ax=x+cw+1;if(m==='pp')arrow(svg,ax,rowsY.w+44,ax+gap-1,rowsY.w+44,'var(--accent)');}}
-    const pb=[ 'ddp','z3','tp','pp'].indexOf(m);R(svg,x0,330,4*cw+3*gap,24,'fill:var(--accent-soft)',{rx:6});TM(svg,x0+(4*cw+3*gap)/2,346,'communication: '+INFO[m].c,12.5,'font-weight:800');
+    const cw=174,x0=26,gap=10,rowsY={d:58,w:100,g:214,o:262};
+    [['d','data'],['w','weights'],['g','grads'],['o','Adam']].forEach(([k,l])=>{const cy=k==='w'?149:rowsY[k]+15;T(svg,14,cy,l,{'text-anchor':'middle',transform:`rotate(-90 14 ${cy})`,style:'font-size:10.5px;fill:var(--muted)'});});
+    for(let g=0;g<4;g++){const x=x0+g*(cw+gap);R(svg,x,30,cw,280,'fill:var(--surface-2)',{rx:10});TM(svg,x+cw/2,48,'GPU '+(g+1),12.5,'font-weight:800');
+      /* data */const dq=m==='ddp'||m==='z3';R(svg,x+10,rowsY.d,cw-20,30,`fill:${dq?G(g):'var(--g0)'};opacity:${dq?1:.6}`,{rx:5});TM(svg,x+cw/2,rowsY.d+20,dq?'batch quarter '+(g+1):m==='tp'?'same full batch':'micro-batches',11.5,'font-weight:700;'+ON);
+      /* weights: 4 layers */
+      if(m==='tp'){
+        const mw=(cw-20-10)/2,mh=34,colW=(mw-3)/4;
+        for(let l=0;l<4;l++){const mx=x+10+(l%2)*(mw+10),my=rowsY.w+Math.floor(l/2)*(mh+8);
+          for(let q=0;q<4;q++){const cx=mx+q*(colW+1),on=q===g;R(svg,cx,my,colW,mh,on?`fill:${G(q)};${A(l*.03)}`:'fill:var(--surface);stroke:var(--line);stroke-dasharray:3 2',{rx:2});}
+          TM(svg,mx+g*(colW+1)+colW/2,my+21,'L'+(l+1),9.5,'font-weight:800;'+ON);}
+        TM(svg,x+cw/2,193,'always only this slice',10,'font-weight:700;fill:var(--ink)');
+      }else{
+        const lh=m==='z3'?15:17,stepY=m==='z3'?19:21;
+        for(let l=0;l<4;l++){const y=rowsY.w+l*stepY;let segs;
+          if(m==='ddp')segs=[[0,1,'var(--g0)',1]];else if(m==='z3')segs=[0,1,2,3].map(q=>[q/4,1/4,G(q),q===g?1:.15]);else segs=[[0,1,G(l),l===g?1:.08]];
+          segs.forEach(([a,w,c,o])=>R(svg,x+10+a*(cw-20),y,w*(cw-20)-1,lh,o===1?`fill:${c};${A(l*.03)}`:'fill:var(--surface);stroke:var(--line);stroke-dasharray:3 2',{rx:3}));
+          TX(svg,x+14,y+lh-4,'L'+(l+1),10,'font-weight:800;'+((m==='ddp'||m==='pp'&&l===g||m!=='pp'&&g===0)?ON:'fill:var(--muted)'));}
+        if(m==='z3'){TM(svg,x+cw/2,188,'stored shard',10,'font-weight:700;fill:var(--ink)');TM(svg,x+cw/2,200,'(gathered to full before use)',8.5,'fill:var(--muted)');}
+      }
+      ['g','o'].forEach(k=>{const y=rowsY[k];let frac,c;if(m==='ddp'){frac=[0,1];c='var(--g1)';}else if(m==='z3'||m==='tp'){frac=[g/4,1/4];c=G(g);}else{frac=[0,1];c=G(g);}
+        R(svg,x+10,y,cw-20,30,'fill:var(--surface)',{rx:5});R(svg,x+10+frac[0]*(cw-20),y,frac[1]*(cw-20),30,`fill:${c};opacity:${k==='o'?.75:1}`,{rx:5});
+        TM(svg,x+cw/2,y+20,m==='ddp'?'full copy':m==='z3'?'own quarter':m==='tp'?'for its slice':'for its layer',11,`font-weight:700;${m==='z3'||m==='tp'?'fill:var(--ink)':ON}`);});
+      if(g<3){const ax=x+cw+1;if(m==='pp')arrow(svg,ax,rowsY.w+42,ax+gap-1,rowsY.w+42,'var(--accent)');}}
+    R(svg,x0,322,4*cw+3*gap,24,'fill:var(--accent-soft)',{rx:6});TM(svg,x0+(4*cw+3*gap)/2,338,'communication: '+INFO[m].c,12.5,'font-weight:800');
     $('#pa-note').innerHTML=glink(INFO[m].n+(m==='z3'?' With ZeRO-3 each GPU stores a quarter of the 16 bytes per parameter, at the cost of about 1.5× DDP\'s communication.':''));}
   seg($('#pa-seg'),[{l:'Data parallel (DDP)',v:'ddp'},{l:'ZeRO-3 / FSDP',v:'z3'},{l:'Tensor parallel',v:'tp'},{l:'Pipeline parallel',v:'pp'}],m,v=>{m=v;render();});render();
+
+  /* FSDP vs TP step-by-step */
+  const fSvg=$('#fvt-fsdp'),tSvg=$('#fvt-tp'),fCap=$('#fvt-fsdp-cap'),tCap=$('#fvt-tp-cap');
+  const STEPS=[{l:'1. At rest',v:0},{l:'2. Before compute',v:1},{l:'3. Compute',v:2},{l:'4. After compute',v:3},{l:'5. Result',v:4}];
+  const CAPS={
+    fsdp:['1. At rest: each GPU stores ¼ of W and its own tokens X.',
+      '2. Before compute: all-gather weights so each GPU holds full W.',
+      '3. Compute: each GPU multiplies its own tokens by the full W.',
+      '4. After compute: the borrowed ¾ of W is freed; each GPU keeps its own output.',
+      '5. Result: ¼ of W stored; each GPU holds the output for its own tokens, ready for the next layer.'],
+    tp:['1. At rest: each GPU stores ¼ of W; all hold the same tokens X.',
+      '2. Before compute: weights stay put — nothing moves.',
+      '3. Compute: each GPU multiplies all tokens by its own slice of W.',
+      '4. After compute: the partial outputs are all-gathered across GPUs.',
+      '5. Result: ¼ of W stored; every GPU holds full Y for the next layer.']};
+  let fStep=0,fTimer=null;
+  function drawBands(p,x,y,s,horiz,onFn,animFn){
+    const d=(s-3)/4;
+    for(let q=0;q<4;q++){const bx=horiz?x:x+q*(d+1),by=horiz?y+q*(d+1):y,bw=horiz?s:d,bh=horiz?d:s,on=onFn(q);
+      const st=on?`fill:${G(q)};${animFn?animFn(q):''}`:'fill:var(--surface-2);stroke:var(--line);stroke-dasharray:3 2';
+      R(p,bx,by,bw,bh,st,{rx:2});}}
+  function drawBus(p,lines){
+    const bx=254,yTop=82,yBot=322;
+    const ln=L(p,bx,yTop,bx,yBot,'stroke:var(--accent);stroke-width:2');
+    if(!RM)ln.setAttribute('class','fvt-flow');
+    for(let g=0;g<4;g++){const gy=58+g*80+34;
+      const gl=L(p,bx,gy,237,gy,`stroke:${G(g)};stroke-width:2`);if(!RM)gl.setAttribute('class','fvt-flow');
+      P(p,`M235,${gy} L242,${gy-4} L242,${gy+4} Z`,'fill:var(--accent)');
+      C(p,bx,gy,3.5,`fill:${G(g)};stroke:var(--surface);stroke-width:1`);}
+    const bh=lines.length*15+12,by=202-bh/2;
+    R(p,260,by,82,bh,'fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2',{rx:7});
+    lines.forEach(([txt,sz,st],i)=>TM(p,301,by+16+i*15,txt,sz,st));}
+  function drawPanel(p,mode,step){
+    clear(p);const fsdp=mode==='fsdp',S=46,d=(S-3)/4;
+    TX(p,6,16,fsdp?'FSDP (ZeRO-3)':'TENSOR PARALLEL',12,'font-weight:800');
+    TX(p,6,31,'Y = X · W  (X tokens, W weights, Y outputs)',11.5,'fill:var(--muted)');
+    [[75,'X'],[137,'W'],[199,'Y'],[293,'MOVE / FREE']].forEach(([cx,lbl])=>TM(p,cx,48,lbl,11,'fill:var(--muted);font-weight:700'));
+    for(let g=0;g<4;g++){
+      const y=58+g*80,by=y+6,xx=52,wx=114,yx=176;
+      R(p,6,y,226,68,'fill:var(--surface);stroke:var(--line);stroke-width:1',{rx:9});
+      R(p,12,y+8,32,52,`fill:${G(g)}`,{rx:6});TM(p,28,y+38,'G'+(g+1),11.5,'font-weight:800;'+ON);
+      TM(p,107,by+S/2+4,'×',12,'font-weight:700;fill:var(--muted)');TM(p,169,by+S/2+4,'=',12,'font-weight:700;fill:var(--muted)');
+      /* X */
+      if(fsdp){
+        if(step===2)R(p,xx,by+S/2-d/2,S,d,`fill:${G(g)}`,{rx:2});
+        else drawBands(p,xx,by,S,true,q=>q===g);
+      }else{
+        R(p,xx,by,S,S,'fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.3',{rx:3});
+        for(let q=1;q<4;q++)L(p,xx+2,by+q*(S/4),xx+S-2,by+q*(S/4),'stroke:var(--accent);stroke-width:.8;opacity:.45');
+      }
+      /* W */
+      if(fsdp){
+        if(step===1)drawBands(p,wx,by,S,true,()=>true,q=>q===g?'':A(.05*q));
+        else if(step===2)drawBands(p,wx,by,S,true,()=>true);
+        else drawBands(p,wx,by,S,true,q=>q===g);
+      }else{
+        if(step===2)R(p,wx+S/2-d/2,by,d,S,`fill:${G(g)}`,{rx:2});
+        else drawBands(p,wx,by,S,false,q=>q===g);
+      }
+      /* Y */
+      if(step<2){
+        R(p,yx,by,S,S,'fill:var(--surface-2);stroke:var(--line);stroke-dasharray:3 2',{rx:3});
+      }else if(step===2){
+        if(fsdp)R(p,yx,by+S/2-d/2,S,d,`fill:${G(g)}`,{rx:2});
+        else R(p,yx+S/2-d/2,by,d,S,`fill:${G(g)}`,{rx:2});
+      }else if(fsdp){
+        drawBands(p,yx,by,S,true,q=>q===g);
+      }else{
+        drawBands(p,yx,by,S,false,()=>true,step===3?(q=>q===g?'':A(.05*q)):null);
+      }
+      /* sub-labels below X, W, Y */
+      const xl=fsdp?(step===2?`X${g+1} ¼×d`:`X${g+1} (¼)`):(step===2?'X B×d':'all X');
+      const wl=fsdp?(step===1?'full W':step===2?'W d×d':`W${g+1} (¼)`):(step===2?`W${g+1} d×¼`:`W${g+1} (¼)`);
+      const yl=step<2?'—':fsdp?(step===2?`Y${g+1} ¼×d`:`Y${g+1} (¼)`):(step===2?`Y${g+1} B×¼`:'full Y');
+      TM(p,xx+S/2,y+63,xl,11.5,'fill:var(--muted);font-weight:600');
+      TM(p,wx+S/2,y+63,wl,11.5,'fill:var(--muted);font-weight:600');
+      TM(p,yx+S/2,y+63,yl,11.5,'fill:var(--muted);font-weight:600');
+      if(fsdp&&step===3){
+        TX(p,239,y+29,'free ¾ W',11,'font-weight:700;fill:var(--muted)');
+        TX(p,239,y+45,'no output moves',11,'font-weight:700;fill:var(--ok)');
+      }
+    }
+    /* right-hand communication / state lane */
+    if(fsdp&&step===1)drawBus(p,[['weights',11.5,'font-weight:800'],['all-gather',11,'fill:var(--muted)'],['+¾ W in',11.5,'font-weight:800;fill:var(--accent)'],['(1× layer)',11,'fill:var(--muted)']]);
+    else if(!fsdp&&step===3)drawBus(p,[['partial',11.5,'font-weight:800'],['outputs',11.5,'font-weight:800'],['all-gather',11,'fill:var(--muted)'],['+¾ of Y in',11,'font-weight:800;fill:var(--accent)'],['(1× output)',11,'fill:var(--muted)']]);
+    else if(!(fsdp&&step===3)){
+      const msg=step===0?['at rest','stores ¼ W','var(--muted)']:step===1?['no move','W stays ¼','var(--ok)']:step===2?(fsdp?['whole W','own tokens','var(--ink)']:['¼ of W','same tokens','var(--ink)']):(fsdp?['ready','own output','var(--ok)']:['ready','full Y','var(--ok)']);
+      TM(p,288,194,msg[0],11.5,`font-weight:800;fill:${msg[2]}`);TM(p,288,212,msg[1],11,'fill:var(--muted)');
+    }
+    (fsdp?['backward: gather W again +','reduce-scatter grads (1× W each)']:['weights never move;','partial outputs move every layer']).forEach((l,i)=>TX(p,6,382+i*15,l,11.5,'fill:var(--muted)'));}
+  const fStepsBox=$('#fvt-steps'),fRun=$('#fvt-run');
+  function syncFvt(){
+    [...fStepsBox.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===fStep)));
+    drawPanel(fSvg,'fsdp',fStep);drawPanel(tSvg,'tp',fStep);
+    fCap.textContent=CAPS.fsdp[fStep];tCap.textContent=CAPS.tp[fStep];}
+  function stopFvt(){if(fTimer){clearInterval(fTimer);fTimer=null;}fRun.setAttribute('aria-pressed','false');fRun.textContent='Run';}
+  seg(fStepsBox,STEPS,0,v=>{stopFvt();fStep=v;syncFvt();});
+  $('#fvt-step').onclick=()=>{stopFvt();fStep=(fStep+1)%5;syncFvt();};
+  fRun.onclick=()=>{if(fTimer){stopFvt();return;}fRun.setAttribute('aria-pressed','true');fRun.textContent='Pause';fTimer=setInterval(()=>{fStep=(fStep+1)%5;syncFvt();},2000);};
+  $('#fvt-reset').onclick=()=>{stopFvt();fStep=0;syncFvt();};
+  syncFvt();
 })();
 
 /* ---------- 11 environment ---------- */
