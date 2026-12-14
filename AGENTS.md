@@ -1,5 +1,7 @@
 # ml-scratchpad project instructions
 
+**Agent work split:** Codex CLI and Antigravity do the building, split by task complexity; Claude plans and reviews; any subagent or session starts on Sonnet and moves to Opus only for a complex task.
+
 ## What This Is
 
 `ml-scratchpad/` is the parent project (treat it like a monorepo root: shared env, shared tooling).
