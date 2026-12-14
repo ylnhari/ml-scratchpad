@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Fit a line to rent data. Move the model, measure its errors, and watch gradient descent learn—with and without feature scaling.">
+  <title>From data to a model · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps">
+      <p>In this lesson</p>
+      <ol>
+        <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+        <li><a href="#model"><b>02</b> Model</a></li>
+        <li><a href="#loss"><b>03</b> Loss</a></li>
+        <li><a href="#training"><b>04</b> Training</a></li>
+        <li><a href="#result"><b>05</b> Result</a></li>
+        <li><a href="#regularization"><b>06</b> Regularization</a></li>
+      </ol>
+    </nav>
+    <main>
+      <div class="hero">
+        <p class="eyebrow">Linear regression · Lesson 01</p>
+        <h1>From data<br>to a model.</h1>
+        <p>Turn floor area into a rent prediction, one step at a time.</p>
+      </div>
+      <noscript><p>Enable JavaScript to explore the data and run the lesson.</p></noscript>
+
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">Start with observations.</h2></div>
+        <p class="intro"><span id="row-count"></span> invented homes. Input: area. Target: monthly rent, in ₹ thousands.</p>
+        <div class="grid plot-table">
+          <figure class="card">
+            <h3>Each dot is a home</h3>
+            <div id="data-plot" class="plot"></div>
+            <figcaption>The upward trend is useful. The scatter means area alone cannot explain every rent.</figcaption>
+          </figure>
+          <div class="card table-wrap" id="data-table"></div>
+        </div>
+      </section>
+
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Make a guess.</h2></div>
+        <p class="intro">Prediction = w·x + b. Adjust the slope w and height b to fit by eye.</p>
+        <div class="card">
+          <div id="model-sliders" class="sliders"></div>
+          <div class="grid">
+            <figure>
+              <div id="model-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key"></i>Predicted</span></figcaption>
+            </figure>
+            <div>
+              <div class="formula" id="model-example"></div>
+              <div id="prediction-table" class="table-wrap"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Put a cost on being wrong.</h2></div>
+        <p class="intro">Square the gaps, then average. Large misses cost more.</p>
+        <div class="grid">
+          <figure class="card">
+            <h3>The gaps become the loss</h3>
+            <div id="residual-plot" class="plot"></div>
+            <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key error-key"></i>Residual</span></figcaption>
+            <dl class="metric-row"><div class="metric"><dt>Mean squared error · (₹k)²</dt><dd id="manual-mse"></dd></div></dl>
+            <div class="formula" id="loss-example"></div>
+          </figure>
+          <div class="card table-wrap" id="loss-table"></div>
+        </div>
+        <div class="card" style="margin-top:18px">
+          <h3>Why a square?</h3>
+          <p class="small">With independent Gaussian noise of equal variance, maximizing likelihood is the same as minimizing squared error.</p>
+          <div class="grid">
+            <figure>
+              <div id="bell-plot" class="plot"></div>
+              <figcaption id="bell-caption"></figcaption>
+            </figure>
+            <div>
+              <p class="small">The bell says small residuals are more likely. Its negative log turns the bell into a quadratic penalty.</p>
+              <div class="formula">−log p(y | x) = constant + residual² / (2σ²)</div>
+              <p class="small" id="bell-example"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Let the errors steer.</h2></div>
+        <p class="intro">Step → measure the errors → move downhill. Watch the line and its loss move together.</p>
+        <div class="card training-lab">
+          <div class="training-toolbar">
+            <div id="training-controls" class="controls"></div>
+            <div class="live-step"><span>Update <strong id="step-count"></strong></span><span>MSE <strong id="training-mse"></strong> <small>(₹k)²</small></span></div>
+          </div>
+          <div class="grid training-pictures">
+            <figure class="training-line">
+              <h3>The line being learned</h3>
+              <div id="training-plot" class="plot"></div>
+              <figcaption id="training-line-caption"></figcaption>
+            </figure>
+            <figure class="training-surface">
+              <h3>Every line has a height: its loss</h3>
+              <div id="surface-3d"></div>
+              <div id="surface-fallback">
+                <div id="surface-plot" class="plot"></div>
+                <p class="small"><span class="heat-key"></span>Stronger colour = lower MSE · log colour scale.</p>
+              </div>
+              <figcaption id="surface-mode" role="status"></figcaption>
+              <div class="legend"><span><i class="dot path-key"></i>Steps</span><span><i class="dot error-key"></i>Current</span><span><i class="minimum-key"></i>Closed-form minimum</span></div>
+              <p class="small" id="surface-caption"></p>
+            </figure>
+          </div>
+          <p id="training-status" class="status" role="status" aria-live="polite"></p>
+          <div class="grid training-settings">
+            <div>
+              <label class="toggle"><input id="scaling" type="checkbox" checked>Scale area · restarts training</label>
+              <p class="small">Scaling balances the gradients for bigger stable steps.</p>
+            </div>
+            <div id="rate-control"></div>
+          </div>
+          <p class="small" id="stability"></p>
+        </div>
+        <div class="grid training-details">
+          <div class="card">
+            <h3>Inside the next step</h3>
+            <div class="formula" id="gradient-formula"></div>
+            <details><summary>Trace one home through the sum</summary>
+              <div class="formula" id="feature-formula"></div>
+              <p class="small" id="gradient-example"></p>
+            </details>
+          </div>
+          <figure class="card">
+            <h3>Is the loss falling?</h3>
+            <div id="history-plot" class="plot"></div>
+            <figcaption>Log scale keeps runaway loss visible. Dashed line = best possible MSE.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Read the fitted line.</h2></div>
+        <p class="intro">Compare with the direct solution. Both use area in m².</p>
+        <div class="grid">
+          <div class="card">
+            <div id="result-prompt">
+              <h3>Ready to fit your line?</h3>
+              <p class="small">Run training to compare your model with the direct answer.</p>
+              <button type="button" id="result-run" class="primary">Run</button>
+            </div>
+            <div id="result-model" hidden>
+            <h3>Your gradient descent model</h3>
+            <p class="small" id="result-state"></p>
+            <div class="formula" id="trained-answer"></div>
+            <dl class="metric-row">
+              <div class="metric"><dt>RMSE · ₹k / month</dt><dd id="trained-rmse"></dd></div>
+              <div class="metric"><dt>R²</dt><dd id="trained-r2"></dd></div>
+            </dl>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Closed-form answer</h3>
+            <div class="formula" id="closed-form"></div>
+            <div class="formula" id="closed-answer"></div>
+            <dl class="metric-row">
+              <div class="metric"><dt>RMSE · ₹k / month</dt><dd id="closed-rmse"></dd></div>
+              <div class="metric"><dt>R²</dt><dd id="closed-r2"></dd></div>
+            </dl>
+          </div>
+        </div>
+        <p id="result-interpretation"></p>
+        <p class="small">RMSE measures a typical miss in rent units. R² compares squared error with always predicting the mean rent; it can be negative. These are training scores, not evidence of accuracy on new homes.</p>
+      </section>
+      <section id="regularization" aria-labelledby="reg-title">
+        <div class="section-heading"><span class="number">06</span><h2 id="reg-title">Shrink the slope.</h2></div>
+        <p class="intro">Penalize large slopes to limit overfitting. Only w is penalized; the intercept b stays free.</p>
+        <div class="card">
+          <div class="formula">Ridge: MSE + λ·w² &nbsp;·&nbsp; Lasso: MSE + λ·|w|</div>
+          <div id="reg-slider"></div>
+          <div class="grid" style="margin-top:18px">
+            <figure>
+              <div id="reg-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key ols-key"></i>OLS (λ = 0)</span><span><i class="line-key ridge-key"></i>Ridge</span><span><i class="line-key"></i>Lasso</span></figcaption>
+            </figure>
+            <div>
+              <div id="reg-table" class="table-wrap"></div>
+              <p class="small" id="reg-note"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <footer class="next"><span>Next lesson · Logistic and softmax regression</span><a href="../logistic-regression/">Open</a></footer>
+    </main>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const { fmt, plot, slider, runner, table, theme, rail } = MLLesson;
+  const $ = id => document.getElementById(id);
+  const text = (id, value) => { $(id).textContent = value; };
+  // Rents are in thousands of rupees per month; these observations are invented.
+  const data = [[28,10.5],[35,12],[42,12.4],[50,15.1],[58,15.5],[65,18.2],
+    [72,18.1],[80,21],[90,23.4],[100,24],[112,27.8],[125,29.5]];
+  const n = data.length;
+  const sum = values => values.reduce((a,b) => a+b, 0);
+  const meanX = sum(data.map(d=>d[0]))/n, meanY = sum(data.map(d=>d[1]))/n;
+  const sxx = sum(data.map(([x])=>(x-meanX)**2));
+  const sxy = sum(data.map(([x,y])=>(x-meanX)*(y-meanY)));
+  const syy = sum(data.map(([,y])=>(y-meanY)**2));
+  const sdX = Math.sqrt(sxx/n);
+  const bestW = sxy/sxx, bestB = meanY-bestW*meanX;
+  const mse = (w,b,scaled=false) => sum(data.map(([x,y])=>(w*(scaled?(x-meanX)/sdX:x)+b-y)**2))/n;
+  const bestLoss = mse(bestW,bestB), baseline = syy/n;
+  const xMax = Math.max(...data.map(d=>d[0]))*1.08;
+  const rentMax = Math.max(...data.map(d=>d[1]));
+  const xRange = [0,xMax], yRange = [0,rentMax*1.16];
+  const selected = Math.floor(n/2)-1;
+  const [exampleX,exampleY] = data[selected];
+  const manual = { w:bestW*.82, b:bestB*1.1 };
+  const row = (w,b) => data.map(([x,y])=>[fmt(x),fmt(y),fmt(w*x+b)]);
+  const equation = (w,b,digits=4) => `rent = ${fmt(w,digits)} × area ${b<0?'−':'+'} ${fmt(Math.abs(b),digits)}`;
+  const scatter = (id, title, w, b, residual=false, bounds=yRange) => {
+    const p=plot($(id),{x:xRange,y:bounds,xLabel:'Floor area · m²',yLabel:'Rent · ₹k / month',title,height:id==='training-plot'?360:300});
+    if(Number.isFinite(w)&&Number.isFinite(b)){
+      if(residual)p.residuals(data,x=>w*x+b);
+      p.line([[0,b],[xMax,w*xMax+b]]);
+    }
+    p.points(data);return p;
+  };
+  theme($('theme')); rail(document.querySelector('.rail'));
+  text('row-count',n);
+  scatter('data-plot','Invented floor area and monthly rent observations');
+  table($('data-table'),{columns:['Area · m²','Rent · ₹k'],rows:data.map(d=>d.map(v=>fmt(v))),caption:'The observations'});
+  // Derive the slider bounds and initial values from the observations.
+  const wMax = Math.ceil(bestW*2*100)/100, bMax = Math.ceil(meanY);
+  const wSlider=slider($('model-sliders'),{id:'weight',label:'Slope w · ₹k per m²',min:0,max:wMax,step:.001,value:manual.w,format:v=>fmt(v,3),onInput:v=>{manual.w=v;renderManual();}});
+  const bSlider=slider($('model-sliders'),{id:'bias',label:'Intercept b · ₹k',min:-bMax/2,max:bMax,step:.1,value:manual.b,onInput:v=>{manual.b=v;renderManual();}});
+  manual.w=wSlider.value;manual.b=bSlider.value;
+  function renderManual(){
+    const {w,b}=manual, loss=mse(w,b), e=w*exampleX+b-exampleY;
+    const predictions=data.map(([x])=>w*x+b);
+    const bounds=[Math.min(0,b,...predictions)*1.1,Math.max(rentMax,w*xMax+b)*1.12];
+    scatter('model-plot',`Your model: ${equation(w,b)}`,w,b,false,bounds);
+    scatter('residual-plot',`Residuals for your model; mean squared error ${fmt(loss)}`,w,b,true,bounds);
+    text('model-example',`For the ${fmt(exampleX)} m² home: ${fmt(w,3)} × ${fmt(exampleX)} + ${fmt(b)} = ${fmt(w*exampleX+b)} ₹k / month.`);
+    table($('prediction-table'),{columns:['Area · m²','Actual · ₹k','Guess · ₹k'],rows:row(w,b),caption:'Your predictions',selected});
+    table($('loss-table'),{columns:['Area · m²','Residual · ₹k','Squared · (₹k)²'],rows:data.map(([x,y])=>[fmt(x),fmt(w*x+b-y),fmt((w*x+b-y)**2)]),caption:'Every home contributes to MSE',selected});
+    text('manual-mse',fmt(loss));
+    text('loss-example',`Highlighted home: (${fmt(w*exampleX+b)} − ${fmt(exampleY)})² = ${fmt(e*e)}. MSE = ${fmt(loss*n)} / ${n} = ${fmt(loss)} (₹k)².`);
+    // A fixed illustrative noise scale, estimated from the best straight-line residuals.
+    const sigma=Math.sqrt(bestLoss), span=Math.max(3.5*sigma,Math.abs(e)*1.15);
+    const density=t=>Math.exp(-.5*(t/sigma)**2)/(sigma*Math.sqrt(2*Math.PI));
+    const curve=Array.from({length:181},(_,i)=>{const v=-span+2*span*i/180;return[v,density(v)];});
+    const p=plot($('bell-plot'),{x:[-span,span],y:[0,density(0)*1.18],xLabel:'Residual · ₹k',yLabel:'Probability density',title:`Gaussian noise and the selected residual ${fmt(e)} thousand rupees`,height:220});
+    p.line(curve,{color:'var(--accent)'});
+    p.line([[e,0],[e,density(e)]],{color:'var(--bad)',dash:'4 3'});
+    p.points([[e,density(e)]],{color:'var(--bad)',radius:4});
+    const tailNote=Math.abs(e)>3.5*sigma?' Far in the tail (density ≈ 0), so the squared penalty grows rapidly.':'';
+    text('bell-caption',`Red dot: the ${fmt(exampleX)} m² home’s residual, ${fmt(e)} ₹k. Its height is the probability density (${fmt(density(e),3)}).${tailNote}`);
+    text('bell-example',`Here σ = ${fmt(sigma,3)} ₹k, the best-fit RMSE, held fixed while you move the line. This home’s negative log-likelihood penalty, excluding the constant, is ${fmt(e*e/(2*sigma*sigma))}.`);
+  }
+
+  let scaled=true, weight=0, bias=0, history=[], phase='ready';
+  const surface=MLLesson.lossSurface($('surface-3d'),{
+    fallback:$('surface-fallback'),
+    onState:(state,message)=>{text('surface-mode',message);if(state==='fallback'&&history.length)renderTraining();}
+  });
+  const initialLoss=mse(0,0), stopLoss=initialLoss*1e6;
+  const rateSlider=slider($('rate-control'),{id:'learning-rate',label:'Learning rate η · logarithmic slider',min:-6,max:.25,step:.025,value:-.8,format:v=>fmt(10**v,6),onInput:()=>renderTraining()});
+  const rate=()=>10**rateSlider.value;
+  function feature(x){return scaled?(x-meanX)/sdX:x;}
+  function original(){return scaled?{w:weight/sdX,b:bias-weight*meanX/sdX}:{w:weight,b:bias};}
+  function optimum(){return scaled?[bestW*sdX,meanY]:[bestW,bestB];}
+  function gradients(){
+    return [2/n*sum(data.map(([x,y])=>(weight*feature(x)+bias-y)*feature(x))),
+      2/n*sum(data.map(([x,y])=>weight*feature(x)+bias-y))];
+  }
+  function stableRate(){
+    const a=sum(data.map(([x])=>feature(x)**2))/n, c=sum(data.map(([x])=>feature(x)))/n;
+    // Hessian = 2 * [[mean(u²), mean(u)], [mean(u), 1]].
+    return 2/(a+1+Math.sqrt((a-1)**2+4*c*c));
+  }
+  function reset(){weight=0;bias=0;phase='ready';history=[{w:0,b:0,loss:initialLoss}];renderTraining();}
+  function step(){
+    if(phase==='converged'||phase==='diverged')return false;
+    const [gw,gb]=gradients(), eta=rate();
+    const nw=weight-eta*gw, nb=bias-eta*gb, loss=mse(nw,nb,scaled);
+    // Keep the last finite model and history even if a future experiment overflows.
+    if(!Number.isFinite(loss)){phase='diverged';renderTraining();return false;}
+    weight=nw;bias=nb;history.push({w:weight,b:bias,loss});phase='running';
+    const [ow,ob]=optimum();
+    if(loss>stopLoss)phase='diverged';
+    else if(Math.hypot(weight-ow,bias-ob)<1e-7*Math.max(1,Math.hypot(ow,ob)))phase='converged';
+    renderTraining();return phase==='running';
+  }
+  const controls=runner($('training-controls'),{onStep:step,onReset:reset,delay:100});
+  $('result-run').addEventListener('click',()=>{
+    $('training').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    $('training-controls').querySelector('button.primary').focus({preventScroll:true});
+    controls.run();
+  });
+  $('scaling').addEventListener('change',()=>{scaled=$('scaling').checked;controls.reset();});
+  function renderTraining(){
+    const eta=rate(), [gw,gb]=gradients(), last=history[history.length-1], iterations=history.length-1;
+    const loss=last?last.loss:initialLoss, fitted=original(), [ow,ob]=optimum();
+    text('feature-formula',scaled
+      ?`Training prediction = w·u + b, with u = (area − ${fmt(meanX,3)}) / ${fmt(sdX,3)}. For ${fmt(exampleX)} m², u = ${fmt(feature(exampleX),4)}.`
+      :'Training prediction = w·u + b, with u = area in m².');
+    text('stability',`With ${scaled?'scaled':'raw'} area, a constant rate must be below ${fmt(stableRate(),6)} to converge from any starting point. Your rate is ${fmt(eta,6)}${eta>=stableRate()?' — too large.':'.'}`);
+    const updateLines=[
+      `eᵢ = w·uᵢ + b − yᵢ; MSE = Σ eᵢ² / ${n}`,
+      `∂MSE/∂w = (2/${n}) Σ(eᵢuᵢ) = (2/${n}) × ${fmt(gw*n/2,4)} = ${fmt(gw,4)}`,
+      `∂MSE/∂b = (2/${n}) Σeᵢ = (2/${n}) × ${fmt(gb*n/2,4)} = ${fmt(gb,4)}`,
+      `w next = ${fmt(weight,4)} − ${fmt(eta,6)} × (${fmt(gw,4)}) = ${fmt(weight-eta*gw,4)}`,
+      `b next = ${fmt(bias,4)} − ${fmt(eta,6)} × (${fmt(gb,4)}) = ${fmt(bias-eta*gb,4)}`
+    ];
+    $('gradient-formula').replaceChildren(...updateLines.map(s=>{const p=document.createElement('p');p.textContent=s;return p;}));
+    const u=feature(exampleX), e=weight*u+bias-exampleY;
+    text('gradient-example',`One term, the ${fmt(exampleX)} m² home: e = ${fmt(weight,4)} × (${fmt(u,4)}) + ${fmt(bias,4)} − ${fmt(exampleY)} = ${fmt(e,4)}. Its e·u contribution is ${fmt(e*u,4)}. Sum over every home above.`);
+    scatter('training-plot',`Training model after ${iterations} updates: ${equation(fitted.w,fitted.b)}`,fitted.w,fitted.b);
+    const outside=data.some(([x])=>fitted.w*x+fitted.b<yRange[0]||fitted.w*x+fitted.b>yRange[1]);
+    text('training-line-caption',`${equation(fitted.w,fitted.b)}.${outside?' Part of the prediction line is outside the rent axis.':''}`);
+    const messages={ready:'Ready. Step once to see the first update, or Run to fit the line.',running:'Follow the dots: each step uses the errors from the current line.',converged:'Converged. Your line agrees with the closed-form minimum.',diverged:'Diverged: the loss grew far beyond its starting value. Training stopped before overflow. Reset, then lower the rate or turn scaling on.'};
+    text('training-status',messages[phase]);$('training-status').dataset.state=phase;
+    const spanW=Math.max(Math.abs(ow),.001), spanB=Math.max(Math.abs(ob),.001);
+    const wx=[Math.min(0,ow)-spanW*.35,Math.max(0,ow)+spanW*.55];
+    const by=[Math.min(0,ob)-spanB*.25,Math.max(0,ob)+spanB*.35];
+    const map=plot($('surface-plot'),{x:wx,y:by,xLabel:scaled?'w · ₹k per scaled unit':'w · ₹k per m²',yLabel:'b · ₹k',height:360,title:'Loss over slope and intercept; gradient descent path and least-squares minimum'});
+    map.heatmap((w,b)=>mse(w,b,scaled));
+    map.line(history.map(h=>[h.w,h.b]),{color:'var(--ink)',width:1.8});
+    map.points(history.filter((_,i)=>i===0||i===history.length-1||i%Math.max(1,Math.ceil(history.length/70))===0).map(h=>[h.w,h.b]),{color:'var(--ink)',radius:2.5});
+    map.points([[ow,ob]],{color:'var(--ok)',radius:7,hollow:true});
+    map.points([[weight,bias]],{color:'var(--bad)',radius:4});
+    surface.update({x:wx,y:by,value:(w,b)=>mse(w,b,scaled),minimum:[ow,ob],path:history.map(h=>[h.w,h.b]),xLabel:scaled?'w · ₹k / scaled unit':'w · ₹k / m²',yLabel:'b · ₹k'});
+    const offMap=history.some(h=>h.w<wx[0]||h.w>wx[1]||h.b<by[0]||h.b>by[1]);
+    text('surface-caption',`${scaled?'Scaled':'Raw-area'} coordinates. Red dot = current model.${offMap?' The path leaves this fixed window; the loss curve still shows every step.':''}`);
+    const minLog=Math.floor(Math.log10(bestLoss))-.2;
+    const maxLog=Math.ceil(Math.log10(Math.max(initialLoss,...history.map(h=>h.loss))))+.2;
+    const loTick=Math.ceil(minLog), hiTick=Math.floor(maxLog), tickStep=Math.max(1,Math.ceil((hiTick-loTick+1)/5));
+    const historyYTicks=[];
+    for(let t=loTick;t<=hiTick;t+=tickStep)historyYTicks.push(t);
+    const lossPlot=plot($('history-plot'),{x:[0,Math.max(1,iterations)],y:[minLog,maxLog],xLabel:'Training updates',yLabel:'MSE · (₹k)² · log scale',title:`Loss history; current MSE ${fmt(loss)}, minimum ${fmt(bestLoss)}`,yTicks:historyYTicks,yFormat:v=>fmt(10**v),xTicks:MLLesson.ticks(0,Math.max(1,iterations)).filter(Number.isInteger)});
+    lossPlot.line([[0,Math.log10(bestLoss)],[Math.max(1,iterations),Math.log10(bestLoss)]],{color:'var(--ok)',dash:'5 4',width:1.5});
+    lossPlot.line(history.map((h,i)=>[i,Math.log10(h.loss)]),{color:phase==='diverged'?'var(--bad)':'var(--accent)'});
+    lossPlot.points([[iterations,Math.log10(loss)]],{color:phase==='diverged'?'var(--bad)':'var(--accent)',radius:4});
+    text('step-count',iterations);text('training-mse',fmt(loss));
+    $('result-prompt').hidden=iterations>0;
+    $('result-model').hidden=iterations===0;
+    text('result-state',phase==='ready'?'Not trained yet. Run the experiment above.':phase==='converged'?`Converged after ${iterations} updates.`:phase==='diverged'?'Training diverged. These are the last finite parameters.':`After ${iterations} updates; not converged yet.`);
+    text('trained-answer',equation(fitted.w,fitted.b));
+    text('trained-rmse',fmt(Math.sqrt(loss),3));text('trained-r2',fmt(1-loss/baseline,4));
+  }
+  text('closed-form',`w = Σ(x − x̄)(y − ȳ) / Σ(x − x̄)² = ${fmt(sxy,3)} / ${fmt(sxx,3)} = ${fmt(bestW,4)}; b = ȳ − w·x̄ = ${fmt(meanY,3)} − ${fmt(bestW,4)} × ${fmt(meanX,3)} = ${fmt(bestB,4)}.`);
+  text('closed-answer',equation(bestW,bestB));
+  text('closed-rmse',fmt(Math.sqrt(bestLoss),3));text('closed-r2',fmt(1-bestLoss/baseline,4));
+  text('result-interpretation',`In the best-fit line, each extra m² adds about ₹${fmt(bestW*1000)} to monthly rent. A ${fmt(exampleX)} m² home is predicted at ₹${fmt((bestW*exampleX+bestB)*1000)}, versus the observed ₹${fmt(exampleY*1000)}. The intercept is where the line meets the rent axis, not a realistic rent for a home with no area.`);
+  const varX=sxx/n, covXY=sxy/n;
+  const lambdaSlider=slider($('reg-slider'),{id:'penalty',label:'Penalty strength λ',min:0,max:1500,step:10,value:250,onInput:()=>renderReg()});
+  function renderReg(){
+    const lam=lambdaSlider.value;
+    const wRidge=covXY/(varX+lam), bRidge=meanY-wRidge*meanX;
+    const wLasso=Math.sign(covXY)*Math.max(0,Math.abs(covXY)-lam/2)/varX, bLasso=meanY-wLasso*meanX;
+    const p=plot($('reg-plot'),{x:xRange,y:yRange,xLabel:'Floor area · m²',yLabel:'Rent · ₹k / month',title:`OLS, Ridge, and Lasso fits at λ = ${fmt(lam,0)}`,height:280});
+    p.line([[0,bestB],[xMax,bestW*xMax+bestB]],{color:'var(--ink)',width:1.8,dash:'5 4'});
+    p.line([[0,bRidge],[xMax,wRidge*xMax+bRidge]],{color:'var(--accent)',width:2.5});
+    p.line([[0,bLasso],[xMax,wLasso*xMax+bLasso]],{color:'var(--ok)',width:2.5});
+    p.points(data);
+    table($('reg-table'),{
+      columns:['Method','Slope w','Intercept b','MSE · (₹k)²'],
+      rows:[
+        ['OLS',fmt(bestW,4),fmt(bestB),fmt(bestLoss)],
+        ['Ridge (L2)',fmt(wRidge,4),fmt(bRidge),fmt(mse(wRidge,bRidge))],
+        ['Lasso (L1)',fmt(wLasso,4),fmt(bLasso),fmt(mse(wLasso,bLasso))]
+      ],
+      caption:`Fitted models at λ = ${fmt(lam,0)}`
+    });
+    const zeroAt=2*Math.abs(covXY);
+    text('reg-note',lam===0
+      ?'At λ = 0, both penalties vanish and Ridge and Lasso match OLS.'
+      :wLasso===0
+        ?`Ridge shrinks w smoothly toward zero (${fmt(wRidge,4)}), while Lasso hits exact zero for λ ≥ ${fmt(zeroAt,1)}.`
+        :`Both slopes shrink as λ grows: Ridge scales w down smoothly, while Lasso subtracts from it and hits zero at λ = ${fmt(zeroAt,1)}.`);
+  }
+  renderManual();reset();renderReg();
+  let resizeFrame;
+  window.addEventListener('resize',()=>{
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame=requestAnimationFrame(()=>{
+      scatter('data-plot','Invented floor area and monthly rent observations');
+      renderManual();renderTraining();renderReg();
+    });
+  });
+});
+</script>
+</body>
+</html>

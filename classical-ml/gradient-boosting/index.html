@@ -1,0 +1,1325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Fit shallow trees sequentially to negative gradients, tune learning rate, depth and L2 penalty, watch train vs validation loss diverge past the early stopping round, and compare XGBoost, LightGBM and CatBoost.">
+  <title>Gradient boosting · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+  <style>
+    .segmented { display:flex; flex-wrap:wrap; gap:6px }
+    .segmented button { min-height:38px; padding:6px 12px; font-size:13px; border-radius:8px; background:var(--surface-2); border-color:var(--line) }
+    .segmented button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent) }
+    .control-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 18px; margin-bottom:14px }
+    .control-label { font-size:13px; color:var(--muted) }
+    .settings-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 24px; align-items:center; margin:16px 0 }
+    .loss-pickers { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 24px; align-items:end; margin-bottom:18px }
+    .tree-box { margin-top:14px; border:1px solid var(--line); border-radius:10px; padding:12px; background:var(--surface-2) }
+    .tree-box svg { width:100%; height:auto; display:block }
+    .tree-box text { font:11px var(--f-mono); fill:var(--ink) }
+    .tree-box .edge-label { font:10px var(--f-mono); fill:var(--muted) }
+    .tree-box .node-sub { font:10px var(--f-mono); fill:var(--muted) }
+    .scroll-table { max-height:330px }
+    .scroll-table thead th { position:sticky; top:0; background:var(--surface); z-index:1 }
+    .ok-key { background:var(--ok) }
+    .accent-key { background:var(--accent) }
+    .test-key { width:10px; height:10px; display:inline-block; border:2px solid var(--ink); border-radius:2px; transform:rotate(45deg) }
+    .miss-key { width:11px; height:11px; display:inline-block; border:2px solid var(--bad); border-radius:50% }
+    .stop-key { width:11px; height:11px; display:inline-block; border:2px solid var(--ok); border-radius:50%; background:var(--surface) }
+    .heat-diverging { display:inline-block; width:84px; height:9px; background:linear-gradient(to right,var(--accent),var(--surface),var(--ok)); border:1px solid var(--line); border-radius:2px; vertical-align:middle; margin-right:6px }
+    .training-line .plot { flex:0 0 auto; display:block }
+    .training-line .plot svg { height:auto }
+    .library-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; margin-top:16px }
+    .library-card { border:1px solid var(--line); border-radius:12px; padding:16px; background:var(--surface-2); display:flex; flex-direction:column; gap:10px }
+    .library-card h4 { margin:0; font:700 16px/1.2 var(--f-display); letter-spacing:-.015em }
+    .library-card svg { width:100%; height:auto; display:block }
+    .library-card text { font:10.5px var(--f-mono); fill:var(--ink) }
+    .library-card .diag-muted { fill:var(--muted) }
+    .library-card .diag-on-accent { fill:var(--on-accent) }
+    .library-card p { margin:0; font-size:13px; color:var(--muted); line-height:1.5 }
+    .next-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+    @media (min-width:1700px) { .training-line .plot svg { height:auto } }
+    @media (max-width:1050px) {
+      .settings-3,.loss-pickers,.library-grid { grid-template-columns:1fr }
+    }
+    @media (max-width:720px) {
+      .scroll-table { max-height:260px }
+      .surface-stage { height:245px }
+    }
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps">
+      <p>In this lesson</p>
+      <ol>
+        <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+        <li><a href="#model"><b>02</b> Model</a></li>
+        <li><a href="#loss"><b>03</b> Loss</a></li>
+        <li><a href="#training"><b>04</b> Training</a></li>
+        <li><a href="#result"><b>05</b> Result</a></li>
+      </ol>
+    </nav>
+    <main>
+      <div class="hero">
+        <p class="eyebrow">Gradient boosting · Lesson 04</p>
+        <h1>Fix what the last<br>tree missed.</h1>
+        <p>Start with one flat guess, then add small trees one at a time, each aimed at the remaining errors.</p>
+      </div>
+      <noscript><p>Enable JavaScript to explore the data and run the lesson.</p></noscript>
+
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">Same seeds, now boosted.</h2></div>
+        <p class="intro">The exact <span id="train-count"></span> training seeds and <span id="val-count"></span> validation seeds from the trees lesson: soil moisture (%), sunlight (hours), and sprouted (1) or dormant (0).</p>
+        <div class="grid plot-table">
+          <figure class="card">
+            <div class="control-bar" style="margin-bottom:8px">
+              <h3 style="margin:0">Each dot is a seed</h3>
+              <label class="toggle" style="min-height:36px"><input id="show-val" type="checkbox" checked>Show validation seeds (12)</label>
+            </div>
+            <div id="data-plot" class="plot"></div>
+            <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span id="val-legend"><i class="test-key"></i>Validation</span></figcaption>
+            <p class="caption" style="margin-top:6px">A few noisy training points (#2, #7, #10) sit inside the opposite region—boosting too long will chase them.</p>
+          </figure>
+          <div class="card table-wrap scroll-table" id="data-table"></div>
+        </div>
+      </section>
+
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Add scaled trees to a base guess.</h2></div>
+        <p class="intro">Prediction = base value + learning rate × sum of small trees. For classification, a sigmoid turns that score into probability p̂.</p>
+        <div class="card">
+          <div class="formula" id="model-formula"></div>
+          <div id="model-sliders" class="settings-3"></div>
+          <div class="grid">
+            <div>
+              <figure>
+                <div id="model-plot" class="plot"></div>
+                <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span><i class="stop-key" style="border-color:var(--ink)"></i>Seed #16</span><span><i class="heat-diverging"></i>Ensemble p̂ (0 → 1)</span></figcaption>
+              </figure>
+              <div class="formula" id="model-example" style="margin:14px 0 0"></div>
+            </div>
+            <div>
+              <div class="tree-box" id="model-tree-svg" aria-label="Latest tree in the boosted ensemble" style="margin-top:0"></div>
+              <div id="model-rounds-table" class="table-wrap scroll-table" style="margin-top:14px"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Each tree fits the negative gradient.</h2></div>
+        <p class="intro">Compute gradient g and curvature h per row, pick the split with highest gain, and set each leaf weight to −Σg / (Σh + λ).</p>
+        <div class="card">
+          <div class="loss-pickers">
+            <div>
+              <span class="control-label" id="loss-kind-label">Loss function</span>
+              <div class="segmented" role="group" aria-labelledby="loss-kind-label" id="loss-kind-group" style="margin-top:6px">
+                <button type="button" data-loss="sq" aria-pressed="false">Squared error</button>
+                <button type="button" data-loss="log" aria-pressed="true">Log loss (classification)</button>
+              </div>
+            </div>
+            <div>
+              <span class="control-label" id="loss-round-label">Inspect round</span>
+              <div class="segmented" role="group" aria-labelledby="loss-round-label" id="loss-round-group" style="margin-top:6px">
+                <button type="button" data-round="1" aria-pressed="false">Tree 1 (base)</button>
+                <button type="button" data-round="2" aria-pressed="true">Tree 2</button>
+                <button type="button" data-round="3" aria-pressed="false">Tree 3</button>
+              </div>
+            </div>
+            <div id="loss-lambda-host"></div>
+          </div>
+
+          <div class="grid">
+            <figure>
+              <h3 id="grad-plot-title">Negative gradient −g and leaf weights</h3>
+              <div id="grad-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span><i class="line-key"></i>Leaf weight w*</span></figcaption>
+              <p class="small" id="grad-plot-caption" style="margin-top:4px;margin-bottom:0"></p>
+            </figure>
+            <figure>
+              <h3 id="gain-plot-title">Split gain across candidate cuts</h3>
+              <div id="gain-plot" class="plot"></div>
+              <figcaption class="small" id="gain-plot-caption"></figcaption>
+            </figure>
+          </div>
+
+          <div class="formula" id="loss-formulas"></div>
+
+          <div class="table-wrap scroll-table" id="grad-table"></div>
+        </div>
+      </section>
+
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Grow the ensemble one round at a time.</h2></div>
+        <p class="intro">Watch the 3D prediction surface sharpen round by round. Once validation loss turns upward, early stopping saves the best round.</p>
+        <div class="card training-lab">
+          <div class="training-toolbar">
+            <div id="training-controls" class="controls"></div>
+            <div class="live-step">
+              <span>Round <strong id="step-count"></strong></span>
+              <span>Train loss <strong id="train-loss-val"></strong></span>
+              <span>Val loss <strong id="val-loss-val"></strong></span>
+              <span>Best round <strong id="best-round-val"></strong></span>
+            </div>
+          </div>
+          <div class="grid training-pictures">
+            <figure class="training-line">
+              <h3>Train vs validation loss by round</h3>
+              <div id="history-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="line-key ridge-key"></i>Train loss</span><span><i class="line-key"></i>Validation loss</span><span><i class="stop-key"></i>Early stop (best val)</span></figcaption>
+              <div class="tree-box" id="training-tree-svg" aria-label="Newest tree added at this boosting round"></div>
+            </figure>
+            <figure class="training-surface">
+              <div class="control-bar" style="margin-bottom:6px">
+                <h3 style="margin:0">Stepped prediction surface (p̂)</h3>
+                <button type="button" id="toggle-surface-view" hidden style="min-height:32px;padding:4px 10px;font-size:12px">Show 2D</button>
+              </div>
+              <div id="surface-3d"></div>
+              <div id="surface-fallback">
+                <div id="surface-plot" class="plot"></div>
+                <p class="small"><span class="heat-diverging"></span>Purple = p̂ near 0, green = p̂ near 1.</p>
+              </div>
+              <figcaption id="surface-mode" role="status"></figcaption>
+              <div class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span></div>
+              <p class="small" id="surface-caption"></p>
+            </figure>
+          </div>
+          <p id="training-status" class="status" role="status" aria-live="polite"></p>
+          <div class="settings-3">
+            <div id="train-eta-host"></div>
+            <div id="train-depth-host"></div>
+            <div id="train-lam-host"></div>
+          </div>
+        </div>
+        <div class="grid training-details">
+          <div class="card">
+            <h3>Latest tree &amp; round log</h3>
+            <div class="formula" id="train-round-formula"></div>
+            <details>
+              <summary>See every round so far</summary>
+              <div class="table-wrap scroll-table" id="train-log-table" style="margin-top:8px"></div>
+            </details>
+          </div>
+          <figure class="card">
+            <h3>Validation seeds at the current round</h3>
+            <div id="train-val-plot" class="plot"></div>
+            <figcaption class="legend"><span><i class="heat-diverging"></i>Current p̂</span><span><i class="test-key"></i>Validation</span><span><i class="miss-key"></i>Val miss</span></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Read the stopping point and compare libraries.</h2></div>
+        <p class="intro">Stopping at the lowest validation loss keeps the clean boundary; running to round 30 memorizes noisy training dots.</p>
+        <div class="card">
+          <dl class="metric-row" style="margin-top:0">
+            <div class="metric"><dt id="res-final-train-label">Final train loss</dt><dd id="res-final-train"></dd></div>
+            <div class="metric"><dt id="res-final-val-label">Final validation loss</dt><dd id="res-final-val"></dd></div>
+            <div class="metric"><dt>Best round (early stop)</dt><dd id="res-best-round"></dd></div>
+            <div class="metric"><dt id="res-best-acc-label">Validation accuracy at best round</dt><dd id="res-best-acc"></dd></div>
+          </dl>
+          <div class="grid" style="margin-top:20px">
+            <figure>
+              <h3 id="res-best-title">Best round (early stop)</h3>
+              <div id="res-best-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="heat-diverging"></i>p̂</span><span><i class="test-key"></i>Validation</span><span><i class="miss-key"></i>Val miss</span></figcaption>
+            </figure>
+            <figure>
+              <h3 id="res-final-title">Final round (30)</h3>
+              <div id="res-final-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="heat-diverging"></i>p̂</span><span><i class="test-key"></i>Validation</span><span><i class="miss-key"></i>Val miss</span></figcaption>
+            </figure>
+          </div>
+          <p class="small" id="result-interpretation" style="margin-top:16px;margin-bottom:0"></p>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <h3>How XGBoost, LightGBM and CatBoost differ</h3>
+          <div class="library-grid" id="library-diagrams">
+            <div class="library-card">
+              <h4>XGBoost</h4>
+              <div id="diag-xgb"></div>
+              <p>Grows trees level by level using gradient g, curvature h, and L2 leaf penalty λ.</p>
+            </div>
+            <div class="library-card">
+              <h4>LightGBM</h4>
+              <div id="diag-lgbm"></div>
+              <p>Buckets features into histogram bins, then splits whichever single leaf gives the highest gain.</p>
+            </div>
+            <div class="library-card">
+              <h4>CatBoost</h4>
+              <div id="diag-cat"></div>
+              <p>Uses one split rule across every node at a depth, and encodes categories from earlier rows only.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="next">
+        <a href="../decision-trees/">← Decision trees</a>
+        <div class="next-right">
+          <span>Next lesson · Model validation</span>
+          <span aria-disabled="true">Coming next</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const { fmt, ticks, plot, slider, runner, table, colors, theme, rail } = MLLesson;
+  const $ = id => document.getElementById(id);
+  const text = (id, value) => { $(id).textContent = value; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs = {}, content) => {
+    const n = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (content !== undefined) n.textContent = content;
+    return n;
+  };
+  const signedFmt = (v, d = 3) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v), d);
+
+  // Same invented seed dataset as Lesson 03 (Decision trees):
+  // [soil moisture %, daily sunlight hours, sprouted (0 or 1)]
+  const rawTrain = [
+    [29, 5.8, 0], [32, 3.8, 1], [47, 5.0, 1], [15, 5.8, 0], [89, 1.8, 0], [64, 4.2, 1],
+    [55, 5.0, 0], [27, 6.8, 0], [90, 5.8, 1], [52, 6.9, 0], [40, 7.6, 0], [41, 2.8, 0],
+    [65, 5.2, 1], [59, 3.6, 0], [49, 8.3, 1], [52, 6.1, 1], [78, 6.4, 1], [21, 2.5, 0]
+  ];
+  const rawVal = [
+    [34, 2.9, 0], [78, 4.6, 1], [36, 1.9, 0], [59, 4.7, 1], [39, 1.6, 0], [21, 6.9, 0],
+    [44, 4.5, 1], [34, 6.6, 0], [88, 3.1, 0], [90, 8.1, 1], [66, 6.6, 1], [79, 2.0, 0]
+  ];
+  const toRows = arr => arr.map(([m, s, y], idx) => ({ id: idx + 1, x: [m, s], y }));
+  const trainData = toRows(rawTrain);
+  const valData = toRows(rawVal);
+  const featureMeta = [
+    { name: 'Moisture', short: 'Moist', unit: '%', range: [0, 100] },
+    { name: 'Sunlight', short: 'Sun', unit: 'hrs', range: [0, 10] }
+  ];
+  const xRange = [0, 100], yRange = [0, 10];
+  const exampleRow = trainData[15]; // #16: [52%, 6.1 hrs, 1]
+
+  const sigmoid = z => (z >= 0 ? 1 / (1 + Math.exp(-z)) : (() => { const e = Math.exp(z); return e / (1 + e); })());
+  const logLossRow = (f, y) => (f >= 0 ? Math.log1p(Math.exp(-f)) + (1 - y) * f : Math.log1p(Math.exp(f)) - y * f);
+
+  // Color helpers for theme-aware probability ramps
+  function parseRgb(str) {
+    const s = (str || '').trim();
+    if (s.startsWith('#')) {
+      const h = s.slice(1);
+      const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+      return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+    }
+    const m = s.match(/\d+/g);
+    return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
+  }
+  function mixRgb(a, b, t) {
+    const u = Math.max(0, Math.min(1, t));
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)}, ${Math.round(a[1] + (b[1] - a[1]) * u)}, ${Math.round(a[2] + (b[2] - a[2]) * u)})`;
+  }
+  function probFill(p, pal, strength = 0.48) {
+    const cAcc = parseRgb(pal.accent), cSur = parseRgb(pal.surface), cOk = parseRgb(pal.ok);
+    if (p <= 0.5) return mixRgb(cSur, cAcc, (0.5 - p) * 2 * strength);
+    return mixRgb(cSur, cOk, (p - 0.5) * 2 * strength);
+  }
+
+  // Second-order gradient boosting engine
+  function baseScore(rows, lossKind) {
+    const pos = rows.reduce((a, r) => a + r.y, 0);
+    const mean = pos / rows.length;
+    if (lossKind === 'sq') return mean;
+    const p = Math.min(1 - 1e-6, Math.max(1e-6, mean));
+    return Math.log(p / (1 - p));
+  }
+
+  function gradHess(rows, preds, lossKind) {
+    return rows.map((r, i) => {
+      const f = preds[i];
+      if (lossKind === 'sq') {
+        return { g: f - r.y, h: 1, pred: f };
+      }
+      const p = sigmoid(f);
+      return { g: p - r.y, h: Math.max(1e-6, p * (1 - p)), pred: p };
+    });
+  }
+
+  function evalLoss(rows, preds, lossKind) {
+    let total = 0, correct = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const y = rows[i].y, f = preds[i];
+      if (lossKind === 'sq') {
+        total += 0.5 * (y - f) * (y - f);
+        if ((f >= 0.5 ? 1 : 0) === y) correct++;
+      } else {
+        total += logLossRow(f, y);
+        if ((sigmoid(f) >= 0.5 ? 1 : 0) === y) correct++;
+      }
+    }
+    return { loss: total / rows.length, acc: correct / rows.length };
+  }
+
+  function scoreGainSplits(rows, gh, indices, lam) {
+    let G = 0, H = 0;
+    for (const idx of indices) { G += gh[idx].g; H += gh[idx].h; }
+    const denomP = Math.max(1e-9, H + lam);
+    const baseTerm = (G * G) / denomP;
+    const candidates = [];
+    for (const f of [0, 1]) {
+      const vals = [...new Set(indices.map(idx => rows[idx].x[f]))].sort((a, b) => a - b);
+      for (let k = 0; k < vals.length - 1; k++) {
+        const t = (vals[k] + vals[k + 1]) / 2;
+        const left = [], right = [];
+        let GL = 0, HL = 0;
+        for (const idx of indices) {
+          if (rows[idx].x[f] <= t) { left.push(idx); GL += gh[idx].g; HL += gh[idx].h; }
+          else right.push(idx);
+        }
+        const GR = G - GL, HR = H - HL;
+        const dL = Math.max(1e-9, HL + lam), dR = Math.max(1e-9, HR + lam);
+        const gain = 0.5 * ((GL * GL) / dL + (GR * GR) / dR - baseTerm);
+        candidates.push({
+          feature: f, threshold: t, left, right,
+          GL, HL, GR, HR, G, H, lam,
+          wL: -GL / dL, wR: -GR / dR, gain
+        });
+      }
+    }
+    return candidates;
+  }
+
+  let uid = 0;
+  function buildGradTree(rows, gh, { maxDepth = 2, lam = 1.0, minSamples = 2 } = {}) {
+    function build(indices, depth, bounds) {
+      let G = 0, H = 0;
+      for (const idx of indices) { G += gh[idx].g; H += gh[idx].h; }
+      const weight = -G / Math.max(1e-9, H + lam);
+      const node = {
+        id: ++uid, depth, n: indices.length, indices,
+        bounds: [bounds[0].slice(), bounds[1].slice()],
+        G, H, weight, split: null, left: null, right: null
+      };
+      if (depth >= maxDepth || indices.length < minSamples) return node;
+      const cands = scoreGainSplits(rows, gh, indices, lam);
+      let best = null;
+      for (const c of cands) {
+        if (!best || c.gain > best.gain + 1e-12) best = c;
+      }
+      if (!best || best.gain <= 1e-9) return node;
+      const lb = [bounds[0].slice(), bounds[1].slice()]; lb[best.feature][1] = best.threshold;
+      const rb = [bounds[0].slice(), bounds[1].slice()]; rb[best.feature][0] = best.threshold;
+      node.split = { feature: best.feature, threshold: best.threshold, gain: best.gain };
+      node.left = build(best.left, depth + 1, lb);
+      node.right = build(best.right, depth + 1, rb);
+      return node;
+    }
+    return build(rows.map((_, i) => i), 0, [xRange, yRange]);
+  }
+
+  function predictTree(node, x) {
+    let cur = node;
+    while (cur.split) cur = x[cur.split.feature] <= cur.split.threshold ? cur.left : cur.right;
+    return cur.weight;
+  }
+  function getLeaves(node, out = []) {
+    if (!node.split) out.push(node);
+    else { getLeaves(node.left, out); getLeaves(node.right, out); }
+    return out;
+  }
+  function treeDepth(node) {
+    if (!node.split) return node.depth;
+    return Math.max(treeDepth(node.left), treeDepth(node.right));
+  }
+
+  function fitBoosting({ rounds = 30, eta = 0.3, maxDepth = 2, lam = 1.0, lossKind = 'log' } = {}) {
+    const f0 = baseScore(trainData, lossKind);
+    const fTrain = new Array(trainData.length).fill(f0);
+    const fVal = new Array(valData.length).fill(f0);
+    const trees = [];
+    const e0Tr = evalLoss(trainData, fTrain, lossKind);
+    const e0Va = evalLoss(valData, fVal, lossKind);
+    const history = [{ round: 0, trainLoss: e0Tr.loss, valLoss: e0Va.loss, trainAcc: e0Tr.acc, valAcc: e0Va.acc, tree: null }];
+    for (let m = 1; m <= rounds; m++) {
+      const gh = gradHess(trainData, fTrain, lossKind);
+      const tree = buildGradTree(trainData, gh, { maxDepth, lam });
+      trees.push(tree);
+      for (let i = 0; i < trainData.length; i++) fTrain[i] += eta * predictTree(tree, trainData[i].x);
+      for (let i = 0; i < valData.length; i++) fVal[i] += eta * predictTree(tree, valData[i].x);
+      const eTr = evalLoss(trainData, fTrain, lossKind);
+      const eVa = evalLoss(valData, fVal, lossKind);
+      history.push({ round: m, trainLoss: eTr.loss, valLoss: eVa.loss, trainAcc: eTr.acc, valAcc: eVa.acc, tree });
+    }
+    return { f0, eta, maxDepth, lam, lossKind, trees, history };
+  }
+
+  function predictEnsemble(f0, trees, eta, x, count = trees.length) {
+    let f = f0;
+    for (let i = 0; i < count; i++) f += eta * predictTree(trees[i], x);
+    return f;
+  }
+
+  // Exact rectangular partition induced by all split thresholds across the active trees
+  function ensembleBoxes(f0, trees, eta, count = trees.length, lossKind = 'log') {
+    const xSet = new Set([xRange[0], xRange[1]]);
+    const ySet = new Set([yRange[0], yRange[1]]);
+    function collect(node) {
+      if (!node || !node.split) return;
+      if (node.split.feature === 0) xSet.add(node.split.threshold);
+      else ySet.add(node.split.threshold);
+      collect(node.left); collect(node.right);
+    }
+    for (let i = 0; i < count; i++) collect(trees[i]);
+    const xs = [...xSet].sort((a, b) => a - b);
+    const ys = [...ySet].sort((a, b) => a - b);
+    const boxes = [];
+    for (let i = 0; i < xs.length - 1; i++) {
+      for (let j = 0; j < ys.length - 1; j++) {
+        const mx = (xs[i] + xs[i + 1]) / 2, my = (ys[j] + ys[j + 1]) / 2;
+        const f = predictEnsemble(f0, trees, eta, [mx, my], count);
+        const prob = lossKind === 'sq' ? Math.max(0, Math.min(1, f)) : sigmoid(f);
+        boxes.push({ x0: xs[i], x1: xs[i + 1], y0: ys[j], y1: ys[j + 1], f, prob });
+      }
+    }
+    return boxes;
+  }
+
+  // Shared SVG drawing helpers
+  function drawClassPoints(p, rows, { radius = 5, showMisses = false, predictProbFn = null, testStyle = false, highlightId = null } = {}) {
+    const marks = p.svg.lastElementChild;
+    const pal = colors();
+    rows.forEach(r => {
+      const cx = p.X(r.x[0]), cy = p.Y(r.x[1]);
+      const col = r.y === 1 ? pal.ok : pal.accent;
+      if (highlightId && r.id === highlightId) {
+        marks.append(svgEl('circle', { cx, cy, r: radius + 4.5, fill: 'none', stroke: pal.ink, 'stroke-width': 1.8 }));
+      }
+      if (showMisses && predictProbFn) {
+        const pred = predictProbFn(r.x) >= 0.5 ? 1 : 0;
+        if (pred !== r.y) {
+          marks.append(svgEl('circle', { cx, cy, r: radius + 4.5, fill: 'none', stroke: pal.bad, 'stroke-width': 2 }));
+        }
+      }
+      if (testStyle) {
+        const d = radius + 0.5;
+        const path = svgEl('path', {
+          d: `M ${cx} ${cy - d} L ${cx + d} ${cy} L ${cx} ${cy + d} L ${cx - d} ${cy} Z`,
+          fill: col, stroke: pal.ink, 'stroke-width': 1.6
+        });
+        path.append(svgEl('title', {}, `Validation #${r.id}: ${r.x[0]}%, ${r.x[1]} hrs → ${r.y ? 'Sprouted (1)' : 'Dormant (0)'}`));
+        marks.append(path);
+      } else {
+        const dot = svgEl('circle', { cx, cy, r: radius, fill: col, stroke: pal.surface, 'stroke-width': 1.6 });
+        dot.append(svgEl('title', {}, `Seed #${r.id}: ${r.x[0]}%, ${r.x[1]} hrs → ${r.y ? 'Sprouted (1)' : 'Dormant (0)'}`));
+        marks.append(dot);
+      }
+    });
+  }
+
+  function drawEnsemble2D(p, boxes) {
+    const heat = p.svg.querySelector('g');
+    const pal = colors();
+    for (const b of boxes) {
+      const rx = p.X(b.x0), ry = p.Y(b.y1);
+      const rw = p.X(b.x1) - rx, rh = p.Y(b.y0) - ry;
+      heat.append(svgEl('rect', {
+        x: rx, y: ry, width: Math.max(0, rw + 0.35), height: Math.max(0, rh + 0.35),
+        fill: probFill(b.prob, pal, 0.55)
+      }));
+    }
+  }
+
+  function renderTreeSvg(host, root, labelPrefix = '') {
+    const pal = colors();
+    if (!root) {
+      const svg = svgEl('svg', { viewBox: '0 0 480 86', role: 'img', 'aria-label': 'Base prediction only, no trees added yet' });
+      svg.append(svgEl('rect', { x: 145, y: 18, width: 190, height: 44, rx: 8, fill: pal.surface, stroke: pal.line, 'stroke-width': 1.4 }));
+      svg.append(svgEl('text', { x: 240, y: 37, 'text-anchor': 'middle', 'font-weight': '600' }, 'Round 0 · Base guess only'));
+      svg.append(svgEl('text', { x: 240, y: 53, 'text-anchor': 'middle', class: 'node-sub' }, labelPrefix));
+      host.replaceChildren(svg);
+      return;
+    }
+    const leaves = getLeaves(root);
+    const maxD = treeDepth(root);
+    const width = 540;
+    const levelH = maxD >= 3 ? 44 : 52;
+    const padX = 28, padY = 26;
+    const height = Math.max(142, padY * 2 + maxD * levelH + 28);
+    const posMap = new Map();
+    leaves.forEach((leaf, idx) => {
+      posMap.set(leaf.id, { x: padX + (idx + 0.5) / leaves.length * (width - 2 * padX), y: padY + leaf.depth * levelH });
+    });
+    function assignInternal(node) {
+      if (!node.split) return posMap.get(node.id);
+      const l = assignInternal(node.left), r = assignInternal(node.right);
+      const pos = { x: (l.x + r.x) / 2, y: padY + node.depth * levelH };
+      posMap.set(node.id, pos);
+      return pos;
+    }
+    assignInternal(root);
+
+    const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `Tree diagram with ${leaves.length} leaves and depth ${maxD}` });
+    if (labelPrefix) {
+      svg.append(svgEl('text', { x: 10, y: 15, class: 'node-sub' }, labelPrefix));
+    }
+    function drawEdges(node) {
+      if (!node.split) return;
+      const p0 = posMap.get(node.id), pL = posMap.get(node.left.id), pR = posMap.get(node.right.id);
+      svg.append(svgEl('line', { x1: p0.x, y1: p0.y, x2: pL.x, y2: pL.y, stroke: pal.muted, 'stroke-width': 1.4 }));
+      svg.append(svgEl('line', { x1: p0.x, y1: p0.y, x2: pR.x, y2: pR.y, stroke: pal.muted, 'stroke-width': 1.4 }));
+      svg.append(svgEl('text', { x: (p0.x + pL.x) / 2 - 7, y: (p0.y + pL.y) / 2, class: 'edge-label', 'text-anchor': 'end' }, '≤'));
+      svg.append(svgEl('text', { x: (p0.x + pR.x) / 2 + 7, y: (p0.y + pR.y) / 2, class: 'edge-label', 'text-anchor': 'start' }, '>'));
+      drawEdges(node.left); drawEdges(node.right);
+    }
+    drawEdges(root);
+
+    function drawNodes(node) {
+      const p = posMap.get(node.id);
+      if (node.split) {
+        const fShort = featureMeta[node.split.feature].short;
+        const label = `${fShort} ≤ ${fmt(node.split.threshold, 1)}`;
+        const w = Math.max(68, label.length * 6.8 + 12);
+        svg.append(svgEl('rect', { x: p.x - w / 2, y: p.y - 12, width: w, height: 24, rx: 6, fill: pal.surface, stroke: pal.ink, 'stroke-width': 1.2 }));
+        svg.append(svgEl('text', { x: p.x, y: p.y + 4, 'text-anchor': 'middle' }, label));
+        drawNodes(node.left); drawNodes(node.right);
+      } else {
+        const w = leaves.length > 7 ? 46 : 58;
+        const probColor = probFill(sigmoid(node.weight), pal, 0.58);
+        svg.append(svgEl('rect', { x: p.x - w / 2, y: p.y - 12, width: w, height: 30, rx: 6, fill: probColor, stroke: pal.line, 'stroke-width': 1.2 }));
+        svg.append(svgEl('text', { x: p.x, y: p.y + 1, 'text-anchor': 'middle', 'font-weight': '600' }, signedFmt(node.weight, 2)));
+        svg.append(svgEl('text', { x: p.x, y: p.y + 13, 'text-anchor': 'middle', class: 'node-sub' }, `n=${node.n}`));
+      }
+    }
+    drawNodes(root);
+    host.replaceChildren(svg);
+  }
+
+  // 3D stepped prediction surface (mirrors shared3d.js lifecycle, fallback, and controls)
+  function steppedSurface3D(host, { fallback, toggleBtn, onState = () => {} }) {
+    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
+    let THREE, renderer, scene, camera, stageGroup, treeGroup, labels = [];
+    let disposed = false, failed = false, force2D = false, model = null;
+    let yaw = 0.68, elevation = 0.57, pointer = null;
+
+    const canvas = document.createElement('canvas');
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', '3D stepped prediction surface. Drag or use arrow keys to turn.');
+    const stage = document.createElement('div'); stage.className = 'surface-stage';
+    const labelLayer = document.createElement('div'); labelLayer.className = 'surface-labels';
+    labelLayer.setAttribute('aria-hidden', 'true');
+    stage.append(canvas, labelLayer);
+    const toolbar = document.createElement('div'); toolbar.className = 'surface-toolbar';
+    const hint = document.createElement('span'); hint.textContent = 'Drag / arrow keys to turn';
+    const resetBtn = document.createElement('button'); resetBtn.type = 'button'; resetBtn.textContent = 'Reset view';
+    toolbar.append(hint, resetBtn);
+    host.append(stage, toolbar);
+    host.hidden = true;
+
+    function syncVisibility(state, message) {
+      host.dataset.mode = state;
+      const show3D = state === '3d' && !force2D;
+      host.hidden = !show3D;
+      fallback.hidden = show3D;
+      if (toggleBtn) {
+        toggleBtn.hidden = state !== '3d';
+        toggleBtn.textContent = force2D ? 'Show 3D' : 'Show 2D';
+      }
+      onState(show3D ? '3d' : 'fallback', show3D ? message : (force2D ? '2D map · switched to flat view.' : message));
+    }
+    syncVisibility('loading', '2D map · loading the 3D surface…');
+
+    function clearGroup(g) {
+      if (!g) return;
+      g.traverse(item => {
+        item.geometry?.dispose();
+        if (Array.isArray(item.material)) item.material.forEach(m => m.dispose());
+        else item.material?.dispose();
+      });
+      scene.remove(g);
+    }
+    function fail(msg) {
+      if (disposed || failed) return;
+      failed = true;
+      syncVisibility('fallback', msg);
+      if (scene) { clearGroup(stageGroup); clearGroup(treeGroup); }
+      renderer?.dispose();
+    }
+    function draw() {
+      if (!renderer || !model || failed || disposed || force2D) return;
+      const width = Math.max(1, stage.clientWidth), height = Math.max(1, stage.clientHeight);
+      renderer.setSize(width, height, false);
+      const halfHeight = Math.max(3.75, 4.7 * height / width), aspect = width / height;
+      camera.left = -halfHeight * aspect; camera.right = halfHeight * aspect;
+      camera.top = halfHeight; camera.bottom = -halfHeight;
+      camera.updateProjectionMatrix();
+      camera.position.set(12 * Math.sin(yaw) * Math.cos(elevation), 1.2 + 12 * Math.sin(elevation), 12 * Math.cos(yaw) * Math.cos(elevation));
+      camera.lookAt(0, 1.2, 0); camera.updateMatrixWorld();
+      renderer.render(scene, camera);
+      for (const { node, position } of labels) {
+        const p = position.clone().project(camera);
+        const padX = Math.min(width / 2 - 4, (node.offsetWidth || 40) / 2 + 4);
+        const padY = Math.min(height / 2 - 4, (node.offsetHeight || 16) / 2 + 2);
+        node.style.left = `${Math.max(padX, Math.min(width - padX, (p.x + 1) * width / 2))}px`;
+        node.style.top = `${Math.max(padY, Math.min(height - padY, (1 - p.y) * height / 2))}px`;
+      }
+    }
+    function addLine(pts, color, group, opacity = 1) {
+      const g = new THREE.BufferGeometry().setFromPoints(pts);
+      const m = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
+      const l = new THREE.Line(g, m);
+      group.add(l);
+      return l;
+    }
+    function addLabel(txt, position, major = false) {
+      const node = document.createElement('span');
+      node.textContent = txt;
+      if (major) node.className = 'axis-name';
+      labelLayer.append(node);
+      labels.push({ node, position });
+    }
+    function axisTicks(min, max) {
+      for (const count of [2, 3, 4]) {
+        const list = ticks(min, max, count).filter(v => {
+          const t = (v - min) / (max - min || 1);
+          return t >= 0.08 && t <= 0.94;
+        });
+        if (list.length >= 2) return list.length > 2 ? [list[0], list[list.length - 1]] : list;
+      }
+      return [min + (max - min) * 0.25, min + (max - min) * 0.75];
+    }
+    function rebuild() {
+      if (!renderer || !model || failed || disposed) return;
+      const pal = colors();
+      renderer.setClearColor(pal.surface, 1);
+      clearGroup(stageGroup); clearGroup(treeGroup);
+      stageGroup = new THREE.Group(); treeGroup = new THREE.Group();
+      scene.add(stageGroup, treeGroup);
+      labels = []; labelLayer.replaceChildren();
+
+      for (let i = 0; i <= 5; i++) {
+        const x = -3 + i * 1.2, z = -2.5 + i * 1.0;
+        addLine([new THREE.Vector3(x, 0, -2.5), new THREE.Vector3(x, 0, 2.5)], pal.line, stageGroup);
+        addLine([new THREE.Vector3(-3, 0, z), new THREE.Vector3(3, 0, z)], pal.line, stageGroup);
+      }
+      addLine([
+        new THREE.Vector3(3, 0, 2.5), new THREE.Vector3(-3, 0, 2.5),
+        new THREE.Vector3(-3, 0, -2.5), new THREE.Vector3(3, 0, -2.5),
+        new THREE.Vector3(3, 2.9, -2.5)
+      ], pal.muted, stageGroup);
+
+      addLabel('Moisture · %', new THREE.Vector3(0.4, -0.4, 3.65), true);
+      addLabel('Sunlight · hrs', new THREE.Vector3(-4.5, -0.35, 0), true);
+      addLabel('Predicted p̂', new THREE.Vector3(2.9, 3.35, -2.5), true);
+      axisTicks(xRange[0], xRange[1]).forEach(v => {
+        const px = -3 + ((v - xRange[0]) / (xRange[1] - xRange[0])) * 6;
+        addLine([new THREE.Vector3(px, 0, 2.5), new THREE.Vector3(px, 0, 2.65)], pal.muted, stageGroup);
+        addLabel(fmt(v, 0), new THREE.Vector3(px, -0.1, 2.85));
+      });
+      axisTicks(yRange[0], yRange[1]).forEach(v => {
+        const pz = 2.5 - ((v - yRange[0]) / (yRange[1] - yRange[0])) * 5;
+        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.18, 0, pz)], pal.muted, stageGroup);
+        addLabel(fmt(v, 1), new THREE.Vector3(-3.45, -0.25, pz));
+      });
+      axisTicks(0, 1).forEach(v => {
+        const py = v * 2.8;
+        addLine([new THREE.Vector3(3, py, -2.5), new THREE.Vector3(3.16, py, -2.62)], pal.muted, stageGroup);
+        addLabel(fmt(v, 2), new THREE.Vector3(3.45, py, -2.72));
+      });
+
+      const cAcc = new THREE.Color(pal.accent), cSur = new THREE.Color(pal.surface), cOk = new THREE.Color(pal.ok);
+      const black = new THREE.Color(0x000000);
+      const edgeOpacity = model.boxes.length > 28 ? 0.14 : 0.28;
+      for (const b of model.boxes) {
+        const wx = Math.max(0.02, ((b.x1 - b.x0) / 100) * 6);
+        const wz = Math.max(0.02, ((b.y1 - b.y0) / 10) * 5);
+        const wy = Math.max(0.04, b.prob * 2.8);
+        const cx = -3 + ((b.x0 + b.x1) / 200) * 6;
+        const cz = 2.5 - ((b.y0 + b.y1) / 20) * 5;
+        const topColor = b.prob <= 0.5
+          ? cSur.clone().lerp(cAcc, (0.5 - b.prob) * 2 * 0.72)
+          : cSur.clone().lerp(cOk, (b.prob - 0.5) * 2 * 0.72);
+        const wallX = topColor.clone().lerp(black, 0.14);
+        const wallZ = topColor.clone().lerp(black, 0.24);
+        const mats = [
+          new THREE.MeshBasicMaterial({ color: wallX }), new THREE.MeshBasicMaterial({ color: wallX }),
+          new THREE.MeshBasicMaterial({ color: topColor }), new THREE.MeshBasicMaterial({ color: topColor }),
+          new THREE.MeshBasicMaterial({ color: wallZ }), new THREE.MeshBasicMaterial({ color: wallZ })
+        ];
+        const geo = new THREE.BoxGeometry(wx, wy, wz);
+        const box = new THREE.Mesh(geo, mats);
+        box.position.set(cx, wy / 2, cz);
+        treeGroup.add(box);
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo),
+          new THREE.LineBasicMaterial({ color: pal.ink, transparent: true, opacity: edgeOpacity })
+        );
+        edges.position.copy(box.position);
+        treeGroup.add(edges);
+      }
+
+      for (const r of model.rows) {
+        const pHat = model.predictProb(r.x);
+        const px = -3 + (r.x[0] / 100) * 6;
+        const pz = 2.5 - (r.x[1] / 10) * 5;
+        const py = Math.max(0.04, pHat * 2.8) + 0.095;
+        const dotCol = r.y === 1 ? pal.ok : pal.accent;
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 14, 10),
+          new THREE.MeshBasicMaterial({ color: pal.surface, depthTest: false, depthWrite: false })
+        );
+        halo.position.set(px, py, pz); halo.renderOrder = 2;
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.082, 14, 10),
+          new THREE.MeshBasicMaterial({ color: dotCol, depthTest: false, depthWrite: false })
+        );
+        dot.position.set(px, py, pz); dot.renderOrder = 3;
+        treeGroup.add(halo, dot);
+      }
+      draw();
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        force2D = !force2D;
+        syncVisibility('3d', 'Height = predicted p̂ (0 to 1). Each plateau sums the active trees.');
+        if (!force2D) draw();
+      });
+    }
+    resetBtn.onclick = () => { yaw = 0.68; elevation = 0.57; draw(); };
+    canvas.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      yaw += e.key === 'ArrowLeft' ? -0.12 : e.key === 'ArrowRight' ? 0.12 : 0;
+      elevation = Math.max(0.18, Math.min(1.35, elevation + (e.key === 'ArrowUp' ? 0.08 : e.key === 'ArrowDown' ? -0.08 : 0)));
+      draw();
+    });
+    canvas.addEventListener('pointerdown', e => {
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.focus({ preventScroll: true });
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      yaw -= (e.clientX - pointer.x) * 0.008;
+      elevation = Math.max(0.18, Math.min(1.35, elevation + (e.clientY - pointer.y) * 0.008));
+      pointer.x = e.clientX; pointer.y = e.clientY;
+      draw();
+    });
+    const release = () => { pointer = null; };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('lostpointercapture', release);
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('2D map · 3D graphics became unavailable.'); });
+
+    const resize = new ResizeObserver(() => draw());
+    resize.observe(stage);
+    const themeObs = new MutationObserver(() => rebuild());
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    media.addEventListener('change', rebuild);
+
+    async function init() {
+      let timeout;
+      try {
+        const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
+        if (!context) { fail('2D map · WebGL unavailable.'); return; }
+        THREE = await Promise.race([
+          import(THREE_URL),
+          new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 8000); })
+        ]);
+        if (disposed || failed) return;
+        renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        scene = new THREE.Scene();
+        camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+        syncVisibility('3d', 'Height = predicted p̂ (0 to 1). Each plateau sums the active trees.');
+        rebuild();
+      } catch {
+        fail('2D map · 3D unavailable. The boosting experiment still runs.');
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    init();
+
+    return {
+      update(next) { model = next; rebuild(); },
+      is3D() { return host.dataset.mode === '3d' && !force2D; }
+    };
+  }
+
+  theme($('theme'));
+  rail(document.querySelector('.rail'));
+
+  // ================= 01 DATA =================
+  text('train-count', trainData.length);
+  text('val-count', valData.length);
+  function renderData() {
+    const showVal = $('show-val').checked;
+    $('val-legend').hidden = !showVal;
+    const p = plot($('data-plot'), {
+      x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
+      title: 'Soil moisture and daily sunlight for 18 training and 12 validation seeds', height: 320
+    });
+    drawClassPoints(p, trainData);
+    if (showVal) drawClassPoints(p, valData, { testStyle: true });
+    table($('data-table'), {
+      columns: ['#', 'Moist %', 'Sun hrs', 'Sprouted'],
+      rows: trainData.map(r => [r.id, fmt(r.x[0], 0), fmt(r.x[1], 1), r.y ? '1 (Yes)' : '0 (No)']),
+      caption: '18 training seeds (same rows as Lesson 03)'
+    });
+  }
+  $('show-val').addEventListener('change', renderData);
+
+  // ================= 02 MODEL =================
+  let modEta = 0.30, modDepth = 2, modTrees = 3;
+  const sModEta = slider($('model-sliders'), {
+    id: 'mod-eta', label: 'Learning rate η', min: 0.05, max: 1.0, step: 0.05, value: modEta,
+    format: v => fmt(v, 2), onInput: v => { modEta = v; renderModel(); }
+  });
+  const sModDepth = slider($('model-sliders'), {
+    id: 'mod-depth', label: 'Tree depth', min: 1, max: 4, step: 1, value: modDepth,
+    format: v => fmt(v, 0), onInput: v => { modDepth = v; renderModel(); }
+  });
+  const sModTrees = slider($('model-sliders'), {
+    id: 'mod-trees', label: 'Number of trees M', min: 0, max: 20, step: 1, value: modTrees,
+    format: v => fmt(v, 0), onInput: v => { modTrees = v; renderModel(); }
+  });
+  modEta = sModEta.value; modDepth = sModDepth.value; modTrees = sModTrees.value;
+
+  function renderModel() {
+    const ens = fitBoosting({ rounds: modTrees, eta: modEta, maxDepth: modDepth, lam: 1.0, lossKind: 'log' });
+    const fBase = ens.f0;
+    const pBase = sigmoid(fBase);
+    const terms = modTrees === 0 ? '0' : `(${Array.from({ length: Math.min(3, modTrees) }, (_, i) => `tree${i + 1}`).join(' + ')}${modTrees > 3 ? ' + …' : ''})`;
+    $('model-formula').replaceChildren(
+      Object.assign(document.createElement('p'), {
+        textContent: `F(x) = base (${fmt(fBase, 3)}) + ${fmt(modEta, 2)} × ${terms}   →   p̂ = σ(F(x))   [base p₀ = ${fmt(pBase, 3)}]`
+      })
+    );
+
+    const boxes = ensembleBoxes(fBase, ens.trees, modEta, modTrees, 'log');
+    const p = plot($('model-plot'), {
+      x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
+      title: `Ensemble of ${modTrees} ${modTrees === 1 ? 'tree' : 'trees'} (depth ${modDepth}, η = ${fmt(modEta, 2)})`, height: 320
+    });
+    drawEnsemble2D(p, boxes);
+    drawClassPoints(p, trainData, { highlightId: exampleRow.id });
+
+    // Trace example seed #16
+    let runningF = fBase;
+    const contribRows = [['0 (Base)', '—', fmt(fBase, 3), fmt(fBase, 3), fmt(pBase, 3)]];
+    const parts = [fmt(fBase, 3)];
+    ens.trees.forEach((tr, idx) => {
+      const w = predictTree(tr, exampleRow.x);
+      const stepDelta = modEta * w;
+      runningF += stepDelta;
+      if (idx < 3) parts.push(`${fmt(modEta, 2)}×(${signedFmt(w, 2)})`);
+      const rule = tr.split ? `${featureMeta[tr.split.feature].short} ≤ ${fmt(tr.split.threshold, 1)}` : 'Leaf';
+      contribRows.push([`#${idx + 1}`, rule, signedFmt(w, 3), fmt(runningF, 3), fmt(sigmoid(runningF), 3)]);
+    });
+    if (modTrees > 3) parts.push('…');
+    const finalP = sigmoid(runningF);
+    text('model-example', `Seed #${exampleRow.id} (${exampleRow.x[0]}%, ${exampleRow.x[1]} hrs, actual ${exampleRow.y}): F = ${parts.join(' + ')} = ${fmt(runningF, 3)} → p̂ = ${fmt(finalP, 3)}.`);
+
+    const latestTree = modTrees > 0 ? ens.trees[modTrees - 1] : null;
+    renderTreeSvg($('model-tree-svg'), latestTree, modTrees > 0 ? `Tree #${modTrees} (leaf weights before × ${fmt(modEta, 2)})` : `p₀ = σ(${fmt(fBase, 3)}) = ${fmt(pBase, 3)}`);
+
+    table($('model-rounds-table'), {
+      columns: ['Tree', 'Root split', 'Leaf w', 'Score F', 'p̂'],
+      rows: contribRows,
+      caption: `How Seed #${exampleRow.id} accumulates across ${modTrees} ${modTrees === 1 ? 'tree' : 'trees'}`,
+      selected: contribRows.length - 1
+    });
+  }
+
+  // ================= 03 LOSS =================
+  let lossKind = 'log', lossRound = 2, lossLam = 1.0;
+  const sLossLam = slider($('loss-lambda-host'), {
+    id: 'loss-lam', label: 'L2 leaf penalty λ', min: 0, max: 10, step: 0.5, value: lossLam,
+    format: v => fmt(v, 1), onInput: v => { lossLam = v; renderLoss(); }
+  });
+  lossLam = sLossLam.value;
+
+  function syncLossButtons() {
+    $('loss-kind-group').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.loss === lossKind)));
+    $('loss-round-group').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.round === lossRound)));
+  }
+  $('loss-kind-group').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-loss]');
+    if (!btn) return;
+    lossKind = btn.dataset.loss;
+    syncLossButtons(); renderLoss();
+  });
+  $('loss-round-group').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-round]');
+    if (!btn) return;
+    lossRound = +btn.dataset.round;
+    syncLossButtons(); renderLoss();
+  });
+
+  function renderLoss() {
+    // Fit (lossRound - 1) prior trees at fixed eta=0.3, depth=2, current lambda, then inspect the next split
+    const prior = fitBoosting({ rounds: lossRound - 1, eta: 0.3, maxDepth: 2, lam: lossLam, lossKind });
+    const preds = trainData.map(r => predictEnsemble(prior.f0, prior.trees, 0.3, r.x));
+    const gh = gradHess(trainData, preds, lossKind);
+    const allIdx = trainData.map((_, i) => i);
+    const cands = scoreGainSplits(trainData, gh, allIdx, lossLam);
+    let best = cands[0];
+    for (const c of cands) if (c.gain > best.gain + 1e-12) best = c;
+
+    const pal = colors();
+    const feat = featureMeta[best.feature];
+    const featCands = cands.filter(c => c.feature === best.feature);
+    const negGrads = gh.map(item => -item.g);
+    const yMinG = Math.min(-0.1, ...negGrads, best.wL, best.wR) * 1.15;
+    const yMaxG = Math.max(0.1, ...negGrads, best.wL, best.wR) * 1.15;
+
+    // Plot 1: Negative gradients −g_i along the best split feature + shrunk leaf weights w_L, w_R
+    text('grad-plot-title', `Negative gradient −g (${lossKind === 'sq' ? 'residual y − ŷ' : 'y − p'}) vs ${feat.name}`);
+    const pGrad = plot($('grad-plot'), {
+      x: feat.range, y: [yMinG, yMaxG],
+      xLabel: `${feat.name} · ${feat.unit}`, yLabel: 'Negative gradient (−g)',
+      title: `Tree #${lossRound} target (−g) and best split ${feat.short} ≤ ${fmt(best.threshold, 1)}`, height: 270
+    });
+    pGrad.line([[feat.range[0], 0], [feat.range[1], 0]], { color: pal.muted, width: 1, dash: '3 3' });
+    pGrad.line([[best.threshold, yMinG], [best.threshold, yMaxG]], { color: pal.ink, width: 1.6, dash: '5 4' });
+    pGrad.line([[feat.range[0], best.wL], [best.threshold, best.wL]], { color: best.wL >= 0 ? pal.ok : pal.accent, width: 3 });
+    pGrad.line([[best.threshold, best.wR], [feat.range[1], best.wR]], { color: best.wR >= 0 ? pal.ok : pal.accent, width: 3 });
+    trainData.forEach((r, i) => {
+      const xv = r.x[best.feature], ng = -gh[i].g;
+      const wLeaf = xv <= best.threshold ? best.wL : best.wR;
+      pGrad.line([[xv, ng], [xv, wLeaf]], { color: pal.muted, width: 1, dash: '2 2' });
+    });
+    const negRows = [], posRows = [];
+    trainData.forEach((r, i) => {
+      const item = { pt: [r.x[best.feature], -gh[i].g], label: `Seed #${r.id} (y=${r.y}): −g=${fmt(-gh[i].g, 3)}, h=${fmt(gh[i].h, 3)}` };
+      if (r.y === 1) posRows.push(item); else negRows.push(item);
+    });
+    pGrad.points(negRows.map(d => d.pt), { color: pal.accent, radius: 4, labels: negRows.map(d => d.label) });
+    pGrad.points(posRows.map(d => d.pt), { color: pal.ok, radius: 4.5, labels: posRows.map(d => d.label) });
+    text('grad-plot-caption', `Solid bars: leaf weights w_L = ${signedFmt(best.wL, 3)} and w_R = ${signedFmt(best.wR, 3)}. Raising λ pulls both bars toward 0.`);
+
+    // Plot 2: Split Gain across all candidate thresholds on the winning feature
+    text('gain-plot-title', `Split gain across all ${featCands.length} ${feat.name} cuts`);
+    const maxGain = Math.max(0.05, ...featCands.map(c => c.gain)) * 1.15;
+    const pGain = plot($('gain-plot'), {
+      x: feat.range, y: [0, maxGain],
+      xLabel: `${feat.name} · ${feat.unit}`, yLabel: 'Split gain',
+      title: `Best split maximizes Gain at ${feat.short} ≤ ${fmt(best.threshold, 1)}`, height: 270
+    });
+    pGain.line(featCands.map(c => [c.threshold, c.gain]), { color: pal.accent, width: 2 });
+    pGain.points(featCands.map(c => [c.threshold, c.gain]), {
+      color: pal.accent, radius: 3.3,
+      labels: featCands.map(c => `${feat.short} ≤ ${fmt(c.threshold, 1)}: Gain=${fmt(c.gain, 4)}`)
+    });
+    pGain.points([[best.threshold, best.gain]], { color: pal.ok, radius: 6.5, hollow: true, labels: [`Best: ${fmt(best.threshold, 1)} (Gain ${fmt(best.gain, 4)})`] });
+    text('gain-plot-caption', `Green ring: winning cut ${feat.name} ≤ ${fmt(best.threshold, 1)} ${feat.unit} with Gain = ${fmt(best.gain, 4)}.`);
+
+    // Substituted formulas: g, h, leaf weight, and split gain
+    const denomL = best.HL + lossLam, denomR = best.HR + lossLam, denomAll = best.H + lossLam;
+    const lines = [
+      lossKind === 'sq'
+        ? `Squared error L = ½(y − ŷ)²  →  gᵢ = ŷᵢ − yᵢ,   −gᵢ = yᵢ − ŷᵢ (residual),   hᵢ = 1`
+        : `Log loss L = −[y log p + (1 − y) log(1 − p)], p = σ(F)  →  gᵢ = pᵢ − yᵢ,   −gᵢ = yᵢ − pᵢ,   hᵢ = pᵢ(1 − pᵢ)`,
+      `Leaf weight w* = −Σg / (Σh + λ):   w_L = −(${fmt(best.GL, 3)}) / (${fmt(best.HL, 3)} + ${fmt(lossLam, 1)}) = ${signedFmt(best.wL, 4)}   ·   w_R = −(${fmt(best.GR, 3)}) / (${fmt(best.HR, 3)} + ${fmt(lossLam, 1)}) = ${signedFmt(best.wR, 4)}`,
+      `Best split (${feat.name} ≤ ${fmt(best.threshold, 1)} ${feat.unit}):  Gain = ½ [ G_L²/(H_L + λ) + G_R²/(H_R + λ) − (G_L + G_R)²/(H_L + H_R + λ) ]`,
+      `  = ½ [ (${fmt(best.GL, 3)})² / ${fmt(denomL, 3)} + (${fmt(best.GR, 3)})² / ${fmt(denomR, 3)} − (${fmt(best.G, 3)})² / ${fmt(denomAll, 3)} ] = ${fmt(best.gain, 4)}`
+    ];
+    $('loss-formulas').replaceChildren(...lines.map(str => Object.assign(document.createElement('p'), { textContent: str })));
+
+    table($('grad-table'), {
+      columns: ['#', 'Moist %', 'Sun hrs', 'y', lossKind === 'sq' ? 'ŷ' : 'p̂', 'g', '−g (target)', 'h', 'Leaf'],
+      rows: trainData.map((r, i) => [
+        r.id, fmt(r.x[0], 0), fmt(r.x[1], 1), r.y,
+        fmt(gh[i].pred, 3), signedFmt(gh[i].g, 3), signedFmt(-gh[i].g, 3), fmt(gh[i].h, 3),
+        r.x[best.feature] <= best.threshold ? 'Left' : 'Right'
+      ]),
+      caption: `Tree #${lossRound} gradients g and curvatures h per row (best split: ${feat.short} ≤ ${fmt(best.threshold, 1)})`
+    });
+  }
+
+  // ================= 04 TRAINING =================
+  const MAX_ROUNDS = 30;
+  let trainEta = 0.30, trainDepth = 2, trainLam = 1.0;
+  let fullRun = null, curRound = 0;
+
+  const surface3D = steppedSurface3D($('surface-3d'), {
+    fallback: $('surface-fallback'),
+    toggleBtn: $('toggle-surface-view'),
+    onState: (state, msg) => {
+      text('surface-mode', msg);
+      if (state === 'fallback' && fullRun) renderTrainingFallback();
+    }
+  });
+
+  function recomputeTraining(keepRound = false) {
+    fullRun = fitBoosting({ rounds: MAX_ROUNDS, eta: trainEta, maxDepth: trainDepth, lam: trainLam, lossKind: 'log' });
+    if (!keepRound) curRound = 0;
+    renderTraining();
+    renderResult();
+  }
+
+  const sTrainEta = slider($('train-eta-host'), {
+    id: 'train-eta', label: 'Learning rate η', min: 0.05, max: 1.0, step: 0.05, value: trainEta,
+    format: v => fmt(v, 2), onInput: v => { trainEta = v; recomputeTraining(true); }
+  });
+  const sTrainDepth = slider($('train-depth-host'), {
+    id: 'train-depth', label: 'Max tree depth', min: 1, max: 4, step: 1, value: trainDepth,
+    format: v => fmt(v, 0), onInput: v => { trainDepth = v; recomputeTraining(true); }
+  });
+  const sTrainLam = slider($('train-lam-host'), {
+    id: 'train-lam', label: 'L2 penalty λ', min: 0, max: 10, step: 0.5, value: trainLam,
+    format: v => fmt(v, 1), onInput: v => { trainLam = v; recomputeTraining(true); }
+  });
+  trainEta = sTrainEta.value; trainDepth = sTrainDepth.value; trainLam = sTrainLam.value;
+
+  function renderTrainingFallback() {
+    if (!fullRun) return;
+    const boxes = ensembleBoxes(fullRun.f0, fullRun.trees, trainEta, curRound, 'log');
+    const p = plot($('surface-plot'), {
+      x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
+      title: `2D stepped prediction map after ${curRound} ${curRound === 1 ? 'round' : 'rounds'}`, height: 340
+    });
+    drawEnsemble2D(p, boxes);
+    drawClassPoints(p, trainData);
+  }
+
+  function resetTraining() {
+    curRound = 0;
+    if (!fullRun) fullRun = fitBoosting({ rounds: MAX_ROUNDS, eta: trainEta, maxDepth: trainDepth, lam: trainLam, lossKind: 'log' });
+    renderTraining();
+  }
+  function stepTraining() {
+    if (curRound >= MAX_ROUNDS) return false;
+    curRound++;
+    renderTraining();
+    return curRound < MAX_ROUNDS;
+  }
+  const trainRunner = runner($('training-controls'), { onStep: stepTraining, onReset: resetTraining, delay: 240 });
+
+  function bestValidationEntry(hist, upTo = hist.length - 1) {
+    let best = hist[0];
+    for (let i = 1; i <= upTo; i++) {
+      if (hist[i].valLoss < best.valLoss - 1e-12) best = hist[i];
+    }
+    return best;
+  }
+
+  function renderTraining() {
+    if (!fullRun) return;
+    const pal = colors();
+    const shown = fullRun.history.slice(0, curRound + 1);
+    const cur = shown[shown.length - 1];
+    const bestSoFar = bestValidationEntry(fullRun.history, curRound);
+
+    text('step-count', `${curRound} / ${MAX_ROUNDS}`);
+    text('train-loss-val', fmt(cur.trainLoss, 3));
+    text('val-loss-val', fmt(cur.valLoss, 3));
+    text('best-round-val', `#${bestSoFar.round} (${fmt(bestSoFar.valLoss, 3)})`);
+
+    // Train vs validation loss plot + early stopping marker
+    const maxX = Math.max(4, curRound);
+    const allLosses = shown.flatMap(h => [h.trainLoss, h.valLoss]);
+    const yMax = Math.max(0.8, ...allLosses) * 1.1;
+    const hp = plot($('history-plot'), {
+      x: [0, maxX], y: [0, yMax], xLabel: 'Boosting round', yLabel: 'Log loss',
+      title: `Train vs validation loss through round ${curRound}`, height: 240,
+      xTicks: ticks(0, maxX, 5).filter(Number.isInteger)
+    });
+    hp.line([[bestSoFar.round, 0], [bestSoFar.round, yMax]], { color: pal.ok, width: 1.5, dash: '5 4' });
+    hp.line(shown.map(h => [h.round, h.trainLoss]), { color: pal.accent, width: 2.2 });
+    hp.line(shown.map(h => [h.round, h.valLoss]), { color: pal.ok, width: 2.5 });
+    hp.points([[bestSoFar.round, bestSoFar.valLoss]], {
+      color: pal.ok, radius: 6, hollow: true,
+      labels: [`Early stop: round ${bestSoFar.round}, val loss ${fmt(bestSoFar.valLoss, 3)}`]
+    });
+    hp.points([[curRound, cur.valLoss]], { color: pal.ok, radius: 3.8 });
+    hp.points([[curRound, cur.trainLoss]], { color: pal.accent, radius: 3.8 });
+
+    renderTreeSvg($('training-tree-svg'), cur.tree, curRound > 0 ? `Round ${curRound} tree (scaled by η = ${fmt(trainEta, 2)})` : `p₀ = ${fmt(sigmoid(fullRun.f0), 3)}`);
+
+    const boxes = ensembleBoxes(fullRun.f0, fullRun.trees, trainEta, curRound, 'log');
+    const predictProb = x => sigmoid(predictEnsemble(fullRun.f0, fullRun.trees, trainEta, x, curRound));
+    surface3D.update({ boxes, rows: trainData, predictProb });
+    if (!surface3D.is3D()) renderTrainingFallback();
+    text('surface-caption', `${boxes.length} exact ${boxes.length === 1 ? 'plateau' : 'plateaus'} after ${curRound} ${curRound === 1 ? 'tree' : 'trees'}. Dots sit on their predicted probability p̂.`);
+
+    if (curRound === 0) {
+      text('training-status', `Ready at round 0 (base prediction p̂ = ${fmt(sigmoid(fullRun.f0), 3)}). Click Step or Run to add trees.`);
+    } else if (curRound === bestSoFar.round) {
+      text('training-status', `Round ${curRound}: validation loss fell to a new low of ${fmt(cur.valLoss, 3)} (train loss ${fmt(cur.trainLoss, 3)}).`);
+    } else {
+      text('training-status', `Round ${curRound}: train loss dropped to ${fmt(cur.trainLoss, 3)}, while validation loss rose to ${fmt(cur.valLoss, 3)} — overfitting past early-stop round ${bestSoFar.round}.`);
+    }
+
+    const rInfo = cur.tree && cur.tree.split
+      ? `Root split: ${featureMeta[cur.tree.split.feature].short} ≤ ${fmt(cur.tree.split.threshold, 1)} (Gain ${fmt(cur.tree.split.gain, 4)})`
+      : 'Base prediction only (no splits yet)';
+    $('train-round-formula').replaceChildren(
+      Object.assign(document.createElement('p'), { textContent: `Round ${curRound} · ${rInfo}` }),
+      Object.assign(document.createElement('p'), { textContent: `Train log loss = ${fmt(cur.trainLoss, 4)} (acc ${fmt(cur.trainAcc * 100, 1)}%) · Val log loss = ${fmt(cur.valLoss, 4)} (acc ${fmt(cur.valAcc * 100, 1)}%)` })
+    );
+
+    table($('train-log-table'), {
+      columns: ['Round', 'Root split', 'Train loss', 'Val loss', 'Val acc'],
+      rows: shown.map(h => [
+        h.round,
+        h.tree && h.tree.split ? `${featureMeta[h.tree.split.feature].short} ≤ ${fmt(h.tree.split.threshold, 1)}` : 'Base F₀',
+        fmt(h.trainLoss, 3), fmt(h.valLoss, 3), `${fmt(h.valAcc * 100, 1)}%`
+      ]),
+      caption: 'Boosting rounds added so far',
+      selected: bestSoFar.round
+    });
+
+    const pv = plot($('train-val-plot'), {
+      x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
+      title: `Validation seeds at round ${curRound} (${fmt(cur.valAcc * 100, 1)}% accurate)`, height: 250
+    });
+    drawEnsemble2D(pv, boxes);
+    drawClassPoints(pv, valData, { radius: 5.2, testStyle: true, showMisses: true, predictProbFn: predictProb });
+  }
+
+  // ================= 05 RESULT =================
+  function renderResult() {
+    if (!fullRun) return;
+    const finalEntry = fullRun.history[fullRun.history.length - 1];
+    const bestEntry = bestValidationEntry(fullRun.history);
+
+    text('res-final-train-label', `Final train loss (round ${finalEntry.round})`);
+    text('res-final-val-label', `Final validation loss (round ${finalEntry.round})`);
+    text('res-final-train', fmt(finalEntry.trainLoss, 3));
+    text('res-final-val', fmt(finalEntry.valLoss, 3));
+    text('res-best-round', `#${bestEntry.round} (val ${fmt(bestEntry.valLoss, 3)})`);
+    text('res-best-acc-label', `Validation accuracy at round ${bestEntry.round}`);
+    text('res-best-acc', `${fmt(bestEntry.valAcc * 100, 1)}%`);
+
+    text('res-best-title', `Best round #${bestEntry.round} (early stop)`);
+    const pBest = plot($('res-best-plot'), {
+      x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
+      title: `Round ${bestEntry.round}: val loss ${fmt(bestEntry.valLoss, 3)}, acc ${fmt(bestEntry.valAcc * 100, 1)}%`, height: 275
+    });
+    drawEnsemble2D(pBest, ensembleBoxes(fullRun.f0, fullRun.trees, trainEta, bestEntry.round, 'log'));
+    drawClassPoints(pBest, valData, {
+      radius: 5.2, testStyle: true, showMisses: true,
+      predictProbFn: x => sigmoid(predictEnsemble(fullRun.f0, fullRun.trees, trainEta, x, bestEntry.round))
+    });
+
+    text('res-final-title', `Final round #${finalEntry.round}`);
+    const pFinal = plot($('res-final-plot'), {
+      x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
+      title: `Round ${finalEntry.round}: val loss ${fmt(finalEntry.valLoss, 3)}, acc ${fmt(finalEntry.valAcc * 100, 1)}%`, height: 275
+    });
+    drawEnsemble2D(pFinal, ensembleBoxes(fullRun.f0, fullRun.trees, trainEta, finalEntry.round, 'log'));
+    drawClassPoints(pFinal, valData, {
+      radius: 5.2, testStyle: true, showMisses: true,
+      predictProbFn: x => sigmoid(predictEnsemble(fullRun.f0, fullRun.trees, trainEta, x, finalEntry.round))
+    });
+
+    text('result-interpretation',
+      finalEntry.valLoss > bestEntry.valLoss + 1e-4
+        ? `At η = ${fmt(trainEta, 2)}, depth ${trainDepth}, λ = ${fmt(trainLam, 1)}: stopping early at round ${bestEntry.round} keeps validation loss at ${fmt(bestEntry.valLoss, 3)}. Continuing to round ${finalEntry.round} drives train loss down to ${fmt(finalEntry.trainLoss, 3)} while validation loss worsens to ${fmt(finalEntry.valLoss, 3)}.`
+        : `At η = ${fmt(trainEta, 2)}, depth ${trainDepth}, λ = ${fmt(trainLam, 1)}: validation loss reaches its best value ${fmt(bestEntry.valLoss, 3)} at round ${bestEntry.round}. Raise η or depth in Training to watch overfitting arrive sooner.`
+    );
+
+    renderLibraryDiagrams();
+  }
+
+  function renderLibraryDiagrams() {
+    const pal = colors();
+
+    // 1. XGBoost: level-wise (depth-wise) tree growth
+    const xgb = svgEl('svg', { viewBox: '0 0 260 124', role: 'img', 'aria-label': 'Level-wise tree growth in XGBoost' });
+    [24, 62, 100].forEach((y, lvl) => {
+      xgb.append(svgEl('line', { x1: 8, y1: y, x2: 252, y2: y, stroke: pal.line, 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+      xgb.append(svgEl('text', { x: 10, y: y - 4, class: 'diag-muted' }, `d=${lvl}`));
+    });
+    const xEdges = [[140, 24, 85, 62], [140, 24, 195, 62], [85, 62, 55, 100], [85, 62, 115, 100], [195, 62, 165, 100], [195, 62, 225, 100]];
+    xEdges.forEach(([x1, y1, x2, y2]) => xgb.append(svgEl('line', { x1, y1, x2, y2, stroke: pal.muted, 'stroke-width': 1.5 })));
+    [[140, 24, true], [85, 62, true], [195, 62, true], [55, 100, false], [115, 100, false], [165, 100, false], [225, 100, false]].forEach(([cx, cy, split]) => {
+      xgb.append(svgEl('circle', { cx, cy, r: 9, fill: split ? pal.surface : pal.accent, stroke: split ? pal.ink : pal.accent, 'stroke-width': 1.5 }));
+    });
+    xgb.append(svgEl('text', { x: 156, y: 27, class: 'diag-muted' }, 'g, h, λ'));
+    $('diag-xgb').replaceChildren(xgb);
+
+    // 2. LightGBM: histogram bins + leaf-wise best-gain growth
+    const lgb = svgEl('svg', { viewBox: '0 0 260 124', role: 'img', 'aria-label': 'Histogram bins and leaf-wise growth in LightGBM' });
+    lgb.append(svgEl('text', { x: 10, y: 15, class: 'diag-muted' }, 'Bins'));
+    [0, 1, 2, 3].forEach(i => {
+      lgb.append(svgEl('rect', { x: 10 + i * 18, y: 22, width: 16, height: 14, rx: 2, fill: i === 2 ? pal.ok : pal.surface, stroke: pal.muted, 'stroke-width': 1.2 }));
+    });
+    const lEdges = [[155, 22, 110, 52], [155, 22, 200, 52], [200, 52, 165, 82], [200, 52, 235, 82], [165, 82, 140, 110], [165, 82, 190, 110]];
+    lEdges.forEach(([x1, y1, x2, y2]) => lgb.append(svgEl('line', { x1, y1, x2, y2, stroke: pal.muted, 'stroke-width': 1.5 })));
+    [[155, 22, 0], [110, 52, 1], [200, 52, 2], [165, 82, 2], [235, 82, 1], [140, 110, 1], [190, 110, 1]].forEach(([cx, cy, kind]) => {
+      lgb.append(svgEl('circle', {
+        cx, cy, r: 8.5,
+        fill: kind === 2 ? pal.ok : kind === 1 ? pal.accent : pal.surface,
+        stroke: kind === 0 ? pal.ink : kind === 2 ? pal.ok : pal.accent, 'stroke-width': 1.5
+      }));
+    });
+    lgb.append(svgEl('text', { x: 214, y: 55, class: 'diag-muted' }, 'max gain'));
+    $('diag-lgbm').replaceChildren(lgb);
+
+    // 3. CatBoost: symmetric (oblivious) splits + ordered row statistics
+    const cat = svgEl('svg', { viewBox: '0 0 260 124', role: 'img', 'aria-label': 'Symmetric tree and ordered target encoding in CatBoost' });
+    const cEdges = [[130, 18, 75, 50], [130, 18, 185, 50], [75, 50, 48, 82], [75, 50, 102, 82], [185, 50, 158, 82], [185, 50, 212, 82]];
+    cEdges.forEach(([x1, y1, x2, y2]) => cat.append(svgEl('line', { x1, y1, x2, y2, stroke: pal.muted, 'stroke-width': 1.5 })));
+    cat.append(svgEl('rect', { x: 106, y: 9, width: 48, height: 18, rx: 5, fill: pal.surface, stroke: pal.ink, 'stroke-width': 1.3 }));
+    cat.append(svgEl('text', { x: 130, y: 21, 'text-anchor': 'middle' }, 'Rule A'));
+    [75, 185].forEach(cx => {
+      cat.append(svgEl('rect', { x: cx - 24, y: 41, width: 48, height: 18, rx: 5, fill: pal.accentSoft || pal.surface, stroke: pal.accent, 'stroke-width': 1.4 }));
+      cat.append(svgEl('text', { x: cx, y: 53, 'text-anchor': 'middle' }, 'Rule B'));
+    });
+    [48, 102, 158, 212].forEach(cx => {
+      cat.append(svgEl('circle', { cx, cy: 82, r: 7.5, fill: pal.ok }));
+    });
+    // Ordered target stats strip at bottom
+    cat.append(svgEl('text', { x: 12, y: 112, class: 'diag-muted' }, 'Order:'));
+    [1, 2, 3, 4].forEach((n, i) => {
+      const bx = 64 + i * 44;
+      cat.append(svgEl('rect', { x: bx, y: 100, width: 22, height: 16, rx: 3, fill: i < 3 ? pal.surface : pal.accent, stroke: pal.muted, 'stroke-width': 1.1 }));
+      cat.append(svgEl('text', { x: bx + 11, y: 111, 'text-anchor': 'middle', class: i < 3 ? '' : 'diag-on-accent' }, `#${n}`));
+      if (i < 3) cat.append(svgEl('text', { x: bx + 33, y: 111, 'text-anchor': 'middle', class: 'diag-muted' }, '→'));
+    });
+    $('diag-cat').replaceChildren(cat);
+  }
+
+  // Initial renders + theme & resize observers
+  renderData();
+  renderModel();
+  syncLossButtons();
+  renderLoss();
+  resetTraining();
+  renderResult();
+
+  function rerenderAll() {
+    renderData();
+    renderModel();
+    renderLoss();
+    renderTraining();
+    renderResult();
+  }
+  const themeObserver = new MutationObserver(() => rerenderAll());
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rerenderAll);
+  let resizeFrame;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(rerenderAll);
+  });
+});
+</script>
+</body>
+</html>

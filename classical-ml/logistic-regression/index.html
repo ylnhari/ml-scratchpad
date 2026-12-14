@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn two exam signals into pass probabilities with sigmoid, log loss, gradient descent, a 3D probability surface, ridge penalty, and three-class softmax.">
+  <title>From scores to probabilities · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+  <style>
+    .pass-key { background:var(--ok) }
+    .fail-key { background:var(--bad); border-radius:2px }
+    .softmax-mid-key { background:var(--accent) }
+    .tri-key { width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:9px solid var(--ok); background:transparent; border-radius:0 }
+    .thresh-key { background:repeating-linear-gradient(to right,var(--accent) 0 5px,transparent 5px 8px) }
+    .training-settings { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start }
+    .training-settings>*,.prob-stage-wrap>* { min-width:0 }
+    .prob-stage-wrap { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(240px,.75fr); gap:24px; align-items:start }
+    .prob-stage .surface-stage { height:380px }
+    .pill-group { display:inline-flex; flex-wrap:wrap; gap:6px }
+    .pill-group button { min-height:38px; padding:6px 12px; font-size:13px }
+    .pill-group button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent) }
+    .confusion { width:100%; border-collapse:collapse; margin-top:14px; font:12px/1.5 var(--f-mono); font-variant-numeric:tabular-nums }
+    .confusion th,.confusion td { border:1px solid var(--line); padding:7px 8px; text-align:center }
+    .confusion th { font-family:var(--f-body); color:var(--muted); background:var(--surface-2) }
+    .confusion .hit { color:var(--ok); font-weight:700 }
+    .confusion .miss { color:var(--bad) }
+    .bars { display:grid; gap:12px; margin:14px 0 }
+    .bar-row { display:grid; grid-template-columns:84px minmax(0,1fr) 74px; gap:10px; align-items:center; font-size:13px }
+    .bar-track { height:12px; background:var(--surface-2); border-radius:999px; overflow:hidden; border:1px solid var(--line) }
+    .bar-fill { height:100%; border-radius:999px }
+    .bar-val { text-align:right; font:600 12px var(--f-mono) }
+    .bar-label { display:flex; align-items:center; gap:6px; min-width:0 }
+    .bar-label strong { font-weight:600 }
+    .true-tag { font:500 11px var(--f-mono); color:var(--accent) }
+    .row-pick { min-height:32px; padding:4px 8px; font-size:12px; border-radius:7px }
+    .table-scroll { max-height:340px; overflow:auto }
+    @media (min-width:1700px) {
+      .prob-stage .surface-stage { height:430px }
+    }
+    @media (max-width:1050px) {
+      .training-settings { grid-template-columns:1fr }
+      .prob-stage-wrap { grid-template-columns:1fr }
+    }
+    @media (max-width:720px) {
+      .prob-stage .surface-stage { height:320px }
+      .bar-row { grid-template-columns:72px minmax(0,1fr) 64px; gap:8px; font-size:12px }
+    }
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps">
+      <p>In this lesson</p>
+      <ol>
+        <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+        <li><a href="#model"><b>02</b> Model</a></li>
+        <li><a href="#loss"><b>03</b> Loss</a></li>
+        <li><a href="#training"><b>04</b> Training</a></li>
+        <li><a href="#result"><b>05</b> Result</a></li>
+        <li><a href="#softmax"><b>06</b> Softmax</a></li>
+      </ol>
+    </nav>
+    <main>
+      <div class="hero">
+        <p class="eyebrow">Logistic &amp; softmax regression · Lesson 02</p>
+        <h1>From scores<br>to probabilities.</h1>
+        <p>Turn two exam signals into pass probabilities, learn the boundary, then extend to three classes.</p>
+      </div>
+      <noscript><p>Enable JavaScript to explore the data and run the lesson.</p></noscript>
+
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">Start with observations.</h2></div>
+        <p class="intro"><span id="row-count"></span> invented students. Two inputs: study hours per week and mock score (%). Outcome: pass (1) or fail (0).</p>
+        <div class="grid plot-table">
+          <figure class="card">
+            <h3>Each point is a student</h3>
+            <div id="data-plot" class="plot"></div>
+            <figcaption class="legend"><span><i class="dot pass-key"></i>Pass (1)</span><span><i class="dot fail-key"></i>Fail (0)</span></figcaption>
+            <p class="caption">More hours and higher mock scores both raise the odds of passing, with mild overlap in the middle.</p>
+          </figure>
+          <div class="card table-wrap" id="data-table"></div>
+        </div>
+      </section>
+
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Squash a score into a probability.</h2></div>
+        <p class="intro">Compute a linear score z = w₁·hours + w₂·score + b, then squash it with the sigmoid σ(z) = 1 / (1 + e⁻ᶻ) so every output stays in (0, 1).</p>
+        <div class="card">
+          <div id="model-sliders" class="sliders"></div>
+          <div class="grid">
+            <figure>
+              <h3>Feature space and decision boundary</h3>
+              <div id="model-2d-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="dot pass-key"></i>Pass (1)</span><span><i class="dot fail-key"></i>Fail (0)</span><span><i class="line-key thresh-key"></i>Boundary p = τ</span></figcaption>
+            </figure>
+            <figure>
+              <h3>The sigmoid σ(z)</h3>
+              <div id="sigmoid-plot" class="plot"></div>
+              <figcaption class="legend"><span><i class="line-key"></i>σ(z)</span><span><i class="line-key thresh-key"></i>Threshold τ</span><span><i class="dot pass-key"></i>y = 1</span><span><i class="dot fail-key"></i>y = 0</span></figcaption>
+            </figure>
+          </div>
+          <div class="formula" id="model-example"></div>
+          <div id="prediction-table" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Turn likelihood into log loss.</h2></div>
+        <p class="intro">Model each outcome as a Bernoulli coin flip with probability p = σ(z). Multiplying probabilities gives the dataset likelihood; taking −log turns confident misses into a steep penalty.</p>
+        <div class="grid">
+          <figure class="card">
+            <h3>Confident mistakes cost the most</h3>
+            <div id="loss-curve-plot" class="plot"></div>
+            <figcaption class="legend"><span><i class="line-key pass-key"></i>−log(p) if y = 1</span><span><i class="line-key fail-key"></i>−log(1 − p) if y = 0</span></figcaption>
+            <dl class="metric-row">
+              <div class="metric"><dt>Mean log loss</dt><dd id="manual-logloss"></dd></div>
+              <div class="metric"><dt>Likelihood Π Lᵢ</dt><dd id="manual-likelihood"></dd></div>
+            </dl>
+            <div class="formula" id="loss-example"></div>
+          </figure>
+          <div class="card table-wrap" id="loss-table"></div>
+        </div>
+        <div class="card" style="margin-top:18px">
+          <h3>Why −log p?</h3>
+          <p class="small">Independent outcomes multiply: L = Πᵢ pᵢ<sup>yᵢ</sup>(1 − pᵢ)<sup>1 − yᵢ</sup>. Taking the negative average log turns products into a convex sum whose minimum is the maximum-likelihood fit.</p>
+          <div class="formula" id="ll-comparison"></div>
+        </div>
+      </section>
+
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Let the errors steer.</h2></div>
+        <p class="intro">Step → measure (pᵢ − yᵢ) → walk downhill. Watch the decision boundary and loss move together.</p>
+        <div class="card training-lab">
+          <div class="training-toolbar">
+            <div id="training-controls" class="controls"></div>
+            <div class="live-step">
+              <span>Update <strong id="step-count"></strong></span>
+              <span>Log loss <strong id="training-loss"></strong></span>
+              <span>Accuracy <strong id="training-acc"></strong></span>
+            </div>
+          </div>
+          <div class="grid training-pictures">
+            <figure class="training-line">
+              <h3>The boundary being learned</h3>
+              <div id="training-boundary-plot" class="plot"></div>
+              <figcaption id="training-boundary-caption"></figcaption>
+            </figure>
+            <figure class="training-surface">
+              <h3>Loss slice over (w₁, w₂)</h3>
+              <div id="training-surface-plot" class="plot"></div>
+              <figcaption>
+                <p class="small"><span class="heat-key"></span>Stronger colour = lower objective · log colour scale.</p>
+                <div class="legend"><span><i class="dot path-key"></i>Steps</span><span><i class="dot error-key"></i>Current</span><span><i class="minimum-key"></i>Optimum</span></div>
+                <p class="small" id="surface-caption"></p>
+              </figcaption>
+            </figure>
+          </div>
+          <p id="training-status" class="status" role="status" aria-live="polite"></p>
+          <div class="grid training-settings">
+            <div>
+              <label class="toggle"><input id="scaling" type="checkbox" checked>Scale hours and mock score · restarts</label>
+              <p class="small">Scaling balances gradients across hours and percentages.</p>
+            </div>
+            <div id="rate-control"></div>
+            <div id="ridge-control"></div>
+          </div>
+          <p class="small" id="stability"></p>
+        </div>
+        <div class="grid training-details">
+          <div class="card">
+            <h3>Inside the next step</h3>
+            <div class="formula" id="gradient-formula"></div>
+            <details><summary>Trace one student through the sum</summary>
+              <div class="formula" id="feature-formula"></div>
+              <p class="small" id="gradient-example"></p>
+            </details>
+          </div>
+          <figure class="card">
+            <h3>Is the loss falling?</h3>
+            <div id="history-plot" class="plot"></div>
+            <figcaption>Log scale keeps any overshoot visible. Dashed line = exact optimum for the current ridge penalty λ.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">See the fitted probability surface.</h2></div>
+        <p class="intro">With two features, σ(w₁·hours + w₂·score + b) forms an S-shaped sheet rising from 0 to 1. Slice it at threshold τ to make a binary call.</p>
+        <div class="card">
+          <div class="prob-stage-wrap">
+            <figure class="prob-stage">
+              <div id="prob-3d"></div>
+              <div id="prob-fallback">
+                <div id="prob-fallback-plot" class="plot"></div>
+              </div>
+              <figcaption id="prob-mode" role="status" class="small"></figcaption>
+              <div class="legend">
+                <span><i class="dot pass-key"></i>Pass (y = 1)</span>
+                <span><i class="dot fail-key"></i>Fail (y = 0)</span>
+                <span><i class="line-key thresh-key"></i>Cut at p = τ</span>
+              </div>
+              <p class="small" id="prob-3d-caption"></p>
+            </figure>
+            <div class="stack">
+              <div>
+                <h3>Surface controls</h3>
+                <p class="small">Inspect the fitted probabilities and move the threshold τ.</p>
+              </div>
+              <div id="result-model-toggle" class="pill-group" role="group" aria-label="Model shown on surface">
+                <button type="button" data-source="optimum" aria-pressed="true">Exact optimum</button>
+                <button type="button" data-source="trained" aria-pressed="false" disabled>Your trained model</button>
+              </div>
+              <div id="result-threshold"></div>
+              <p class="small" id="ridge-effect"></p>
+            </div>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:18px">
+          <div class="card">
+            <div id="result-prompt">
+              <h3>Ready to fit your model?</h3>
+              <p class="small">Run gradient descent in section 04 to compare with the exact optimum.</p>
+              <button type="button" id="result-run" class="primary">Run training</button>
+            </div>
+            <div id="result-model" hidden>
+              <h3>Your gradient descent model</h3>
+              <p class="small" id="result-state"></p>
+              <div class="formula" id="trained-answer"></div>
+              <dl class="metric-row">
+                <div class="metric"><dt>Log loss</dt><dd id="trained-logloss"></dd></div>
+                <div class="metric"><dt>Accuracy</dt><dd id="trained-acc"></dd></div>
+              </dl>
+              <div id="trained-confusion"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Exact optimum (Newton fit)</h3>
+            <p class="small">Solved directly for the current ridge penalty λ.</p>
+            <div class="formula" id="closed-answer"></div>
+            <dl class="metric-row">
+              <div class="metric"><dt>Log loss</dt><dd id="closed-logloss"></dd></div>
+              <div class="metric"><dt>Accuracy</dt><dd id="closed-acc"></dd></div>
+            </dl>
+            <div id="closed-confusion"></div>
+          </div>
+        </div>
+        <p id="result-interpretation"></p>
+      </section>
+
+      <section id="softmax" aria-labelledby="softmax-title">
+        <div class="section-heading"><span class="number">06</span><h2 id="softmax-title">Three classes: softmax and cross-entropy.</h2></div>
+        <p class="intro">Give each class—Retake, Pass, Honors—its own linear score zₖ. Softmax turns all three scores into probabilities summing to 1, and cross-entropy scores −log p of the true class.</p>
+        <div class="card">
+          <div class="formula">pₖ = e<sup>zₖ</sup> / (e<sup>z₀</sup> + e<sup>z₁</sup> + e<sup>z₂</sup>) &nbsp;·&nbsp; Cross-entropy = −log p<sub>true</sub></div>
+          <div id="softmax-ridge" style="max-width:360px"></div>
+          <div class="grid" style="margin-top:18px">
+            <figure>
+              <h3>Three decision regions</h3>
+              <div id="softmax-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="dot fail-key"></i>Retake (0)</span>
+                <span><i class="dot softmax-mid-key"></i>Pass (1)</span>
+                <span><i class="dot tri-key"></i>Honors (2)</span>
+              </figcaption>
+              <dl class="metric-row">
+                <div class="metric"><dt>Mean cross-entropy</dt><dd id="softmax-logloss"></dd></div>
+                <div class="metric"><dt>3-class accuracy</dt><dd id="softmax-acc"></dd></div>
+              </dl>
+            </figure>
+            <div>
+              <h3>One student's scores → probabilities</h3>
+              <div id="softmax-bars" class="bars"></div>
+              <div class="formula" id="softmax-formula"></div>
+              <div id="softmax-table" class="table-wrap table-scroll"></div>
+            </div>
+          </div>
+          <p class="small" style="margin-top:14px">Binary logistic regression is two-class softmax: writing z = z₁ − z₀ turns e<sup>z₁</sup>/(e<sup>z₀</sup> + e<sup>z₁</sup>) directly into σ(z) = 1/(1 + e<sup>−z</sup>).</p>
+        </div>
+      </section>
+
+      <footer class="next"><span>Next lesson · Decision trees</span><a href="../decision-trees/">Open</a></footer>
+    </main>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const { fmt, ticks, plot, slider, runner, table, colors, theme, rail } = MLLesson;
+  const $ = id => document.getElementById(id);
+  const text = (id, value) => { $(id).textContent = value; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs = {}) => {
+    const node = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+    return node;
+  };
+  const sum = arr => arr.reduce((a, b) => a + b, 0);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const sigmoid = z => (z >= 0 ? 1 / (1 + Math.exp(-z)) : (() => { const e = Math.exp(z); return e / (1 + e); })());
+  const logit = p => Math.log(p / (1 - p));
+  const rowLogLoss = (z, y) => (z >= 0 ? Math.log1p(Math.exp(-z)) + (1 - y) * z : Math.log1p(Math.exp(z)) - y * z);
+  const fmtProb = p => (p > 0 && p < 0.001) ? p.toFixed(4) : fmt(p, 3);
+
+  // Invented binary exam dataset: [study hours/week, mock score %, pass (0/1)].
+  const data = [
+    [1.5, 42, 0], [2.0, 72, 0], [2.5, 30, 0], [4.0, 48, 0], [5.5, 38, 0], [6.5, 64, 0], [8.0, 40, 0],
+    [3.5, 84, 1], [5.0, 68, 1], [6.0, 80, 1], [7.5, 58, 1], [8.5, 76, 1], [9.5, 64, 1], [10.5, 88, 1]
+  ];
+  const n = data.length;
+  const mean1 = sum(data.map(d => d[0])) / n;
+  const mean2 = sum(data.map(d => d[1])) / n;
+  const sd1 = Math.sqrt(sum(data.map(d => (d[0] - mean1) ** 2)) / n);
+  const sd2 = Math.sqrt(sum(data.map(d => (d[1] - mean2) ** 2)) / n);
+  const x1Range = [0, 12];
+  const x2Range = [20, 100];
+  const exampleIdx = 5; // Borderline student (6.5 hrs, 64%, Fail)
+  const [exH, exS, exY] = data[exampleIdx];
+
+  function feat(h, s, isScaled) {
+    return isScaled ? [(h - mean1) / sd1, (s - mean2) / sd2] : [h, s];
+  }
+  function toOriginal(w1, w2, b, isScaled) {
+    return isScaled
+      ? { w1: w1 / sd1, w2: w2 / sd2, b: b - w1 * mean1 / sd1 - w2 * mean2 / sd2 }
+      : { w1, w2, b };
+  }
+  function objective(w1, w2, b, isScaled, lam = 0) {
+    const ll = sum(data.map(([h, s, y]) => {
+      const [u1, u2] = feat(h, s, isScaled);
+      return rowLogLoss(w1 * u1 + w2 * u2 + b, y);
+    })) / n;
+    return ll + 0.5 * lam * (w1 * w1 + w2 * w2);
+  }
+  function logLossRaw(w1, w2, b) {
+    return sum(data.map(([h, s, y]) => rowLogLoss(w1 * h + w2 * s + b, y))) / n;
+  }
+  function gradientsFor(w1, w2, b, isScaled, lam = 0) {
+    let g1 = 0, g2 = 0, gb = 0;
+    for (const [h, s, y] of data) {
+      const [u1, u2] = feat(h, s, isScaled);
+      const err = sigmoid(w1 * u1 + w2 * u2 + b) - y;
+      g1 += err * u1; g2 += err * u2; gb += err;
+    }
+    return [g1 / n + lam * w1, g2 / n + lam * w2, gb / n];
+  }
+
+  // Exact 3x3 linear solve for Newton-Raphson (IRLS).
+  function solve3x3(A, rhs) {
+    const M = A.map((row, i) => [...row, rhs[i]]);
+    for (let col = 0; col < 3; col++) {
+      let piv = col;
+      for (let r = col + 1; r < 3; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+      [M[col], M[piv]] = [M[piv], M[col]];
+      const div = M[col][col] || 1e-12;
+      for (let c = col; c < 4; c++) M[col][c] /= div;
+      for (let r = 0; r < 3; r++) {
+        if (r === col) continue;
+        const f = M[r][col];
+        for (let c = col; c < 4; c++) M[r][c] -= f * M[col][c];
+      }
+    }
+    return [M[0][3], M[1][3], M[2][3]];
+  }
+
+  function solveLogistic(isScaled, lam = 0) {
+    let w1 = 0, w2 = 0, b = 0;
+    for (let it = 0; it < 40; it++) {
+      const [g1, g2, gb] = gradientsFor(w1, w2, b, isScaled, lam);
+      if (Math.hypot(g1, g2, gb) < 1e-10) break;
+      const H = [[lam + 1e-10, 0, 0], [0, lam + 1e-10, 0], [0, 0, 1e-10]];
+      for (const [h, s] of data) {
+        const [u1, u2] = feat(h, s, isScaled);
+        const p = sigmoid(w1 * u1 + w2 * u2 + b);
+        const wt = Math.max(1e-9, p * (1 - p)) / n;
+        const u = [u1, u2, 1];
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) H[i][j] += wt * u[i] * u[j];
+      }
+      const [d1, d2, db] = solve3x3(H, [g1, g2, gb]);
+      const cur = objective(w1, w2, b, isScaled, lam);
+      const slope = g1 * d1 + g2 * d2 + gb * db;
+      let alpha = 1;
+      while (alpha > 1e-6) {
+        const next = objective(w1 - alpha * d1, w2 - alpha * d2, b - alpha * db, isScaled, lam);
+        if (Number.isFinite(next) && next <= cur - 1e-4 * alpha * slope) break;
+        alpha *= 0.5;
+      }
+      w1 -= alpha * d1; w2 -= alpha * d2; b -= alpha * db;
+      if (Math.hypot(d1, d2, db) * alpha < 1e-10) break;
+    }
+    return { w1, w2, b, loss: objective(w1, w2, b, isScaled, lam) };
+  }
+
+  // Max eigenvalue of the Hessian upper bound: 0.25 * (1/n) U^T U + diag(lam, lam, 0).
+  function stableLimit(isScaled, lam) {
+    const M = [[lam, 0, 0], [0, lam, 0], [0, 0, 0]];
+    for (const [h, s] of data) {
+      const [u1, u2] = feat(h, s, isScaled);
+      const u = [u1, u2, 1];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i][j] += 0.25 * u[i] * u[j] / n;
+    }
+    let v = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+    let eig = 1;
+    for (let k = 0; k < 30; k++) {
+      const mv = [0, 1, 2].map(i => M[i][0] * v[0] + M[i][1] * v[1] + M[i][2] * v[2]);
+      eig = Math.hypot(...mv) || 1e-9;
+      v = mv.map(x => x / eig);
+    }
+    return 2 / eig;
+  }
+
+  function clipLine(a, b, c, [x0, x1], [y0, y1]) {
+    const hits = [];
+    if (Math.abs(b) > 1e-12) {
+      const yl = -(a * x0 + c) / b; if (yl >= y0 - 1e-9 && yl <= y1 + 1e-9) hits.push([x0, clamp(yl, y0, y1)]);
+      const yr = -(a * x1 + c) / b; if (yr >= y0 - 1e-9 && yr <= y1 + 1e-9) hits.push([x1, clamp(yr, y0, y1)]);
+    }
+    if (Math.abs(a) > 1e-12) {
+      const xb = -(b * y0 + c) / a; if (xb >= x0 - 1e-9 && xb <= x1 + 1e-9) hits.push([clamp(xb, x0, x1), y0]);
+      const xt = -(b * y1 + c) / a; if (xt >= x0 - 1e-9 && xt <= x1 + 1e-9) hits.push([clamp(xt, x0, x1), y1]);
+    }
+    const uniq = [];
+    for (const pt of hits) {
+      if (!uniq.some(u => Math.hypot(u[0] - pt[0], u[1] - pt[1]) < 1e-5)) uniq.push(pt);
+    }
+    if (uniq.length < 2) return null;
+    let best = [uniq[0], uniq[1]], bestD = -1;
+    for (let i = 0; i < uniq.length; i++) for (let j = i + 1; j < uniq.length; j++) {
+      const d = Math.hypot(uniq[i][0] - uniq[j][0], uniq[i][1] - uniq[j][1]);
+      if (d > bestD) { bestD = d; best = [uniq[i], uniq[j]]; }
+    }
+    return bestD > 1e-5 ? best : null;
+  }
+
+  // Draw shaded probability field + class-distinct markers + boundary line in 2D SVG.
+  function drawBinaryPlane(host, title, w1, w2, b, tau = 0.5, { height = 300, showField = true, showBoundary = true } = {}) {
+    const p = plot(host, {
+      x: x1Range, y: x2Range,
+      xLabel: 'Study hours / week', yLabel: 'Mock score · %',
+      title, height
+    });
+    const heat = p.svg.querySelector('g');
+    const marks = p.svg.lastElementChild;
+    const pw = p.X(x1Range[1]) - p.X(x1Range[0]);
+    const ph = p.Y(x2Range[0]) - p.Y(x2Range[1]);
+    if (showField && Number.isFinite(w1) && Number.isFinite(w2) && Number.isFinite(b)) {
+      const cols = 38, rows = 28;
+      const cw = pw / cols, ch = ph / rows;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const x1 = x1Range[0] + (i + 0.5) / cols * (x1Range[1] - x1Range[0]);
+        const x2 = x2Range[0] + (j + 0.5) / rows * (x2Range[1] - x2Range[0]);
+        const prob = sigmoid(w1 * x1 + w2 * x2 + b);
+        const dist = prob >= tau ? (prob - tau) / Math.max(1e-6, 1 - tau) : (tau - prob) / Math.max(1e-6, tau);
+        const op = 0.04 + 0.24 * clamp(dist, 0, 1);
+        heat.append(svgEl('rect', {
+          x: p.X(x1Range[0]) + i * cw,
+          y: p.Y(x2Range[1]) + (rows - 1 - j) * ch,
+          width: cw + 0.4, height: ch + 0.4,
+          fill: prob >= tau ? 'var(--ok)' : 'var(--bad)',
+          opacity: op.toFixed(3)
+        }));
+      }
+    }
+    if (showBoundary && Number.isFinite(w1) && Number.isFinite(w2) && Number.isFinite(b)) {
+      const seg = clipLine(w1, w2, b - logit(tau), x1Range, x2Range);
+      if (seg) p.line(seg, { color: 'var(--accent)', width: 2.5, dash: '6 4' });
+    }
+    // Distinct shape + colour for accessibility: circle for Pass (1), square for Fail (0).
+    data.forEach(([h, s, y], idx) => {
+      const cx = p.X(h), cy = p.Y(s);
+      const label = `Student ${idx + 1}: ${fmt(h)} hrs, ${fmt(s)}%, ${y ? 'Pass' : 'Fail'}`;
+      if (y === 1) {
+        const dot = svgEl('circle', { cx, cy, r: 5, fill: 'var(--ok)', stroke: 'var(--surface)', 'stroke-width': 1.5 });
+        dot.append(svgEl('title', {}, label));
+        marks.append(dot);
+      } else {
+        const sq = svgEl('rect', { x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, rx: 1.5, fill: 'var(--bad)', stroke: 'var(--surface)', 'stroke-width': 1.5 });
+        sq.append(svgEl('title', {}, label));
+        marks.append(sq);
+      }
+    });
+    return p;
+  }
+
+  function metricsFor(w1, w2, b, tau) {
+    let tp = 0, fp = 0, tn = 0, fn = 0;
+    for (const [h, s, y] of data) {
+      const pred = sigmoid(w1 * h + w2 * s + b) >= tau ? 1 : 0;
+      if (y === 1 && pred === 1) tp++;
+      else if (y === 0 && pred === 1) fp++;
+      else if (y === 0 && pred === 0) tn++;
+      else fn++;
+    }
+    const acc = (tp + tn) / n;
+    const prec = tp + fp ? tp / (tp + fp) : 0;
+    const rec = tp + fn ? tp / (tp + fn) : 0;
+    return { tp, fp, tn, fn, acc, prec, rec };
+  }
+
+  function renderConfusion(host, m) {
+    const tbl = document.createElement('table');
+    tbl.className = 'confusion';
+    tbl.innerHTML = `
+      <caption>Confusion matrix · precision ${fmt(m.prec * 100, 1)}% · recall ${fmt(m.rec * 100, 1)}%</caption>
+      <thead><tr><th></th><th scope="col">Pred Fail</th><th scope="col">Pred Pass</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Actual Fail</th><td class="hit">${m.tn}</td><td class="${m.fp ? 'miss' : ''}">${m.fp}</td></tr>
+        <tr><th scope="row">Actual Pass</th><td class="${m.fn ? 'miss' : ''}">${m.fn}</td><td class="hit">${m.tp}</td></tr>
+      </tbody>`;
+    host.replaceChildren(tbl);
+  }
+
+  // 3D probability surface for Section 05 with automatic 2D contour fallback.
+  function probabilitySurface3D(host, { fallback, onState = () => {} }) {
+    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
+    let THREE, renderer, scene, camera, stageGroup, overlayGroup, labels = [], sig = '';
+    let disposed = false, failed = false, yaw = 0.68, elevation = 0.48, pointer, model;
+    const canvas = document.createElement('canvas');
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', '3D probability surface p(hours, mock score). Drag or use arrow keys to turn.');
+    const stage = document.createElement('div'); stage.className = 'surface-stage';
+    const labelLayer = document.createElement('div'); labelLayer.className = 'surface-labels';
+    labelLayer.setAttribute('aria-hidden', 'true');
+    stage.append(canvas, labelLayer);
+    const toolbar = document.createElement('div'); toolbar.className = 'surface-toolbar';
+    const hint = document.createElement('span'); hint.textContent = 'Drag / arrow keys to turn';
+    const resetBtn = document.createElement('button'); resetBtn.type = 'button'; resetBtn.textContent = 'Reset view';
+    toolbar.append(hint, resetBtn);
+    host.append(stage, toolbar);
+    host.hidden = true;
+
+    function mode(state, message) {
+      host.dataset.mode = state;
+      host.hidden = state !== '3d';
+      fallback.hidden = state === '3d';
+      onState(state, message);
+    }
+    mode('loading', '2D probability map · loading 3D surface…');
+
+    function clear(group) {
+      if (!group) return;
+      group.traverse(item => {
+        item.geometry?.dispose();
+        if (Array.isArray(item.material)) item.material.forEach(m => m.dispose());
+        else item.material?.dispose();
+      });
+      scene.remove(group);
+    }
+    function fail(message) {
+      if (disposed || failed) return;
+      failed = true;
+      mode('fallback', message);
+      if (scene) { clear(stageGroup); clear(overlayGroup); }
+      renderer?.dispose();
+    }
+    function addLine(pts, color, group, opacity = 1, order = 1, depth = true) {
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: depth });
+      const line = new THREE.Line(geo, mat);
+      line.renderOrder = order;
+      group.add(line);
+      return line;
+    }
+    function addLabel(txt, position, major = false) {
+      const node = document.createElement('span');
+      node.textContent = txt;
+      if (major) node.className = 'axis-name';
+      labelLayer.append(node);
+      labels.push({ node, position });
+    }
+    function axisTicks(min, max) {
+      for (const count of [2, 3, 4]) {
+        const list = ticks(min, max, count).filter(v => {
+          const t = (v - min) / (max - min || 1);
+          return t >= 0.08 && t <= 0.94;
+        });
+        if (list.length >= 2) return list.length > 2 ? [list[0], list[list.length - 1]] : list;
+      }
+      return [min + (max - min) * 0.25, min + (max - min) * 0.75];
+    }
+    function draw() {
+      if (!renderer || !model || failed || disposed) return;
+      const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+      renderer.setSize(w, h, false);
+      const halfH = Math.max(4.4, 5.6 * h / w), aspect = w / h;
+      camera.left = -halfH * aspect; camera.right = halfH * aspect;
+      camera.top = halfH; camera.bottom = -halfH; camera.updateProjectionMatrix();
+      camera.position.set(12 * Math.sin(yaw) * Math.cos(elevation), 1.45 + 12 * Math.sin(elevation), 12 * Math.cos(yaw) * Math.cos(elevation));
+      camera.lookAt(0, 1.45, 0); camera.updateMatrixWorld();
+      renderer.render(scene, camera);
+      for (const { node, position } of labels) {
+        const p = position.clone().project(camera);
+        const padX = Math.min(w / 2 - 4, (node.offsetWidth || 40) / 2 + 4);
+        const padY = Math.min(h / 2 - 4, (node.offsetHeight || 16) / 2 + 2);
+        node.style.left = `${Math.max(padX, Math.min(w - padX, (p.x + 1) * w / 2))}px`;
+        node.style.top = `${Math.max(padY, Math.min(h - padY, (1 - p.y) * h / 2))}px`;
+      }
+    }
+    function rebuild() {
+      if (!renderer || !model || failed || disposed) return;
+      const { w1, w2, b, tau } = model;
+      const c = colors();
+      const pos = (x1, prob, x2, lift = 0) => new THREE.Vector3(
+        -3 + 6 * (x1 - x1Range[0]) / (x1Range[1] - x1Range[0]),
+        3.0 * prob + lift,
+        2.4 - 4.8 * (x2 - x2Range[0]) / (x2Range[1] - x2Range[0])
+      );
+      const themeKey = JSON.stringify(c);
+      if (sig !== themeKey) {
+        sig = themeKey;
+        clear(stageGroup);
+        stageGroup = new THREE.Group();
+        scene.add(stageGroup);
+        labels = []; labelLayer.replaceChildren();
+        renderer.setClearColor(c.surface, 1);
+        for (let i = 0; i <= 10; i++) {
+          const px = -3 + 0.6 * i, pz = -2.4 + 0.48 * i;
+          addLine([new THREE.Vector3(px, -0.02, -2.4), new THREE.Vector3(px, -0.02, 2.4)], c.line, stageGroup);
+          addLine([new THREE.Vector3(-3, -0.02, pz), new THREE.Vector3(3, -0.02, pz)], c.line, stageGroup);
+        }
+        addLine([new THREE.Vector3(3, 0, 2.4), new THREE.Vector3(-3, 0, 2.4), new THREE.Vector3(-3, 0, -2.4), new THREE.Vector3(3, 0, -2.4), new THREE.Vector3(3, 3.1, -2.4)], c.muted, stageGroup);
+        addLabel('Study hours / wk', new THREE.Vector3(0.3, -0.5, 4.1), true);
+        addLabel('Mock score %', new THREE.Vector3(-5.05, -0.25, 0), true);
+        addLabel('p(pass)', new THREE.Vector3(2.9, 3.55, -2.45), true);
+        axisTicks(x1Range[0], x1Range[1]).forEach(v => {
+          const px = -3 + 6 * (v - x1Range[0]) / (x1Range[1] - x1Range[0]);
+          addLine([new THREE.Vector3(px, 0, 2.4), new THREE.Vector3(px, 0, 2.55)], c.muted, stageGroup);
+          addLabel(fmt(v, 0), new THREE.Vector3(px, -0.1, 2.75));
+        });
+        axisTicks(x2Range[0], x2Range[1]).forEach(v => {
+          const pz = 2.4 - 4.8 * (v - x2Range[0]) / (x2Range[1] - x2Range[0]);
+          addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.16, 0, pz)], c.muted, stageGroup);
+          addLabel(fmt(v, 0), new THREE.Vector3(-3.42, -0.22, pz));
+        });
+        axisTicks(0, 1).forEach(v => {
+          const py = 3.0 * v;
+          addLine([new THREE.Vector3(3, py, -2.4), new THREE.Vector3(3.16, py, -2.52)], c.muted, stageGroup);
+          addLabel(fmt(v, 2), new THREE.Vector3(3.45, py, -2.62));
+        });
+      }
+      clear(overlayGroup);
+      overlayGroup = new THREE.Group();
+      scene.add(overlayGroup);
+
+      // Surface mesh.
+      const res = 44, verts = [], cols = [], idx = [];
+      const cBad = new THREE.Color(c.bad), cOk = new THREE.Color(c.ok);
+      const cSurf = new THREE.Color(c.surface), cMid = cSurf.clone().lerp(new THREE.Color(c.muted), 0.35);
+      for (let j = 0; j <= res; j++) for (let i = 0; i <= res; i++) {
+        const x1 = x1Range[0] + i / res * (x1Range[1] - x1Range[0]);
+        const x2 = x2Range[0] + j / res * (x2Range[1] - x2Range[0]);
+        const prob = sigmoid(w1 * x1 + w2 * x2 + b);
+        const p3 = pos(x1, prob, x2);
+        verts.push(p3.x, p3.y, p3.z);
+        const shade = (prob < 0.5 ? cBad.clone().lerp(cMid, prob * 2) : cMid.clone().lerp(cOk, (prob - 0.5) * 2)).lerp(cSurf, 0.24);
+        cols.push(shade.r, shade.g, shade.b);
+        if (i < res && j < res) {
+          const a = j * (res + 1) + i, bIdx = a + res + 1;
+          idx.push(a, bIdx, a + 1, bIdx, bIdx + 1, a + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      overlayGroup.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+
+      // Subtle wireframe grid following the sigmoid sheet.
+      for (let i = 0; i <= 8; i++) {
+        const x1 = x1Range[0] + i / 8 * (x1Range[1] - x1Range[0]);
+        const x2 = x2Range[0] + i / 8 * (x2Range[1] - x2Range[0]);
+        addLine(Array.from({ length: 45 }, (_, k) => {
+          const y2 = x2Range[0] + k / 44 * (x2Range[1] - x2Range[0]);
+          return pos(x1, sigmoid(w1 * x1 + w2 * y2 + b), y2, 0.008);
+        }), c.ink, overlayGroup, 0.16);
+        addLine(Array.from({ length: 45 }, (_, k) => {
+          const y1 = x1Range[0] + k / 44 * (x1Range[1] - x1Range[0]);
+          return pos(y1, sigmoid(w1 * y1 + w2 * x2 + b), x2, 0.008);
+        }), c.ink, overlayGroup, 0.16);
+      }
+
+      // Threshold cut p = tau on the surface + projection on the y = 0 floor.
+      const cut = clipLine(w1, w2, b - logit(tau), x1Range, x2Range);
+      if (cut) {
+        addLine([pos(cut[0][0], tau, cut[0][1], 0.03), pos(cut[1][0], tau, cut[1][1], 0.03)], c.accent, overlayGroup, 1, 3, false);
+        addLine([pos(cut[0][0], 0, cut[0][1], 0.015), pos(cut[1][0], 0, cut[1][1], 0.015)], c.accent, overlayGroup, 0.55, 2, true);
+      }
+
+      // Observed students at y = 0 or y = 1 with stems to the surface.
+      for (const [h, s, y] of data) {
+        const pHat = sigmoid(w1 * h + w2 * s + b);
+        const col = y === 1 ? c.ok : c.bad;
+        const p3 = pos(h, y, s);
+        const halo = new THREE.Mesh(
+          new THREE.SphereGeometry(0.155, 14, 10),
+          new THREE.MeshBasicMaterial({ color: c.surface, depthWrite: false })
+        );
+        halo.position.copy(p3);
+        halo.renderOrder = 3;
+        const pt = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 14, 10),
+          new THREE.MeshBasicMaterial({ color: col })
+        );
+        pt.position.copy(p3);
+        pt.renderOrder = 4;
+        overlayGroup.add(halo, pt);
+        addLine([p3, pos(h, pHat, s)], col, overlayGroup, 0.55, 2, true);
+      }
+      draw();
+    }
+
+    resetBtn.onclick = () => { yaw = 0.68; elevation = 0.48; draw(); };
+    canvas.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      yaw += e.key === 'ArrowLeft' ? -0.12 : e.key === 'ArrowRight' ? 0.12 : 0;
+      elevation = clamp(elevation + (e.key === 'ArrowUp' ? 0.08 : e.key === 'ArrowDown' ? -0.08 : 0), 0.15, 1.35);
+      draw();
+    });
+    canvas.addEventListener('pointerdown', e => {
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.focus({ preventScroll: true });
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      yaw -= (e.clientX - pointer.x) * 0.008;
+      elevation = clamp(elevation + (e.clientY - pointer.y) * 0.008, 0.15, 1.35);
+      pointer.x = e.clientX; pointer.y = e.clientY;
+      draw();
+    });
+    const release = () => { pointer = null; };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('lostpointercapture', release);
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('2D probability map · 3D graphics became unavailable.'); });
+    const resizeObs = new ResizeObserver(draw);
+    resizeObs.observe(stage);
+    const themeObs = new MutationObserver(rebuild);
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    media.addEventListener('change', rebuild);
+
+    async function init() {
+      let timeout;
+      try {
+        const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
+        if (!context) { fail('2D probability map · WebGL unavailable.'); return; }
+        THREE = await Promise.race([
+          import(THREE_URL),
+          new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 8000); })
+        ]);
+        if (disposed || failed) return;
+        renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        scene = new THREE.Scene();
+        camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+        mode('3d', '3D probability surface p(hours, mock score). Vertical stems connect each student to the fitted sheet.');
+        rebuild();
+      } catch {
+        fail('2D probability map · 3D unavailable. The lesson still works.');
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    init();
+    return {
+      update(next) { model = next; rebuild(); },
+      destroy() {
+        disposed = true; resizeObs.disconnect(); themeObs.disconnect();
+        media.removeEventListener('change', rebuild);
+        if (scene) { clear(stageGroup); clear(overlayGroup); }
+        renderer?.dispose();
+        host.replaceChildren();
+        fallback.hidden = false;
+      }
+    };
+  }
+
+  // Initialize navigation and theme.
+  theme($('theme'));
+  rail(document.querySelector('.rail'));
+
+  // Section 01: Data.
+  text('row-count', n);
+  drawBinaryPlane($('data-plot'), 'Invented study hours, mock scores, and pass outcomes', 0, 0, 0, 0.5, { showField: false, showBoundary: false });
+  table($('data-table'), {
+    columns: ['Hours / wk', 'Mock %', 'Outcome'],
+    rows: data.map(([h, s, y]) => [fmt(h), fmt(s, 0), y ? 'Pass (1)' : 'Fail (0)']),
+    caption: 'The observations'
+  });
+
+  // Compute exact unregularized optimum to center manual slider ranges cleanly.
+  const exactRawZero = solveLogistic(false, 0);
+  const manual = {
+    w1: Math.round(exactRawZero.w1 * 0.72 * 50) / 50,
+    w2: Math.round(exactRawZero.w2 * 0.65 * 200) / 200,
+    b: Math.round(exactRawZero.b * 0.68 * 5) / 5,
+    tau: 0.5
+  };
+  const w1Slider = slider($('model-sliders'), {
+    id: 'm-w1', label: 'Hours weight w₁',
+    min: -0.2, max: Math.max(1.2, Math.ceil(exactRawZero.w1 * 2.2 * 10) / 10),
+    step: 0.02, value: manual.w1, format: v => fmt(v, 2),
+    onInput: v => { manual.w1 = v; renderManual(); }
+  });
+  const w2Slider = slider($('model-sliders'), {
+    id: 'm-w2', label: 'Score weight w₂',
+    min: -0.02, max: Math.max(0.2, Math.ceil(exactRawZero.w2 * 2.2 * 100) / 100),
+    step: 0.005, value: manual.w2, format: v => fmt(v, 3),
+    onInput: v => { manual.w2 = v; renderManual(); }
+  });
+  const bSlider = slider($('model-sliders'), {
+    id: 'm-b', label: 'Bias b',
+    min: Math.min(-18, Math.floor(exactRawZero.b * 2)), max: 2,
+    step: 0.2, value: manual.b, format: v => fmt(v, 1),
+    onInput: v => { manual.b = v; renderManual(); }
+  });
+  const tauSlider = slider($('model-sliders'), {
+    id: 'm-tau', label: 'Decision threshold τ',
+    min: 0.1, max: 0.9, step: 0.05, value: manual.tau, format: v => fmt(v, 2),
+    onInput: v => { manual.tau = v; renderManual(); }
+  });
+  manual.w1 = w1Slider.value; manual.w2 = w2Slider.value; manual.b = bSlider.value; manual.tau = tauSlider.value;
+
+  function renderManual() {
+    const { w1, w2, b, tau } = manual;
+    const zs = data.map(([h, s]) => w1 * h + w2 * s + b);
+    const ps = zs.map(sigmoid);
+    const losses = zs.map((z, i) => rowLogLoss(z, data[i][2]));
+    const meanLL = sum(losses) / n;
+    const totalLogLik = -sum(losses);
+    const exZ = zs[exampleIdx], exP = ps[exampleIdx], exL = losses[exampleIdx];
+    const exLik = exY ? exP : 1 - exP;
+
+    drawBinaryPlane($('model-2d-plot'), `Boundary at threshold τ = ${fmt(tau, 2)}`, w1, w2, b, tau, { height: 290 });
+
+    // Sigmoid curve + student projections.
+    const zSpan = Math.max(5.5, ...zs.map(z => Math.abs(z) * 1.12));
+    const sigPlot = plot($('sigmoid-plot'), {
+      x: [-zSpan, zSpan], y: [0, 1],
+      xLabel: 'Linear score z = w₁·hours + w₂·score + b', yLabel: 'Probability p = σ(z)',
+      title: `Sigmoid curve and threshold τ = ${fmt(tau, 2)}`, height: 290
+    });
+    const curve = Array.from({ length: 161 }, (_, i) => {
+      const z = -zSpan + 2 * zSpan * i / 160;
+      return [z, sigmoid(z)];
+    });
+    const zCut = logit(tau);
+    sigPlot.line([[-zSpan, tau], [zSpan, tau]], { color: 'var(--accent)', width: 1.6, dash: '5 4' });
+    if (Math.abs(zCut) <= zSpan) sigPlot.line([[zCut, 0], [zCut, tau]], { color: 'var(--accent)', width: 1.5, dash: '5 4' });
+    sigPlot.line(curve, { color: 'var(--ok)', width: 2.5 });
+    const passPts = [], failPts = [], passLabs = [], failLabs = [];
+    data.forEach(([h, s, y], i) => {
+      const lab = `Student ${i + 1}: z=${fmt(zs[i], 2)}, p=${fmtProb(ps[i])}`;
+      if (y === 1) { passPts.push([zs[i], ps[i]]); passLabs.push(lab); }
+      else { failPts.push([zs[i], ps[i]]); failLabs.push(lab); }
+    });
+    sigPlot.points(failPts, { color: 'var(--bad)', radius: 4, labels: failLabs });
+    sigPlot.points(passPts, { color: 'var(--ok)', radius: 4, labels: passLabs });
+
+    const exPred = exP >= tau ? 'Pass (1)' : 'Fail (0)';
+    text('model-example',
+      `Student ${exampleIdx + 1} (${fmt(exH)} hrs, ${fmt(exS, 0)}%): z = ${fmt(w1, 2)}×${fmt(exH)} + ${fmt(w2, 3)}×${fmt(exS, 0)} ${b < 0 ? '−' : '+'} ${fmt(Math.abs(b), 2)} = ${fmt(exZ, 2)} → σ(z) = ${fmtProb(exP)} → ${exPred} (actual ${exY ? 'Pass' : 'Fail'}).`
+    );
+
+    table($('prediction-table'), {
+      columns: ['Hours', 'Mock %', 'Score z', 'p = σ(z)', 'Pred', 'Actual'],
+      rows: data.map(([h, s, y], i) => [
+        fmt(h), fmt(s, 0), fmt(zs[i], 2), fmtProb(ps[i]),
+        ps[i] >= tau ? 'Pass' : 'Fail', y ? 'Pass' : 'Fail'
+      ]),
+      caption: 'Highlighted row matches the formula above',
+      selected: exampleIdx
+    });
+
+    // Section 03: Bernoulli likelihood & log loss.
+    const lossPlot = plot($('loss-curve-plot'), {
+      x: [0, 1], y: [0, 4.5],
+      xLabel: 'Predicted probability p = σ(z)', yLabel: 'Log loss · −log Lᵢ',
+      title: `Log loss vs predicted probability; mean ${fmt(meanLL, 3)}`, height: 290
+    });
+    const eps = 0.012;
+    const c1 = Array.from({ length: 120 }, (_, i) => {
+      const p = eps + (1 - eps) * i / 119;
+      return [p, -Math.log(p)];
+    });
+    const c0 = Array.from({ length: 120 }, (_, i) => {
+      const p = (1 - eps) * i / 119;
+      return [p, -Math.log(1 - p)];
+    });
+    lossPlot.line(c1, { color: 'var(--ok)', width: 2.2 });
+    lossPlot.line(c0, { color: 'var(--bad)', width: 2.2 });
+    lossPlot.line([[exP, 0], [exP, Math.min(4.5, exL)]], { color: 'var(--accent)', width: 1.5, dash: '4 3' });
+    const lPass = [], lFail = [];
+    data.forEach(([, , y], i) => {
+      const pt = [ps[i], Math.min(4.45, losses[i])];
+      if (y === 1) lPass.push(pt); else lFail.push(pt);
+    });
+    lossPlot.points(lFail, { color: 'var(--bad)', radius: 4 });
+    lossPlot.points(lPass, { color: 'var(--ok)', radius: 4 });
+
+    text('manual-logloss', fmt(meanLL, 4));
+    const likExp = totalLogLik / Math.LN10;
+    text('manual-likelihood', totalLogLik > -12 ? fmt(Math.exp(totalLogLik), 5) : `10^${fmt(likExp, 1)}`);
+    text('loss-example',
+      `Student ${exampleIdx + 1} (y = ${exY}, p = ${fmtProb(exP)}): Bernoulli likelihood L = ${exY ? 'p' : '1 − p'} = ${fmtProb(exLik)}, so −log L = ${fmt(exL, 3)}.`
+    );
+    table($('loss-table'), {
+      columns: ['Hours', 'Mock %', 'y', 'p', 'Lᵢ', '−log Lᵢ'],
+      rows: data.map(([h, s, y], i) => {
+        const lik = y ? ps[i] : 1 - ps[i];
+        return [fmt(h), fmt(s, 0), String(y), fmtProb(ps[i]), fmtProb(lik), fmt(losses[i], 3)];
+      }),
+      caption: 'Every student contributes to mean log loss',
+      selected: exampleIdx
+    });
+    const optLL = exactRawZero.loss;
+    text('ll-comparison',
+      `Current model: mean log loss = ${fmt(meanLL, 4)} (log-likelihood = ${fmt(totalLogLik, 3)}). Best possible fit (λ = 0): mean log loss = ${fmt(optLL, 4)} (log-likelihood = ${fmt(-optLL * n, 3)}).`
+    );
+  }
+
+  // Section 04: Training (gradient descent + ridge + feature scaling).
+  let scaled = true, ridgeLam = 0, w1 = 0, w2 = 0, bias = 0, history = [], phase = 'ready';
+  const initialLoss = objective(0, 0, 0, true, 0);
+  const stopLoss = initialLoss * 25;
+  const rateSlider = slider($('rate-control'), {
+    id: 'learning-rate', label: 'Learning rate η · log slider',
+    min: -4, max: 1.0, step: 0.05, value: 0, format: v => fmt(10 ** v, 4),
+    onInput: () => renderTraining()
+  });
+  const ridgeSlider = slider($('ridge-control'), {
+    id: 'ridge-lam', label: 'Ridge penalty λ',
+    min: 0, max: 0.5, step: 0.05, value: 0, format: v => fmt(v, 2),
+    onInput: v => { ridgeLam = v; controls.reset(); }
+  });
+  const rate = () => 10 ** rateSlider.value;
+  let currentOpt = solveLogistic(scaled, ridgeLam);
+
+  function reset() {
+    currentOpt = solveLogistic(scaled, ridgeLam);
+    w1 = 0; w2 = 0; bias = 0; phase = 'ready';
+    history = [{ w1: 0, w2: 0, b: 0, loss: objective(0, 0, 0, scaled, ridgeLam) }];
+    renderTraining();
+    renderResult();
+  }
+  function step() {
+    if (phase === 'converged' || phase === 'diverged') return false;
+    const [g1, g2, gb] = gradientsFor(w1, w2, bias, scaled, ridgeLam);
+    const eta = rate();
+    const nw1 = w1 - eta * g1, nw2 = w2 - eta * g2, nb = bias - eta * gb;
+    const loss = objective(nw1, nw2, nb, scaled, ridgeLam);
+    if (!Number.isFinite(loss)) { phase = 'diverged'; renderTraining(); renderResult(); return false; }
+    w1 = nw1; w2 = nw2; bias = nb;
+    history.push({ w1, w2, b: bias, loss });
+    phase = 'running';
+    const dist = Math.hypot(w1 - currentOpt.w1, w2 - currentOpt.w2, bias - currentOpt.b);
+    const gradNorm = Math.hypot(...gradientsFor(w1, w2, bias, scaled, ridgeLam));
+    if (loss > stopLoss) phase = 'diverged';
+    else if (gradNorm < 1e-3 && dist < 5e-3) phase = 'converged';
+    renderTraining();
+    renderResult();
+    return phase === 'running';
+  }
+  const controls = runner($('training-controls'), { onStep: step, onReset: reset, delay: 55 });
+  $('scaling').addEventListener('change', () => { scaled = $('scaling').checked; controls.reset(); });
+  $('result-run').addEventListener('click', () => {
+    surfaceSource = 'trained';
+    $('training').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    $('training-controls').querySelector('button.primary').focus({ preventScroll: true });
+    controls.run();
+  });
+
+  function renderTraining() {
+    const eta = rate();
+    const [g1, g2, gb] = gradientsFor(w1, w2, bias, scaled, ridgeLam);
+    const last = history[history.length - 1];
+    const iterations = history.length - 1;
+    const loss = last ? last.loss : initialLoss;
+    const orig = toOriginal(w1, w2, bias, scaled);
+    const acc = metricsFor(orig.w1, orig.w2, orig.b, 0.5).acc;
+    const limit = stableLimit(scaled, ridgeLam);
+
+    text('step-count', iterations);
+    text('training-loss', fmt(loss, 4));
+    text('training-acc', `${fmt(acc * 100, 1)}%`);
+
+    drawBinaryPlane($('training-boundary-plot'), `Boundary after ${iterations} updates`, orig.w1, orig.w2, orig.b, 0.5, { height: 320 });
+    text('training-boundary-caption',
+      `z = ${fmt(orig.w1, 3)}·hours + ${fmt(orig.w2, 3)}·score ${orig.b < 0 ? '−' : '+'} ${fmt(Math.abs(orig.b), 2)}.`
+    );
+
+    const span1 = Math.max(Math.abs(currentOpt.w1), 0.05);
+    const span2 = Math.max(Math.abs(currentOpt.w2), 0.05);
+    const w1Box = [Math.min(0, currentOpt.w1) - span1 * 0.45, Math.max(0, currentOpt.w1) + span1 * 0.55];
+    const w2Box = [Math.min(0, currentOpt.w2) - span2 * 0.45, Math.max(0, currentOpt.w2) + span2 * 0.55];
+    const map = plot($('training-surface-plot'), {
+      x: w1Box, y: w2Box,
+      xLabel: scaled ? 'w₁ · scaled hours' : 'w₁ · per hour',
+      yLabel: scaled ? 'w₂ · scaled score' : 'w₂ · per %',
+      height: 320,
+      title: 'Objective slice over (w₁, w₂) at current bias b'
+    });
+    map.heatmap((a, bParam) => objective(a, bParam, bias, scaled, ridgeLam));
+    map.line(history.map(h => [h.w1, h.w2]), { color: 'var(--ink)', width: 1.8 });
+    map.points(history.filter((_, i) => i === 0 || i === history.length - 1 || i % Math.max(1, Math.ceil(history.length / 60)) === 0).map(h => [h.w1, h.w2]), { color: 'var(--ink)', radius: 2.5 });
+    map.points([[currentOpt.w1, currentOpt.w2]], { color: 'var(--ok)', radius: 7, hollow: true });
+    map.points([[w1, w2]], { color: 'var(--bad)', radius: 4 });
+    const offMap = history.some(h => h.w1 < w1Box[0] || h.w1 > w1Box[1] || h.w2 < w2Box[0] || h.w2 > w2Box[1]);
+    text('surface-caption',
+      `${scaled ? 'Scaled' : 'Raw'} weights at b = ${fmt(bias, 2)}.${offMap ? ' Steps leave this window; watch the loss curve below.' : ''}`
+    );
+
+    const messages = {
+      ready: 'Ready. Step once to see the first update, or Run to fit the boundary.',
+      running: 'Follow the path: each step uses (pᵢ − yᵢ) to tilt the boundary.',
+      converged: 'Converged. Your weights match the exact Newton optimum.',
+      diverged: 'Overshot: the step jumped across the valley and loss climbed steeply. Reset, lower η, or turn scaling on.'
+    };
+    text('training-status', messages[phase]);
+    $('training-status').dataset.state = phase;
+    text('stability',
+      `With ${scaled ? 'scaled' : 'raw'} features and λ = ${fmt(ridgeLam, 2)}, guaranteed convergence requires η < ${fmt(limit, 4)}. Your rate is ${fmt(eta, 4)}${eta >= limit ? ' — too large.' : '.'}`
+    );
+
+    const updateLines = [
+      `eᵢ = σ(zᵢ) − yᵢ; J = (1/${n}) Σ logloss + (${fmt(ridgeLam / 2, 3)})(w₁² + w₂²)`,
+      `∂J/∂w₁ = (1/${n}) Σ(eᵢu₁ᵢ)${ridgeLam ? ` + ${fmt(ridgeLam, 2)}×${fmt(w1, 3)}` : ''} = ${fmt(g1, 4)}`,
+      `∂J/∂w₂ = (1/${n}) Σ(eᵢu₂ᵢ)${ridgeLam ? ` + ${fmt(ridgeLam, 2)}×${fmt(w2, 3)}` : ''} = ${fmt(g2, 4)}`,
+      `∂J/∂b  = (1/${n}) Σ eᵢ = ${fmt(gb, 4)}  (b is unpenalized)`,
+      `next: w₁ = ${fmt(w1 - eta * g1, 3)}, w₂ = ${fmt(w2 - eta * g2, 3)}, b = ${fmt(bias - eta * gb, 3)}`
+    ];
+    $('gradient-formula').replaceChildren(...updateLines.map(s => { const p = document.createElement('p'); p.textContent = s; return p; }));
+    const [eu1, eu2] = feat(exH, exS, scaled);
+    const exProb = sigmoid(w1 * eu1 + w2 * eu2 + bias);
+    const exErr = exProb - exY;
+    text('feature-formula', scaled
+      ? `Scaled inputs: u₁ = (hours − ${fmt(mean1, 2)}) / ${fmt(sd1, 2)}, u₂ = (score − ${fmt(mean2, 1)}) / ${fmt(sd2, 2)}. For student ${exampleIdx + 1}: u = (${fmt(eu1, 3)}, ${fmt(eu2, 3)}).`
+      : 'Raw inputs: u₁ = hours, u₂ = mock score.'
+    );
+    text('gradient-example',
+      `Student ${exampleIdx + 1}: p = ${fmtProb(exProb)}, error p − y = ${fmt(exErr, 3)}. Contribution to (w₁, w₂, b) gradients: (${fmt(exErr * eu1, 3)}, ${fmt(exErr * eu2, 3)}, ${fmt(exErr, 3)}).`
+    );
+
+    const optLoss = currentOpt.loss;
+    const minLog = Math.log10(Math.max(1e-4, optLoss)) - 0.08;
+    const maxLog = Math.log10(Math.max(optLoss * 1.4, ...history.map(h => h.loss))) + 0.08;
+    const histPlot = plot($('history-plot'), {
+      x: [0, Math.max(1, iterations)], y: [minLog, maxLog],
+      xLabel: 'Training updates', yLabel: 'Objective J · log scale',
+      title: `Loss history; current ${fmt(loss, 4)}, optimum ${fmt(optLoss, 4)}`,
+      yTicks: ticks(minLog, maxLog, 4),
+      yFormat: v => fmt(10 ** v, 2),
+      xTicks: ticks(0, Math.max(1, iterations)).filter(Number.isInteger)
+    });
+    histPlot.line([[0, Math.log10(optLoss)], [Math.max(1, iterations), Math.log10(optLoss)]], { color: 'var(--ok)', dash: '5 4', width: 1.5 });
+    histPlot.line(history.map((h, i) => [i, Math.log10(Math.max(1e-4, h.loss))]), { color: phase === 'diverged' ? 'var(--bad)' : 'var(--accent)' });
+    histPlot.points([[iterations, Math.log10(Math.max(1e-4, loss))]], { color: phase === 'diverged' ? 'var(--bad)' : 'var(--accent)', radius: 4 });
+  }
+
+  // Section 05: Result + 3D probability surface.
+  let surfaceSource = 'optimum', resultTau = 0.5;
+  const prob3d = probabilitySurface3D($('prob-3d'), {
+    fallback: $('prob-fallback'),
+    onState: (state, msg) => {
+      text('prob-mode', msg);
+      if (state === 'fallback') renderResult();
+    }
+  });
+  const resTauSlider = slider($('result-threshold'), {
+    id: 'r-tau', label: 'Decision threshold τ',
+    min: 0.1, max: 0.9, step: 0.05, value: 0.5, format: v => fmt(v, 2),
+    onInput: v => { resultTau = v; renderResult(); }
+  });
+  const toggleBtns = [...$('result-model-toggle').querySelectorAll('button')];
+  toggleBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      surfaceSource = btn.dataset.source;
+      renderResult();
+    });
+  });
+
+  function renderResult() {
+    const iterations = Math.max(0, history.length - 1);
+    const trainedBtn = toggleBtns.find(b => b.dataset.source === 'trained');
+    trainedBtn.disabled = iterations === 0;
+    if (iterations === 0 && surfaceSource === 'trained') surfaceSource = 'optimum';
+    toggleBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.source === surfaceSource)));
+
+    const exactOrig = toOriginal(currentOpt.w1, currentOpt.w2, currentOpt.b, scaled);
+    const trainedOrig = toOriginal(w1, w2, bias, scaled);
+    const active = surfaceSource === 'trained' ? trainedOrig : exactOrig;
+
+    prob3d.update({ w1: active.w1, w2: active.w2, b: active.b, tau: resultTau });
+    drawBinaryPlane($('prob-fallback-plot'), `Fitted probability map (τ = ${fmt(resultTau, 2)})`, active.w1, active.w2, active.b, resultTau, { height: 340 });
+    text('prob-3d-caption',
+      `Showing ${surfaceSource === 'trained' ? 'your trained model' : 'the exact optimum'} at threshold τ = ${fmt(resultTau, 2)}. Higher τ requires stronger evidence before predicting Pass.`
+    );
+
+    const optZeroScaled = solveLogistic(true, 0);
+    const optCurrScaled = solveLogistic(true, ridgeLam);
+    const norm0 = Math.hypot(optZeroScaled.w1, optZeroScaled.w2);
+    const normLam = Math.hypot(optCurrScaled.w1, optCurrScaled.w2);
+    text('ridge-effect', ridgeLam === 0
+      ? `At λ = 0, scaled weight length ||w|| = ${fmt(norm0, 3)}. Increase λ in section 04 to soften the sigmoid cliff.`
+      : `Ridge λ = ${fmt(ridgeLam, 2)} shrinks scaled ||w|| from ${fmt(norm0, 3)} to ${fmt(normLam, 3)}, flattening extreme probabilities.`
+    );
+
+    $('result-prompt').hidden = iterations > 0;
+    $('result-model').hidden = iterations === 0;
+    text('result-state',
+      phase === 'converged' ? `Converged after ${iterations} updates.`
+        : phase === 'diverged' ? 'Training overshot; showing the last finite step.'
+          : `After ${iterations} updates; still approaching the optimum.`
+    );
+    const trainedLL = logLossRaw(trainedOrig.w1, trainedOrig.w2, trainedOrig.b);
+    const trainedM = metricsFor(trainedOrig.w1, trainedOrig.w2, trainedOrig.b, resultTau);
+    text('trained-answer', `z = ${fmt(trainedOrig.w1, 3)}·hours + ${fmt(trainedOrig.w2, 3)}·score ${trainedOrig.b < 0 ? '−' : '+'} ${fmt(Math.abs(trainedOrig.b), 2)}`);
+    text('trained-logloss', fmt(trainedLL, 4));
+    text('trained-acc', `${fmt(trainedM.acc * 100, 1)}%`);
+    renderConfusion($('trained-confusion'), trainedM);
+
+    const exactLL = logLossRaw(exactOrig.w1, exactOrig.w2, exactOrig.b);
+    const exactM = metricsFor(exactOrig.w1, exactOrig.w2, exactOrig.b, resultTau);
+    text('closed-answer', `z = ${fmt(exactOrig.w1, 3)}·hours + ${fmt(exactOrig.w2, 3)}·score ${exactOrig.b < 0 ? '−' : '+'} ${fmt(Math.abs(exactOrig.b), 2)}`);
+    text('closed-logloss', fmt(exactLL, 4));
+    text('closed-acc', `${fmt(exactM.acc * 100, 1)}%`);
+    renderConfusion($('closed-confusion'), exactM);
+
+    text('result-interpretation',
+      `In the exact fit, one extra study hour adds ${fmt(exactOrig.w1, 3)} to log-odds (multiplying pass odds by ${fmt(Math.exp(exactOrig.w1), 2)}×), and one extra mock point adds ${fmt(exactOrig.w2, 3)} (${fmt(Math.exp(exactOrig.w2), 2)}× odds). At τ = ${fmt(resultTau, 2)}, ${exactM.tp + exactM.tn} of ${n} students are classified correctly.`
+    );
+  }
+
+  // Section 06: Softmax with 3 classes and cross-entropy.
+  const softData = [
+    [1.5, 36, 0], [2.5, 44, 0], [3.0, 32, 0], [4.0, 42, 0], [5.0, 35, 0],
+    [3.5, 66, 1], [5.0, 58, 1], [6.0, 64, 1], [7.5, 54, 1], [6.5, 70, 1],
+    [6.5, 86, 2], [8.0, 78, 2], [9.0, 84, 2], [9.5, 72, 2], [10.5, 90, 2]
+  ];
+  const classNames = ['Retake', 'Pass', 'Honors'];
+  const classColors = ['var(--bad)', 'var(--accent)', 'var(--ok)'];
+  const sn = softData.length;
+  const sm1 = sum(softData.map(d => d[0])) / sn, sm2 = sum(softData.map(d => d[1])) / sn;
+  const ssd1 = Math.sqrt(sum(softData.map(d => (d[0] - sm1) ** 2)) / sn);
+  const ssd2 = Math.sqrt(sum(softData.map(d => (d[1] - sm2) ** 2)) / sn);
+  let softLam = 0.05, selectedSoft = 6; // Student 7 (5.0 hrs, 58%, Pass)
+
+  function softmaxProbs(z) {
+    const m = Math.max(...z);
+    const exps = z.map(v => Math.exp(v - m));
+    const total = sum(exps);
+    return exps.map(e => e / total);
+  }
+  function solveSoftmax(lam) {
+    const W = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const eta = 1.0;
+    for (let it = 0; it < 600; it++) {
+      const G = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (const [h, s, y] of softData) {
+        const u1 = (h - sm1) / ssd1, u2 = (s - sm2) / ssd2;
+        const p = softmaxProbs(W.map(r => r[0] * u1 + r[1] * u2 + r[2]));
+        for (let k = 0; k < 3; k++) {
+          const e = (p[k] - (k === y ? 1 : 0)) / sn;
+          G[k][0] += e * u1; G[k][1] += e * u2; G[k][2] += e;
+        }
+      }
+      let maxG = 0;
+      for (let k = 0; k < 3; k++) {
+        G[k][0] += lam * W[k][0]; G[k][1] += lam * W[k][1];
+        for (let j = 0; j < 3; j++) {
+          maxG = Math.max(maxG, Math.abs(G[k][j]));
+          W[k][j] -= eta * G[k][j];
+        }
+      }
+      if (maxG < 1e-7) break;
+    }
+    return W;
+  }
+
+  const softRidgeSlider = slider($('softmax-ridge'), {
+    id: 'soft-lam', label: 'Softmax ridge penalty λ',
+    min: 0, max: 0.5, step: 0.05, value: softLam, format: v => fmt(v, 2),
+    onInput: v => { softLam = v; renderSoftmax(); }
+  });
+
+  function renderSoftmax() {
+    const W = solveSoftmax(softLam);
+    const evalPt = (h, s) => {
+      const u1 = (h - sm1) / ssd1, u2 = (s - sm2) / ssd2;
+      const z = W.map(r => r[0] * u1 + r[1] * u2 + r[2]);
+      return { z, p: softmaxProbs(z) };
+    };
+    const p = plot($('softmax-plot'), {
+      x: x1Range, y: x2Range,
+      xLabel: 'Study hours / week', yLabel: 'Mock score · %',
+      title: `Three-class decision regions at λ = ${fmt(softLam, 2)}`, height: 320
+    });
+    const heat = p.svg.querySelector('g');
+    const marks = p.svg.lastElementChild;
+    const pw = p.X(x1Range[1]) - p.X(x1Range[0]);
+    const ph = p.Y(x2Range[0]) - p.Y(x2Range[1]);
+    const cols = 40, rows = 30, cw = pw / cols, ch = ph / rows;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const h = x1Range[0] + (i + 0.5) / cols * (x1Range[1] - x1Range[0]);
+      const s = x2Range[0] + (j + 0.5) / rows * (x2Range[1] - x2Range[0]);
+      const { p: probs } = evalPt(h, s);
+      let top = 0;
+      if (probs[1] > probs[top]) top = 1;
+      if (probs[2] > probs[top]) top = 2;
+      const op = 0.05 + 0.24 * clamp((probs[top] - 1 / 3) / (2 / 3), 0, 1);
+      heat.append(svgEl('rect', {
+        x: p.X(x1Range[0]) + i * cw,
+        y: p.Y(x2Range[1]) + (rows - 1 - j) * ch,
+        width: cw + 0.4, height: ch + 0.4,
+        fill: classColors[top], opacity: op.toFixed(3)
+      }));
+    }
+
+    // Pairwise boundary segments where classes a and b tie for highest score.
+    [[0, 1, 2], [1, 2, 0], [0, 2, 1]].forEach(([a, b, c]) => {
+      const ow1 = (W[a][0] - W[b][0]) / ssd1;
+      const ow2 = (W[a][1] - W[b][1]) / ssd2;
+      const ob = (W[a][2] - W[b][2]) - ow1 * sm1 - ow2 * sm2;
+      const seg = clipLine(ow1, ow2, ob, x1Range, x2Range);
+      if (!seg) return;
+      let run = [];
+      for (let k = 0; k <= 80; k++) {
+        const h = seg[0][0] + k / 80 * (seg[1][0] - seg[0][0]);
+        const s = seg[0][1] + k / 80 * (seg[1][1] - seg[0][1]);
+        const { z } = evalPt(h, s);
+        if (z[a] >= z[c] - 1e-3 && z[b] >= z[c] - 1e-3) run.push([h, s]);
+        else if (run.length > 1) { p.line(run, { color: 'var(--ink)', width: 1.8, dash: '5 4' }); run = []; }
+        else run = [];
+      }
+      if (run.length > 1) p.line(run, { color: 'var(--ink)', width: 1.8, dash: '5 4' });
+    });
+
+    // Plot all 15 students with class-distinct shapes (square, circle, diamond).
+    softData.forEach(([h, s, y], i) => {
+      const cx = p.X(h), cy = p.Y(s);
+      if (i === selectedSoft) {
+        marks.append(svgEl('circle', { cx, cy, r: 9.5, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }));
+      }
+      const lab = `Student ${i + 1}: ${fmt(h)} hrs, ${fmt(s, 0)}%, ${classNames[y]}`;
+      let shape;
+      if (y === 0) shape = svgEl('rect', { x: cx - 4.5, y: cy - 4.5, width: 9, height: 9, rx: 1.5 });
+      else if (y === 1) shape = svgEl('circle', { cx, cy, r: 5 });
+      else shape = svgEl('polygon', { points: `${cx},${cy - 6} ${cx + 5.5},${cy + 4.5} ${cx - 5.5},${cy + 4.5}` });
+      shape.setAttribute('fill', classColors[y]);
+      shape.setAttribute('stroke', 'var(--surface)');
+      shape.setAttribute('stroke-width', '1.5');
+      shape.style.cursor = 'pointer';
+      shape.append(svgEl('title', {}, lab));
+      shape.addEventListener('click', () => { selectedSoft = i; renderSoftmax(); });
+      marks.append(shape);
+    });
+
+    // Dataset metrics.
+    let totalCE = 0, hits = 0;
+    const softRows = softData.map(([h, s, y], i) => {
+      const { p: probs } = evalPt(h, s);
+      const ce = -Math.log(Math.max(1e-12, probs[y]));
+      totalCE += ce;
+      const pred = probs.indexOf(Math.max(...probs));
+      if (pred === y) hits++;
+      return { idx: i, h, s, y, pred, ce, pTrue: probs[y] };
+    });
+    text('softmax-logloss', fmt(totalCE / sn, 4));
+    text('softmax-acc', `${fmt(hits / sn * 100, 1)}%`);
+
+    // Selected student's score -> softmax -> cross-entropy breakdown.
+    const [sh, ss, sy] = softData[selectedSoft];
+    const { z: sz, p: sp } = evalPt(sh, ss);
+    const sce = -Math.log(Math.max(1e-12, sp[sy]));
+    const barNodes = classNames.map((name, k) => {
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      const label = document.createElement('span');
+      label.className = 'bar-label';
+      label.innerHTML = `<strong>${name}</strong>${k === sy ? ' <span class="true-tag">★</span>' : ''}`;
+      const track = document.createElement('div');
+      track.className = 'bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'bar-fill';
+      fill.style.width = `${(sp[k] * 100).toFixed(1)}%`;
+      fill.style.background = classColors[k];
+      track.append(fill);
+      const val = document.createElement('span');
+      val.className = 'bar-val';
+      val.textContent = `${fmt(sp[k] * 100, 1)}%`;
+      row.append(label, track, val);
+      return row;
+    });
+    $('softmax-bars').replaceChildren(...barNodes);
+
+    const exps = sz.map(v => Math.exp(v));
+    text('softmax-formula',
+      `Student ${selectedSoft + 1} (${fmt(sh)} hrs, ${fmt(ss, 0)}%, true: ${classNames[sy]}): z = (${sz.map(v => fmt(v, 2)).join(', ')}) → e^z = (${exps.map(v => fmt(v, 2)).join(', ')}) → p = (${sp.map(v => fmt(v, 3)).join(', ')}). Cross-entropy = −log(${fmtProb(sp[sy])}) = ${fmt(sce, 3)}.`
+    );
+
+    const tbl = document.createElement('table');
+    tbl.innerHTML = '<caption>Select a student to inspect their three class probabilities</caption><thead><tr><th scope="col">Student</th><th scope="col">Hours</th><th scope="col">Mock %</th><th scope="col">True</th><th scope="col">Pred</th><th scope="col">−log p</th></tr></thead>';
+    const tbody = tbl.createTBody();
+    softRows.forEach(r => {
+      const tr = tbody.insertRow();
+      if (r.idx === selectedSoft) tr.className = 'selected';
+      const c0 = tr.insertCell();
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'row-pick';
+      btn.textContent = `#${r.idx + 1}`;
+      btn.setAttribute('aria-pressed', String(r.idx === selectedSoft));
+      btn.addEventListener('click', () => { selectedSoft = r.idx; renderSoftmax(); });
+      c0.append(btn);
+      tr.insertCell().textContent = fmt(r.h);
+      tr.insertCell().textContent = fmt(r.s, 0);
+      tr.insertCell().textContent = classNames[r.y];
+      tr.insertCell().textContent = classNames[r.pred];
+      tr.insertCell().textContent = fmt(r.ce, 3);
+    });
+    $('softmax-table').replaceChildren(tbl);
+  }
+
+  renderManual();
+  reset();
+  renderSoftmax();
+
+  let resizeFrame;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      drawBinaryPlane($('data-plot'), 'Invented study hours, mock scores, and pass outcomes', 0, 0, 0, 0.5, { showField: false, showBoundary: false });
+      renderManual();
+      renderTraining();
+      renderResult();
+      renderSoftmax();
+    });
+  });
+});
+</script>
+</body>
+</html>
