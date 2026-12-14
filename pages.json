@@ -584,5 +584,29 @@
       "cost-sensitive",
       "accuracy paradox"
     ]
+  },
+  {
+    "path": "classical-ml/features/",
+    "title": "Preparing Features",
+    "kind": "interactive",
+    "date": "2026-12-14",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Scale, encode, fill gaps and transform features on a small house-price table, and watch validation error drop step by step.",
+    "category": "classical",
+    "keywords": [
+      "feature engineering",
+      "standardization",
+      "min-max scaling",
+      "robust scaling",
+      "one-hot encoding",
+      "target encoding",
+      "missing values",
+      "imputation",
+      "log transform",
+      "polynomial features",
+      "preprocessing"
+    ]
   }
 ]

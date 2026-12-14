@@ -408,3 +408,9 @@ Regression, classification and boosting on small tables: from raw rows to a trai
   - [04 Trace the curves and pick the cheapest cutoff.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#training)
   - [05 Change the positive rate and watch the two curves split.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#imbalance)
   - [06 Choose the threshold and report the right metric.](https://ylnhari.github.io/ml-scratchpad/classical-ml/metrics/#result)
+- [Preparing Features](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/) (interactive): Scale, encode, fill gaps and transform features on a small house-price table, and watch validation error drop step by step.
+  - [01 Look before you fit.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#data)
+  - [02 Put the units on equal footing.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#model)
+  - [03 Turn labels and gaps into inputs.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#loss)
+  - [04 Make useful patterns easier to fit.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#training)
+  - [05 Keep the recipe with the model.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#result)

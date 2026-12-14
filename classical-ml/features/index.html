@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Prepare house-price features: explore scaling, category encoding, missing values, log transforms and curved effects on one fixed validation split.">
+  <title>Give the model better inputs · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+  <style>
+    .spaced { margin-top:18px }
+    .control-bar { display:flex; flex-wrap:wrap; gap:14px 22px; align-items:end; margin:16px 0 }
+    .control-bar label { display:grid; gap:6px; font-size:13px; color:var(--muted) }
+    .control-bar select { min-width:0 }
+    select { max-width:100% }
+    .histograms { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; margin-top:18px }
+    .mini { padding:16px 12px }
+    .mini h3 { font-size:15px; margin-left:8px }
+    .mini .plot text { font-size:11px }
+    .scroll-table { max-height:340px }
+    .scroll-table thead th { position:sticky; top:0; background:var(--surface); z-index:1 }
+    .raw-table table { min-width:650px }
+    .missing { background:color-mix(in srgb,var(--bad) 12%,var(--surface)); color:var(--bad); font-weight:600 }
+    .split-strip { display:grid; grid-template-columns:repeat(30,minmax(0,1fr)); gap:4px; margin:18px 0 8px }
+    .split-strip span { height:12px; background:var(--accent); border-radius:2px }
+    .split-strip .validation { background:var(--ok) }
+    .ok-key { background:var(--ok) }
+    .bad-key { background:var(--bad) }
+    .neutral-key { background:var(--ink) }
+    .comparison { display:grid; gap:14px; margin:20px 0 }
+    .bar-row { display:grid; grid-template-columns:135px minmax(0,1fr) 90px; align-items:center; gap:14px; font-size:13px }
+    .bar-track { height:12px; background:var(--surface-2); border-radius:10px; overflow:hidden }
+    .bar-fill { height:100%; background:var(--accent); border-radius:10px }
+    .bar-value { text-align:right; font:600 12px var(--f-mono); white-space:nowrap }
+    .table-hint { display:none }
+    .recipe { list-style:none; padding:0; margin:0; display:grid; gap:8px }
+    .recipe button { display:flex; width:100%; align-items:center; justify-content:space-between; gap:14px; text-align:left; font-size:13px; font-weight:400 }
+    .recipe button[aria-current="step"] { border-color:var(--accent); background:var(--accent-soft) }
+    .recipe button strong { white-space:nowrap; font:600 12px var(--f-mono); color:var(--accent) }
+    .recipe button.future { color:var(--muted) }
+    .checklist { display:grid; gap:10px; padding-left:22px; font-size:14px }
+    .feature-list { display:flex; gap:8px; flex-wrap:wrap; list-style:none; padding:0 }
+    .feature-list li { padding:5px 11px; background:var(--surface-2); border-radius:8px; font-size:13px }
+    .big-arrow { font-size:28px; color:var(--muted); align-self:center }
+    .result-card { border-color:var(--accent) }
+    .encoding-columns { min-height:225px }
+    .plot svg { overflow:hidden }
+    .metric-row { margin-bottom:12px }
+    .compact-note { margin-bottom:0 }
+    @media (max-width:1300px) { .histograms { grid-template-columns:repeat(3,minmax(0,1fr)) } }
+    @media (max-width:720px) {
+      .histograms { grid-template-columns:1fr 1fr; gap:10px }
+      .mini { padding:12px 6px }
+      .mini:last-child { grid-column:1 / -1 }
+      .bar-row { grid-template-columns:90px minmax(0,1fr) 92px; gap:8px; font-size:12px }
+      .table-hint { display:block; margin:8px 0 }
+      .control-bar { align-items:stretch }
+      .control-bar label { flex:1 1 120px; min-width:0 }
+      .encoding-columns { min-height:0 }
+      .metric { min-width:110px }
+      .big-arrow { display:none }
+      .raw-table { max-height:310px }
+    }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important } }
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps"><p>In this lesson</p><ol>
+      <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+      <li><a href="#model"><b>02</b> Scaling</a></li>
+      <li><a href="#loss"><b>03</b> Gaps &amp; labels</a></li>
+      <li><a href="#training"><b>04</b> Better features</a></li>
+      <li><a href="#result"><b>05</b> Result</a></li>
+    </ol></nav>
+    <main>
+      <div class="hero"><p class="eyebrow">Preparing features · Lesson 07</p><h1>Give the model<br>better inputs.</h1><p>The same homes. The same linear model. Change how it sees the data.</p></div>
+      <noscript><p>Enable JavaScript to explore the homes and compare feature choices.</p></noscript>
+
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">Look before you fit.</h2></div>
+        <p class="intro" id="data-intro"></p>
+        <div class="card">
+          <h3>Raw observations</h3>
+          <div class="table-wrap scroll-table raw-table" id="raw-table" tabindex="0" role="region" aria-label="House observations, scroll to see all rows"></div>
+          <p class="small table-hint">Scroll the table sideways for more columns, down for more homes.</p>
+          <div class="split-strip" id="split-strip" aria-hidden="true"></div>
+          <div class="legend"><span><i class="dot"></i><span id="train-label"></span></span><span><i class="dot ok-key"></i><span id="validation-label"></span></span><span><i class="dot bad-key"></i>Missing age, not zero</span></div>
+          <p class="small compact-note">Split first. Every fourth home is held out; this split stays fixed throughout the lesson. Price is the target, never an input.</p>
+        </div>
+        <div class="histograms" id="raw-histograms"></div>
+        <p class="small">Bar height counts observed homes. Missing ages are excluded. Distance has a long right tail: many nearby homes, a few far away.</p>
+      </section>
+
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Put the units on equal footing.</h2></div>
+        <p class="intro">A metre and a room have different numerical sizes. Scaling changes the ruler, not the information.</p>
+        <div class="card">
+          <div class="control-bar">
+            <label>Feature<select id="scale-feature"><option value="area">Area · m²</option><option value="rooms">Rooms</option><option value="age">Age · years</option><option value="distance">Distance · km</option></select></label>
+            <label>Scaler<select id="scaler"><option value="none">None</option><option value="standard" selected>Standard</option><option value="minmax">Min–max</option><option value="robust">Robust</option></select></label>
+            <label>Highlight a home<select id="scale-row"></select></label>
+          </div>
+          <figure><div class="plot" id="scale-axis"></div><figcaption>Each linked pair is the same home. Read each row’s own ruler: scaling preserves order, while the values and units change. Red marks the highlighted home.</figcaption></figure>
+          <div class="formula" id="scale-formula" role="status"></div>
+          <p class="small compact-note" id="scale-note"></p>
+        </div>
+        <div class="card spaced">
+          <div class="control-bar"><h3>Same fit, different route downhill</h3><label>Descent inputs<select id="descent-scale"><option value="raw">Original units</option><option value="scaled">Standardized</option></select></label><label>View<select id="descent-view"><option value="close">Close-up</option><option value="whole">Whole path</option></select></label></div>
+          <div class="grid">
+            <figure><div class="plot" id="contour"></div><figcaption class="legend"><span><i class="line-key neutral-key"></i>Descent path</span><span><i class="dot bad-key"></i>Current</span><span><i class="line-key ok-key"></i>Valley floor</span><span><i class="dot ok-key"></i>Best fit, when in view</span></figcaption><p class="small" id="contour-caption"></p></figure>
+            <div>
+              <div class="controls" id="descent-controls"></div>
+              <button type="button" id="descent-finish" class="spaced">Show completed path</button>
+              <dl class="metric-row"><div class="metric"><dt>Updates shown</dt><dd id="descent-steps"></dd></div><div class="metric"><dt>Training mean squared error · (₹ lakh)²</dt><dd id="descent-error"></dd></div></dl>
+              <div id="descent-compare" class="comparison"></div>
+              <p id="descent-status" class="status" role="status"></p>
+              <details><summary>What is held constant?</summary><p class="small" id="descent-detail"></p><div class="formula" id="descent-rate"></div></details>
+            </div>
+          </div>
+          <p class="small compact-note">Tree models do not need scaling: their splits depend on order, which these scalers preserve. Scaling helps gradient descent; it does not improve a fully solved, unpenalized linear fit by itself.</p>
+        </div>
+      </section>
+
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Turn labels and gaps into inputs.</h2></div>
+        <p class="intro">A neighbourhood name has no natural numerical order. A missing age is information you must handle explicitly.</p>
+        <div class="card">
+          <div class="control-bar"><h3>What does the model receive?</h3><label>Category encoding<select id="encoding"><option value="onehot">One-hot</option><option value="ordinal">Ordinal</option><option value="target">Target encoding</option></select></label></div>
+          <div class="grid"><div class="table-wrap encoding-columns" id="encoding-table" tabindex="0" role="region" aria-label="Encoded neighbourhood columns"></div><div><p id="encoding-note"></p><div id="encoding-example" class="formula"></div></div></div>
+          <div id="target-lab" hidden>
+            <div class="control-bar"><label>Inspect a home<select id="target-row"></select></label><div id="smoothing-control" style="flex:1;min-width:180px"></div></div>
+            <div class="grid"><figure><div id="target-plot" class="plot"></div><figcaption>Move this home’s price. Its safe encoding stays put; the leaky encoding follows the answer.</figcaption></figure><div><div id="target-shift-control"></div><div id="target-formula" class="formula"></div><p class="small" id="target-note"></p></div></div>
+            <p class="small">For a training home, exclude that home before computing both the category mean and the overall mean. For validation or new homes, use training rows only. Smoothing pulls small groups toward that training mean; an unseen category uses the mean alone.</p>
+          </div>
+        </div>
+        <div class="card spaced">
+          <h3>Missing age: keep the comparison fair</h3>
+          <p class="small">Fit price from area, rooms, age and distance. Compare errors on the same complete validation homes. Dropping rows cannot predict a home with a missing age.</p>
+          <div class="control-bar"><label>Preparation<select id="missing-method"><option value="drop">Drop incomplete rows</option><option value="mean">Fill with training mean</option><option value="median">Fill with training median</option><option value="flag" selected>Median + “was missing” flag</option></select></label></div>
+          <div class="grid"><figure><div class="plot" id="missing-plot"></div><figcaption>Validation homes only. The dashed diagonal is a perfect prediction; closer is better.</figcaption></figure><div><div id="missing-bars" class="comparison"></div><div id="missing-example" class="formula"></div><p class="small" id="missing-note" role="status"></p></div></div>
+          <div class="table-wrap spaced" id="missing-table" tabindex="0" role="region" aria-label="Missing-value strategy scores"></div>
+          <p class="small table-hint">Scroll the table sideways to compare coverage.</p>
+          <p class="small compact-note">Error means root mean squared error: square the price misses, average them, then take the square root. It is in ₹ lakh; smaller is better. A flag helps only if missingness carries a useful pattern.</p>
+        </div>
+      </section>
+
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Make useful patterns easier to fit.</h2></div>
+        <p class="intro">A straight-line model can learn a curved relationship when you give it a transformed input.</p>
+        <div class="card">
+          <h3>Compress the long tail</h3>
+          <div class="grid"><figure><div class="plot" id="distance-before"></div><figcaption>Original distance: a few far-away homes stretch the scale.</figcaption></figure><figure><div class="plot" id="distance-after"></div><figcaption>Natural log of (1 + distance in km): equal steps represent multiplicative changes in (1 + distance).</figcaption></figure></div>
+          <div class="grid spaced"><figure><div class="plot" id="log-fit"></div><figcaption class="legend"><span><i class="dot"></i>Original distance</span><span><i class="dot ok-key"></i>Log distance</span><span><i class="line-key neutral-key"></i>Perfect prediction</span></figcaption></figure><div><div class="formula" id="log-example"></div><div id="log-bars" class="comparison"></div><p class="small">Only the distance column changes between these fits. A more symmetric histogram alone does not promise a better model; the validation error checks the relationship with price.</p><h3 class="spaced">Let area bend, too</h3><div class="formula" id="square-example"></div><div id="square-bars" class="comparison"></div><p class="small">Keep area and add its square. The model stays linear in its weights, but price can curve with area.</p></div></div>
+        </div>
+        <div class="card spaced training-lab">
+          <div class="training-toolbar"><h3>Build the final recipe, one change at a time</h3><div id="recipe-controls" class="controls"></div></div>
+          <div class="grid"><div><ol id="recipe" class="recipe"></ol><p class="small">Click a step to inspect it. Each score uses the same validation homes; a step need not improve every dataset.</p></div><figure><div id="recipe-plot" class="plot"></div><figcaption id="recipe-caption" role="status"></figcaption></figure></div>
+          <p class="status" id="recipe-status" role="status"></p>
+          <p class="small" id="flag-context"></p>
+          <p class="small compact-note">These are validation scores used to choose features. Confirm the finished recipe on untouched test data before claiming performance on new homes.</p>
+        </div>
+      </section>
+
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Keep the recipe with the model.</h2></div>
+        <p class="intro">The final recipe uses one-hot neighbourhood columns, a missing-age flag, and two useful changes of shape.</p>
+        <div class="card result-card"><h3>Final model inputs</h3><ul id="final-features" class="feature-list"></ul><p class="small">Fill age with the training median. Standardize the numeric columns using training statistics; keep indicator columns as yes/no. Market is the reference neighbourhood. Fit an intercept as well.</p>
+          <dl class="metric-row"><div class="metric"><dt>Raw numeric baseline · error in ₹ lakh</dt><dd id="raw-error"></dd></div><span class="big-arrow" aria-hidden="true">→</span><div class="metric"><dt>Prepared features · error in ₹ lakh</dt><dd id="prepared-error"></dd></div><div class="metric"><dt>Lower validation error</dt><dd id="improvement"></dd></div></dl>
+          <p class="small" id="result-note"></p>
+          <ol class="checklist"><li>Fit every preparation step on training rows only.</li><li>Keep the same steps for new data.</li><li>Prefer simple features first.</li></ol>
+        </div>
+      </section>
+      <footer class="next"><a href="../metrics/">← Metrics</a><span>Forecasting → coming next</span></footer>
+    </main>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const {fmt, plot, slider, runner, table, theme, rail} = MLLesson;
+  const $ = id => document.getElementById(id);
+  const text = (id, value) => { $(id).textContent = value; };
+  const sum = xs => xs.reduce((a,b) => a+b, 0);
+  const mean = xs => sum(xs)/xs.length;
+  const sd = xs => Math.sqrt(mean(xs.map(x => (x-mean(xs))**2)));
+  const quantile = (xs, q) => { const a=[...xs].sort((a,b)=>a-b), p=(a.length-1)*q, i=Math.floor(p); return a[i]+(a[Math.min(i+1,a.length-1)]-a[i])*(p-i); };
+  const range = xs => { const lo=Math.min(...xs), hi=Math.max(...xs), pad=(hi-lo||1)*.09; return [lo-pad,hi+pad]; };
+  const svgEl = (tag, attrs={}, value) => { const e=document.createElementNS('http://www.w3.org/2000/svg',tag); Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v)); if(value!==undefined)e.textContent=value; return e; };
+  theme($('theme')); rail(document.querySelector('.rail'));
+
+  // One reproducible population, with missingness that carries information about age.
+  let seed=1707;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  const neighbourhoods=['Market','Riverside','Hilltop'];
+  const rows=Array.from({length:60},(_,i)=>{
+    const area=Math.round(55+random()*170), rooms=1+Math.floor(random()*5);
+    const missing=i%11===0||i%17===0;
+    const trueAge=missing?Math.round(43+random()*12):Math.round(2+random()*39);
+    const distance=Math.round((Math.exp(random()*4)-1)*10)/10;
+    const neighbourhood=neighbourhoods[Math.floor(random()*neighbourhoods.length)];
+    const price=Math.round((24+.29*area+4*rooms-.38*trueAge-8*Math.log1p(distance)+.003*(area-135)**2+[0,13,23][neighbourhoods.indexOf(neighbourhood)]+(random()-.5)*5)*10)/10;
+    return {id:i+1,area,rooms,age:missing?null:trueAge,distance,neighbourhood,price,validation:i%4===0};
+  });
+  const train=rows.filter(r=>!r.validation), validation=rows.filter(r=>r.validation), completeValidation=validation.filter(r=>r.age!==null);
+  const numeric=['area','rooms','age','distance'];
+  const labels={area:'Area · m²',rooms:'Rooms',age:'Age · years',distance:'Distance · km',price:'Price · ₹ lakh'};
+  const observed=(set,key)=>set.map(r=>r[key]).filter(v=>v!==null);
+  const ageMean=mean(observed(train,'age')), ageMedian=quantile(observed(train,'age'),.5);
+
+  // A small QR least-squares solver. No penalties, no validation rows in the fit.
+  function linearFit(X,y) {
+    const n=X.length,p=X[0].length,Q=[],R=Array.from({length:p},()=>Array(p).fill(0));
+    for(let j=0;j<p;j++) {
+      let v=X.map(row=>row[j]);
+      for(let pass=0;pass<2;pass++) for(let k=0;k<j;k++) { const d=sum(v.map((x,i)=>x*Q[k][i])); R[k][j]+=d; v=v.map((x,i)=>x-d*Q[k][i]); }
+      R[j][j]=Math.sqrt(sum(v.map(x=>x*x)));
+      if(R[j][j]<1e-10)throw new Error('Dependent feature columns');
+      Q.push(v.map(x=>x/R[j][j]));
+    }
+    const b=Q.map(q=>sum(q.map((v,i)=>v*y[i]))), w=Array(p).fill(0);
+    for(let j=p-1;j>=0;j--)w[j]=(b[j]-sum(w.slice(j+1).map((v,k)=>v*R[j][j+k+1])))/R[j][j];
+    return x=>sum(x.map((v,j)=>v*w[j]));
+  }
+  const definitions=[
+    {name:'Raw numeric baseline',method:'mean',cats:0},
+    {name:'Use median for missing age',method:'median',cats:0},
+    {name:'Add “age was missing”',method:'flag',cats:0},
+    {name:'Add Riverside indicator',method:'flag',cats:1},
+    {name:'Add Hilltop indicator',method:'flag',cats:2},
+    {name:'Replace distance with its log',method:'flag',cats:2,log:true},
+    {name:'Add area squared',method:'flag',cats:2,log:true,square:true}
+  ];
+  function fitModel(config) {
+    const fitting=config.method==='drop'?train.filter(r=>r.age!==null):train;
+    const fill=config.method==='mean'?ageMean:ageMedian;
+    const features=r=>{
+      const values=[r.area,r.rooms,r.age===null?fill:r.age,config.log?Math.log1p(r.distance):r.distance];
+      if(config.method==='flag')values.push(Number(r.age===null));
+      if(config.cats>=1)values.push(Number(r.neighbourhood==='Riverside'));
+      if(config.cats>=2)values.push(Number(r.neighbourhood==='Hilltop'));
+      if(config.square)values.push(r.area**2);
+      return values;
+    };
+    const raw=fitting.map(features), centres=raw[0].map((_,j)=>j<4||config.square&&j===raw[0].length-1?mean(raw.map(r=>r[j])):0);
+    const scales=centres.map((_,j)=>j<4||config.square&&j===raw[0].length-1?sd(raw.map(r=>r[j]))||1:1);
+    const prepare=r=>[1,...features(r).map((v,j)=>(v-centres[j])/scales[j])];
+    const predictFit=linearFit(fitting.map(prepare),fitting.map(r=>r.price));
+    const predict=r=>config.method==='drop'&&r.age===null?null:predictFit(prepare(r));
+    const error=set=>Math.sqrt(mean(set.map(r=>(predict(r)-r.price)**2)));
+    return {predict,error,features,trainCount:fitting.length,allError:config.method==='drop'?null:error(validation),commonError:error(completeValidation)};
+  }
+  const models=definitions.map(fitModel), methods=['drop','mean','median','flag'];
+  const finalWithoutFlag=fitModel({...definitions[definitions.length-1],method:'median'});
+  const missingModels=methods.map(method=>fitModel({method,cats:0}));
+  const methodNames=['Drop rows','Mean fill','Median fill','Median + flag'];
+
+  function histogram(host,values,label,{height=210,small=false}={}) {
+    const lo=Math.min(...values),hi=Math.max(...values),n=small?6:10,step=(hi-lo||1)/n;
+    const bins=Array(n).fill(0);values.forEach(v=>bins[Math.min(n-1,Math.floor((v-lo)/step))]++);
+    // Narrow miniatures use their own compact margins instead of shrinking plot text.
+    if(small) {
+      const width=Math.max(120,host.clientWidth),height=125,L=26,R=8,T=18,B=28,W=width-L-R,H=height-T-B,max=Math.max(...bins);
+      const s=svgEl('svg',{viewBox:`0 0 ${width} ${height}`,role:'img','aria-label':`${label}: histogram of ${values.length} observations`});
+      bins.forEach((v,i)=>{const bar=svgEl('rect',{x:L+i*W/n+1,y:T+H-v/max*H,width:W/n-2,height:v/max*H,fill:'var(--accent)',rx:2});bar.append(svgEl('title',{},`${fmt(lo+i*step)} to ${fmt(lo+(i+1)*step)}: ${v} homes`));s.append(bar);});
+      s.append(svgEl('text',{x:3,y:T+5},max),svgEl('text',{x:L,y:height-5},fmt(lo,0)),svgEl('text',{x:width-R,y:height-5,'text-anchor':'end'},fmt(hi,0)));
+      host.replaceChildren(s);return;
+    }
+    const p=plot(host,{x:[lo,hi],y:[0,Math.max(...bins)*1.15],xLabel:label,yLabel:'Homes',height,title:`Distribution of ${label}`});
+    bins.forEach((v,i)=>{const bar=svgEl('rect',{x:p.X(lo+i*step)+1,y:p.Y(v),width:Math.max(1,p.X(lo+step)-p.X(lo)-2),height:p.Y(0)-p.Y(v),fill:'var(--accent)',opacity:.8,rx:2});bar.append(svgEl('title',{},`${fmt(lo+i*step)}–${fmt(lo+(i+1)*step)}: ${v} homes`));p.svg.lastElementChild.append(bar);});
+  }
+  function bars(host,items,unit='₹ lakh') {
+    const max=Math.max(...items.map(item=>item.value));
+    host.replaceChildren(...items.map(item=>{
+      const row=document.createElement('div');row.className='bar-row';
+      const label=document.createElement('span');label.textContent=item.label;
+      const track=document.createElement('div');track.className='bar-track';track.setAttribute('aria-hidden','true');
+      const fill=document.createElement('div');fill.className='bar-fill';fill.style.width=`${100*item.value/max}%`;if(item.color)fill.style.background=item.color;track.append(fill);
+      const value=document.createElement('span');value.className='bar-value';value.textContent=`${fmt(item.value,unit==='steps'?0:2)} ${unit}`;
+      row.append(label,track,value);return row;
+    }));
+  }
+  function predictionPlot(host,comparisons,title) {
+    const values=comparisons.flatMap(c=>c.set.flatMap(r=>[r.price,c.model.predict(r)])),bounds=range(values);
+    const p=plot(host,{x:bounds,y:bounds,xLabel:'Actual price · ₹ lakh',yLabel:'Predicted · ₹ lakh',title,height:300});
+    p.line([[bounds[0],bounds[0]],[bounds[1],bounds[1]]],{color:'var(--ink)',dash:'5 4',width:1.3});
+    comparisons.forEach(c=>p.points(c.set.map(r=>[r.price,c.model.predict(r)]),{color:c.color||'var(--accent)',radius:4.5,hollow:c.hollow,labels:c.set.map(r=>`Home ${r.id}: actual ${fmt(r.price)}, predicted ${fmt(c.model.predict(r))} lakh`)}));
+  }
+
+  text('data-intro',`${rows.length} invented homes: area, rooms, age, neighbourhood and distance to the centre. Predict price in ₹ lakh. 1 lakh = 100,000 rupees. ${rows.filter(r=>r.age===null).length} ages are missing.`);
+  text('train-label',`${train.length} training homes`);text('validation-label',`${validation.length} validation homes`);
+  const rawTable=table($('raw-table'),{columns:['Home / split','Area · m²','Rooms','Age · years','Neighbourhood','Distance · km','Price · ₹ lakh'],rows:rows.map(r=>[`${r.id} · ${r.validation?'validation':'train'}`,r.area,r.rooms,r.age===null?'Missing':r.age,r.neighbourhood,r.distance,r.price]),caption:'All homes, in their original units'});
+  [...rawTable.tBodies[0].rows].forEach((tr,i)=>{if(rows[i].age===null)tr.cells[3].className='missing';});
+  rows.forEach(r=>{const s=document.createElement('span');if(r.validation)s.className='validation';$('split-strip').append(s);});
+  [...numeric,'price'].forEach(key=>{const f=document.createElement('figure');f.className='card mini';const h=document.createElement('h3');h.textContent=labels[key];const d=document.createElement('div');d.className='plot';d.id=`hist-${key}`;f.append(h,d);$('raw-histograms').append(f);});
+  rows.forEach(r=>{const o=document.createElement('option');o.value=r.id;o.textContent=`Home ${r.id}`;$('scale-row').append(o);});
+  function renderHistograms(){[...numeric,'price'].forEach(key=>histogram($(`hist-${key}`),observed(rows,key),labels[key],{small:true}));}
+  function renderScaling() {
+    const key=$('scale-feature').value,mode=$('scaler').value,values=observed(train,key),mu=mean(values),sigma=sd(values),med=quantile(values,.5),iqr=quantile(values,.75)-quantile(values,.25),lo=Math.min(...values),hi=Math.max(...values);
+    const offset=mode==='standard'?mu:mode==='minmax'?lo:mode==='robust'?med:0;
+    const divisor=mode==='standard'?sigma:mode==='minmax'?hi-lo:mode==='robust'?iqr:1;
+    const scale=v=>(v-offset)/(divisor||1),available=rows.filter(r=>r[key]!==null),selected=rows[+$('scale-row').value-1];
+    const before=range(available.map(r=>r[key])),transformed=available.map(r=>scale(r[key]));
+    let after=mode==='none'?before:range(transformed.concat(0,mode==='minmax'?1:0));
+    if(mode==='standard'||mode==='robust'){const limit=Math.max(...after.map(Math.abs));after=[-limit,limit];}
+    const width=Math.max(280,$('scale-axis').clientWidth),left=25,right=width-25,top=70,bottom=200;
+    const X=(v,bounds)=>left+(v-bounds[0])/(bounds[1]-bounds[0])*(right-left);
+    const svg=svgEl('svg',{viewBox:`0 0 ${width} 270`,role:'img','aria-label':`${labels[key]} before and after ${mode} scaling, with independent axes`});
+    const axes=svgEl('g'),links=svgEl('g'),dots=svgEl('g');svg.append(axes,links,dots);
+    const unit=mode==='none'?labels[key]:mode==='standard'?'standard units':mode==='minmax'?'min–max units':'robust units';
+    [[before,top,`Before · ${labels[key]}`,'before'],[after,bottom,`After · ${unit}`,'after']].forEach(([bounds,y,label,name])=>{
+      const group=svgEl('g',{'data-axis':name});axes.append(group);
+      group.append(svgEl('text',{x:left,y:name==='before'?19:256,class:'axis-title'},label));
+      group.append(svgEl('line',{x1:left,x2:right,y1:y,y2:y,class:'axis-line'}));
+      MLLesson.ticks(...bounds,width<400?3:5).forEach(v=>{
+        const x=X(v,bounds),direction=name==='before'?-1:1;
+        group.append(svgEl('line',{x1:x,x2:x,y1:y,y2:y+direction*7,class:'axis-line'}));
+        group.append(svgEl('text',{x,y:y+direction*19+(direction===1?4:0),'text-anchor':'middle'},fmt(v,2)));
+      });
+    });
+    const drawHome=(r,highlight=false)=>{
+      const x1=X(r[key],before),x2=X(scale(r[key]),after),color=highlight?'var(--bad)':'var(--line)';
+      links.append(svgEl('line',{x1,y1:top,x2,y2:bottom,stroke:color,'stroke-width':highlight?2.5:1,'data-home':r.id}));
+      [[x1,top,r[key],'before'],[x2,bottom,scale(r[key]),'after']].forEach(([x,y,v,name])=>{
+        const dot=svgEl('circle',{cx:x,cy:y,r:highlight?5.5:3,fill:highlight?'var(--bad)':name==='before'?'var(--accent)':'var(--ok)',stroke:'var(--surface)','stroke-width':1,'data-row':name,'data-home':r.id});
+        dot.append(svgEl('title',{},`Home ${r.id} · ${name}: ${fmt(v,3)}`));dots.append(dot);
+        if(highlight)dots.append(svgEl('text',{x:Math.max(left+24,Math.min(right-24,x)),y:name==='before'?top+25:bottom-17,'text-anchor':'middle',style:'fill:var(--bad);font-weight:600'},fmt(v,3)));
+      });
+    };
+    available.filter(r=>r.id!==selected.id).forEach(r=>drawHome(r));
+    if(selected[key]!==null)drawHome(selected,true);
+    $('scale-axis').replaceChildren(svg);
+    const rule=mode==='none'?'No change':mode==='standard'?'Subtract the training mean; divide by its standard deviation':mode==='minmax'?'Subtract the training minimum; divide by the training range':'Subtract the training median; divide by the middle-half range';
+    text('scale-formula',selected[key]===null?`Home ${selected.id}: age is missing. Fill it before scaling.`:`Home ${selected.id}: (${fmt(selected[key])} − ${fmt(offset,3)}) ÷ ${fmt(divisor,3)} = ${fmt(scale(selected[key]),3)}. ${rule}.`);
+    const note={none:'Original values keep their units.',standard:'Training values have mean zero and standard deviation one. Extreme values still matter.',minmax:'Training values lie between zero and one. New values can fall outside that range.',robust:'The middle-half range is the upper quartile minus the lower quartile. Extreme values influence it less; they are not removed.'};
+    text('scale-note',`${note[mode]} Statistics use only the ${values.length} observed training values; both axes show every observed home.`);
+  }
+  ['scale-feature','scaler','scale-row'].forEach(id=>$(id).addEventListener('change',renderScaling));
+
+  // Two-feature quadratic loss; intercept is eliminated by centering the training data.
+  function descent(standardized) {
+    const mx=mean(train.map(r=>r.area)),my=mean(train.map(r=>r.rooms)),targetMean=mean(train.map(r=>r.price));
+    const sx=standardized?sd(train.map(r=>r.area)):1,sy=standardized?sd(train.map(r=>r.rooms)):1;
+    const x=train.map(r=>(r.area-mx)/sx),y=train.map(r=>(r.rooms-my)/sy),z=train.map(r=>r.price-targetMean);
+    const a=mean(x.map(v=>v*v)),b=mean(x.map((v,i)=>v*y[i])),c=mean(y.map(v=>v*v));
+    const d=mean(x.map((v,i)=>v*z[i])),e=mean(y.map((v,i)=>v*z[i])),det=a*c-b*b;
+    const best=[(c*d-b*e)/det,(a*e-b*d)/det],rate=.95/(a+c);
+    const minimum=mean(z.map((v,i)=>(best[0]*x[i]+best[1]*y[i]-v)**2));
+    const excess=(w,v)=>a*(w-best[0])**2+2*b*(w-best[0])*(v-best[1])+c*(v-best[1])**2;
+    const loss=(w,v)=>minimum+excess(w,v),initial=excess(0,0),path=[[0,0]];
+    for(let i=0;i<60000;i++) {const [w,v]=path[path.length-1];if(excess(w,v)<=initial*.0001)break;path.push([w-rate*2*(a*w+b*v-d),v-rate*2*(b*w+c*v-e)]);}
+    return {a,b,c,best,rate,minimum,initial,path,loss,excess};
+  }
+  const descents={raw:descent(false),scaled:descent(true)},closeSteps=12;let shown=Math.min(closeSteps,descents.raw.path.length-1);
+  function renderDescent() {
+    const mode=$('descent-scale').value,d=descents[mode],close=$('descent-view').value==='close';
+    const first=close?Math.max(0,shown-closeSteps):0,last=d.path[shown],path=d.path.slice(first,shown+1);
+    // Fit the close-up to a short stretch, never to the distant optimum. This
+    // keeps the small rooms-weight changes between early reversals legible.
+    const framing=close?d.path.slice(first,Math.max(shown,Math.min(closeSteps,d.path.length-1))+1):d.path.concat([d.best]);
+    const boundsX=range(framing.map(p=>p[0])),boundsY=range(framing.map(p=>p[1]));
+    // Scaled weights have the same units: equal pixel scales preserve the shape
+    // of this well-conditioned bowl instead of stretching it into a valley.
+    if(mode==='scaled'){
+      const aspect=(Math.max(280,$('contour').clientWidth)-83)/(350-83);
+      const dx=boundsX[1]-boundsX[0],dy=boundsY[1]-boundsY[0];
+      if(dx/dy>aspect){const mid=mean(boundsY),half=dx/aspect/2;boundsY[0]=mid-half;boundsY[1]=mid+half;}
+      else{const mid=mean(boundsX),half=dy*aspect/2;boundsX[0]=mid-half;boundsX[1]=mid+half;}
+    }
+    const p=plot($('contour'),{x:boundsX,y:boundsY,xLabel:mode==='raw'?'Area weight · ₹ lakh / m²':'Area weight · ₹ lakh / scaled unit',yLabel:mode==='raw'?'Rooms weight · ₹ lakh / room':'Rooms weight · ₹ lakh / scaled unit',title:`${mode==='raw'?'Original':'Standardized'} inputs: loss contours and descent path`,height:350});
+    p.heatmap(d.loss,{columns:45,rows:35});
+    // Solve each contour for the area weight at sampled rooms weights inside
+    // this viewport. Sampling whole ellipses would miss the tiny close-up.
+    const floor=v=>d.best[0]-d.b/d.a*(v-d.best[1]),tail=d.c-d.b*d.b/d.a;
+    const floorY=Math.max(boundsY[0],Math.min(boundsY[1],d.best[1]));
+    const low=tail*(floorY-d.best[1])**2,high=Math.max(...boundsX.flatMap(w=>boundsY.map(v=>d.excess(w,v))));
+    [.002,.008,.025,.07,.16,.32,.6,.95].forEach(f=>{
+      const level=low+(high-low)*f;
+      [-1,1].forEach(sign=>{
+        const curve=Array.from({length:241},(_,i)=>{
+          const v=boundsY[0]+i/240*(boundsY[1]-boundsY[0]),remaining=level-tail*(v-d.best[1])**2;
+          return remaining>=0?[floor(v)+sign*Math.sqrt(remaining/d.a),v]:[NaN,NaN];
+        });p.line(curve,{color:'var(--accent)',width:1});
+      });
+    });
+    p.line(boundsY.map(v=>[floor(v),v]),{color:'var(--ok)',dash:'5 4',width:1.8});
+    // A close-up preserves every step; the full path thins only its slow tail.
+    const sampled=path.filter((_,i)=>i<80||i===path.length-1||i%Math.max(1,Math.ceil(path.length/240))===0);
+    p.line(sampled,{color:'var(--ink)',width:2.3});p.points(close?sampled:sampled.slice(0,25),{color:'var(--ink)',radius:3,labels:sampled.map((_,i)=>`Update ${first+i}`)});p.points([d.best],{color:'var(--ok)',radius:7,hollow:true});p.points([last],{color:'var(--bad)',radius:5});
+    const inView=d.best.every((v,i)=>v>=[boundsX,boundsY][i][0]&&v<=[boundsX,boundsY][i][1]);
+    text('contour-caption',`${close?`Close-up: updates ${first}–${shown}. ${mode==='raw'?'Each axis is zoomed independently; read its ticks.':'Both scaled weights use equal distances per unit.'}`:`Whole path: updates 0–${shown}. ${mode==='raw'?'Early bounces are compressed by the long climb; choose Close-up to inspect them.':'Both scaled weights use equal distances per unit.'}`} Dashed green is the best area weight for each rooms weight. ${inView?'The green ring marks the best fit.':'The best fit lies outside this close-up.'}`);
+    text('descent-steps',shown);text('descent-error',fmt(d.loss(...last),3));
+    bars($('descent-compare'),Object.entries(descents).map(([key,value])=>({label:key==='raw'?'Original units':'Standardized',value:value.path.length-1,color:key==='raw'?'var(--accent)':'var(--ok)'})),'steps');
+    const reversals=path.slice(2).filter((v,i)=>(v[0]-path[i+1][0])*(path[i+1][0]-path[i][0])<0).length;
+    const settled=shown>=closeSteps&&reversals===0;
+    const explanation=mode==='scaled'?'Balanced gradients take a nearly straight route to the best fit.':!close?'The whole route includes a long, slow climb in the rooms weight.':reversals>=2?'The area weight zig-zags across the dashed valley floor while the rooms weight changes only a little.':reversals===1?(shown===2?'The area weight has reversed once; keep stepping to see it bounce.':'One reversal is still visible in this close-up; keep stepping to see how it settles.'):settled?'The early bounces have settled; the weights now creep along the valley.':'Step again to see whether the area weight reverses direction.';
+    text('descent-status',shown===0?'Start at zero weights. Step to watch the first move.':`${explanation} ${shown===d.path.length-1?'Reached the shared stopping rule.':''}`);
+    text('descent-detail',`Both use the same ${train.length} training homes, area and rooms only, and zero starting weights. Centre both inputs and price to solve the intercept separately. Stop when excess loss above the best fit is at most 0.01% of its starting value. Only division by each training standard deviation changes between runs.`);
+    text('descent-rate',`Same rate rule: 0.95 ÷ (area variance + rooms variance) = ${fmt(d.rate,7)}. Best training loss = ${fmt(d.minimum,3)} (₹ lakh)².`);
+  }
+  const descentRunner=runner($('descent-controls'),{onStep:()=>{const end=descents[$('descent-scale').value].path.length-1;shown=Math.min(end,shown+1);renderDescent();return shown<end;},onReset:()=>{shown=0;$('descent-view').value='close';renderDescent();},delay:150});
+  $('descent-scale').addEventListener('change',()=>{descentRunner.reset();shown=Math.min(closeSteps,descents[$('descent-scale').value].path.length-1);renderDescent();});
+  $('descent-view').addEventListener('change',renderDescent);
+  $('descent-finish').addEventListener('click',()=>{descentRunner.pause();shown=descents[$('descent-scale').value].path.length-1;$('descent-view').value='whole';renderDescent();});
+
+  // The encoding experiment explicitly excludes the inspected target from safe statistics.
+  rows.forEach(r=>{const o=document.createElement('option');o.value=r.id;o.textContent=`Home ${r.id} · ${r.validation?'validation':'training'}`;$('target-row').append(o);});
+  const smooth=slider($('smoothing-control'),{id:'smoothing',label:'Smoothing · weight of the training mean',min:0,max:20,step:1,value:5,onInput:()=>renderEncoding()});
+  const shift=slider($('target-shift-control'),{id:'target-shift',label:'Change this home’s target · ₹ lakh',min:-40,max:40,step:1,value:0,onInput:()=>renderEncoding()});
+  function safeEncoding(row,alpha) {
+    const source=train.filter(r=>r.id!==row.id),group=source.filter(r=>r.neighbourhood===row.neighbourhood),prior=mean(source.map(r=>r.price));
+    return {value:group.length?(sum(group.map(r=>r.price))+alpha*prior)/(group.length+alpha):prior,group,prior};
+  }
+  function renderEncoding() {
+    const mode=$('encoding').value,example=rows.find(r=>r.neighbourhood==='Riverside');
+    $('target-lab').hidden=mode!=='target';
+    if(mode==='onehot') {
+      table($('encoding-table'),{columns:['Neighbourhood',...neighbourhoods],rows:neighbourhoods.map(name=>[name,...neighbourhoods.map(n=>Number(n===name))]),caption:'One yes/no column per neighbourhood'});
+      text('encoding-note','One-hot: a separate switch for each label. No invented ranking or equal spacing. With an intercept, drop one column to avoid a redundant sum.');
+      text('encoding-example',`Home ${example.id}: ${example.neighbourhood} → [${neighbourhoods.map(n=>Number(n===example.neighbourhood)).join(', ')}]. The final fit drops Market; both remaining switches off means Market.`);
+    } else if(mode==='ordinal') {
+      table($('encoding-table'),{columns:['Neighbourhood','Code'],rows:neighbourhoods.map((name,i)=>[name,i]),caption:'One column, but an invented order'});
+      text('encoding-note','Ordinal: assign each name a number. A linear model now assumes equal price steps between these codes. That order is arbitrary for neighbourhoods; use it for genuinely ordered categories.');
+      text('encoding-example',`Home ${example.id}: ${example.neighbourhood} → ${neighbourhoods.indexOf(example.neighbourhood)}. One weight must explain every step from Market to Riverside to Hilltop.`);
+    } else {
+      const alpha=smooth.value;
+      table($('encoding-table'),{columns:['Neighbourhood','Training homes','Smoothed price · ₹ lakh'],rows:neighbourhoods.map(name=>{const group=train.filter(r=>r.neighbourhood===name);return[name,group.length,fmt((sum(group.map(r=>r.price))+alpha*mean(train.map(r=>r.price)))/(group.length+alpha),2)];}),caption:'Frozen mapping for validation and new homes; training targets only'});
+      text('encoding-note','Target encoding replaces a name with a smoothed training price. The danger: if a home helps encode itself, its input already contains part of the answer.');
+      text('encoding-example','Smoothed value = (sum of category prices + smoothing × overall training mean) ÷ (category count + smoothing).');
+      const row=rows[+$('target-row').value-1],safe=safeEncoding(row,alpha),group=rows.filter(r=>r.neighbourhood===row.neighbourhood),allMean=mean(rows.map(r=>r.price));
+      const leaky=delta=>(sum(group.map(r=>r.price))+delta+alpha*(allMean+delta/rows.length))/(group.length+alpha);
+      const altered=row.price+shift.value,leak=leaky(shift.value);
+      const bounds=range([safe.value,leaky(-40),leaky(40)]);
+      const p=plot($('target-plot'),{x:[row.price-40,row.price+40],y:bounds,xLabel:'This home’s target · ₹ lakh',yLabel:'Encoded value · ₹ lakh',title:`Target leakage for home ${row.id}`,height:265});
+      p.line([[row.price-40,leaky(-40)],[row.price+40,leaky(40)]],{color:'var(--bad)'});p.line([[row.price-40,safe.value],[row.price+40,safe.value]],{color:'var(--ok)',dash:'5 4'});p.points([[altered,leak]],{color:'var(--bad)'});p.points([[altered,safe.value]],{color:'var(--ok)'});
+      text('target-formula',`Home ${row.id} · ${row.neighbourhood}: target ${fmt(row.price)} → ${fmt(altered)}. Leaky (all rows, including itself): ${fmt(leak,3)}. Safe: (${fmt(sum(safe.group.map(r=>r.price)),2)} + ${alpha} × ${fmt(safe.prior,3)}) ÷ (${safe.group.length} + ${alpha}) = ${fmt(safe.value,3)}.`);
+      text('target-note',`${row.validation?'This validation home never contributes to the safe mapping.':'This training home is left out of its own category statistics and the overall mean.'} Green dashed = safe; red = leaky. The price change is only a leakage experiment; the house-price fits below keep the original data.`);
+    }
+  }
+  $('encoding').addEventListener('change',renderEncoding);$('target-row').addEventListener('change',()=>{shift.set(0);renderEncoding();});
+  function renderMissing() {
+    const index=methods.indexOf($('missing-method').value),m=missingModels[index],sample=validation.find(r=>r.age===null),fill=index===1?ageMean:ageMedian;
+    predictionPlot($('missing-plot'),[{model:m,set:completeValidation}],`${methodNames[index]} on complete validation homes`);
+    bars($('missing-bars'),missingModels.map((m,i)=>({label:methodNames[i],value:m.commonError,color:i===index?'var(--ok)':'var(--accent)'})));
+    text('missing-example',index===0?`Home ${sample.id}: age is missing → no prediction. ${m.trainCount} training homes remain.`:`Home ${sample.id}: age missing → ${fmt(fill,2)} years${index===3?'; “was missing” = 1':''}. Predicted price: ${fmt(m.predict(sample),2)} lakh; actual: ${fmt(sample.price)} lakh.`);
+    text('missing-note',`Bars use the same ${completeValidation.length} complete validation homes. ${index===0?`Coverage: ${completeValidation.length} of ${validation.length} validation homes.`:`Coverage: all ${validation.length} validation homes. Error including missing-age homes: ${fmt(m.allError,2)} lakh.`}`);
+    table($('missing-table'),{columns:['Method','Training homes','Common-home error · ₹ lakh','All-home error · ₹ lakh','Validation coverage'],rows:missingModels.map((m,i)=>[methodNames[i],m.trainCount,fmt(m.commonError,2),m.allError===null?'Not available':fmt(m.allError,2),`${i===0?completeValidation.length:validation.length} / ${validation.length}`]),caption:'Same numeric inputs and split; only the handling of missing age changes',selected:index});
+  }
+  $('missing-method').addEventListener('change',renderMissing);
+
+  let recipeStep=0;
+  function renderTransforms() {
+    histogram($('distance-before'),train.map(r=>r.distance),'Distance · km');
+    histogram($('distance-after'),train.map(r=>Math.log1p(r.distance)),'Natural log of (1 + distance)');
+    predictionPlot($('log-fit'),[{model:models[4],set:validation,hollow:true},{model:models[5],set:validation,color:'var(--ok)'}],'Validation predictions before and after log distance');
+    const row=validation[0];
+    text('log-example',`Home ${row.id}: ${fmt(row.distance)} km → log(1 + ${fmt(row.distance)}) = ${fmt(Math.log1p(row.distance),3)}. These histograms use training homes only.`);
+    bars($('log-bars'),[{label:'Raw distance',value:models[4].allError},{label:'Log distance',value:models[5].allError,color:'var(--ok)'}]);
+    text('square-example',`Home ${row.id}: keep area ${row.area} m²; add area² = ${fmt(row.area**2)} m⁴. Fit a separate weight for each.`);
+    bars($('square-bars'),[{label:'Without area²',value:models[5].allError},{label:'With area²',value:models[6].allError,color:'var(--ok)'}]);
+  }
+  const recipeRunner=runner($('recipe-controls'),{onStep:()=>{recipeStep=Math.min(definitions.length-1,recipeStep+1);renderRecipe();return recipeStep<definitions.length-1;},onReset:()=>{recipeStep=0;renderRecipe();},delay:1000});
+  function renderRecipe() {
+    $('recipe').replaceChildren(...definitions.map((d,i)=>{
+      const li=document.createElement('li'),button=document.createElement('button'),label=document.createElement('span'),score=document.createElement('strong');button.type='button';
+      label.textContent=`${i+1}. ${d.name}`;score.textContent=i<=recipeStep?`${fmt(models[i].allError,2)} lakh`:'Explore →';
+      if(i===recipeStep)button.setAttribute('aria-current','step');if(i>recipeStep)button.className='future';
+      button.append(label,score);button.addEventListener('click',()=>{recipeRunner.reset();recipeStep=i;renderRecipe();});li.append(button);return li;
+    }));
+    predictionPlot($('recipe-plot'),[{model:models[recipeStep],set:validation,color:'var(--ok)'}],`Validation predictions: ${definitions[recipeStep].name}`);
+    text('recipe-caption',`${definitions[recipeStep].name}. Error: ${fmt(models[recipeStep].allError,2)} ₹ lakh across all ${validation.length} validation homes.`);
+    text('recipe-status',recipeStep===0?'The raw baseline uses numeric columns only, with a training-mean fill so the model can accept missing ages.':`${definitions[recipeStep].name}: validation error ${fmt(models[recipeStep-1].allError,2)} → ${fmt(models[recipeStep].allError,2)} lakh. ${models[recipeStep].allError<models[recipeStep-1].allError?'This change helps on this split.':'This change does not help on this split.'}`);
+  }
+  ['Area','Rooms','Filled age','Log distance','Age was missing','Riverside','Hilltop','Area squared'].forEach(name=>{const li=document.createElement('li');li.textContent=name;$('final-features').append(li);});
+  text('raw-error',fmt(models[0].allError,2));text('prepared-error',fmt(models[6].allError,2));text('improvement',`${fmt(100*(1-models[6].allError/models[0].allError),1)}%`);
+  text('flag-context',`The flag pays off with later features: full-recipe error is ₹${fmt(finalWithoutFlag.allError,2)} lakh without it versus ₹${fmt(models[models.length-1].allError,2)} lakh with it; judge the full recipe, not each step alone.`);
+  text('result-note',`Both scores use the same ${validation.length} held-out homes. Baseline: numeric inputs with mean-filled age. Prepared: the complete recipe above. The encoding experiments do not change this final one-hot model.`);
+  function renderAll(){renderHistograms();renderScaling();renderDescent();renderEncoding();renderMissing();renderTransforms();renderRecipe();}
+  renderAll();
+  let resizeFrame;window.addEventListener('resize',()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(renderAll);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){descentRunner.pause();recipeRunner.pause();}});
+  // No automatic animation; reduced-motion readers can always advance with Step.
+});
+</script>
+</body>
+</html>
