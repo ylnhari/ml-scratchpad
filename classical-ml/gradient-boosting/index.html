@@ -84,7 +84,7 @@
           <figure class="card">
             <div class="control-bar" style="margin-bottom:8px">
               <h3 style="margin:0">Each dot is a seed</h3>
-              <label class="toggle" style="min-height:36px"><input id="show-val" type="checkbox" checked>Show validation seeds (12)</label>
+              <label class="toggle" style="min-height:36px"><input id="show-val" type="checkbox" checked>Show validation seeds (<span id="val-toggle-count"></span>)</label>
             </div>
             <div id="data-plot" class="plot"></div>
             <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span id="val-legend"><i class="test-key"></i>Validation</span></figcaption>
@@ -220,7 +220,7 @@
 
       <section id="result" aria-labelledby="result-title">
         <div class="section-heading"><span class="number">05</span><h2 id="result-title">Read the stopping point and compare libraries.</h2></div>
-        <p class="intro">Stopping at the lowest validation loss keeps the clean boundary; running to round 30 memorizes noisy training dots.</p>
+        <p class="intro">Stopping at the lowest validation loss keeps the clean boundary. Later rounds can overfit: compare training and validation loss.</p>
         <div class="card">
           <dl class="metric-row" style="margin-top:0">
             <div class="metric"><dt id="res-final-train-label">Final train loss</dt><dd id="res-final-train"></dd></div>
@@ -470,7 +470,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return f;
   }
 
-  // Exact rectangular partition induced by all split thresholds across the active trees
+  // Exact rectangular partition induced by all split thresholds across the active trees,
+  // with adjoining equal-valued cells merged and 4-connected plateau count attached.
   function ensembleBoxes(f0, trees, eta, count = trees.length, lossKind = 'log') {
     const xSet = new Set([xRange[0], xRange[1]]);
     const ySet = new Set([yRange[0], yRange[1]]);
@@ -483,15 +484,70 @@ document.addEventListener('DOMContentLoaded', () => {
     for (let i = 0; i < count; i++) collect(trees[i]);
     const xs = [...xSet].sort((a, b) => a - b);
     const ys = [...ySet].sort((a, b) => a - b);
-    const boxes = [];
-    for (let i = 0; i < xs.length - 1; i++) {
-      for (let j = 0; j < ys.length - 1; j++) {
+    const nx = xs.length - 1, ny = ys.length - 1;
+    const eqVal = (a, b) => Math.abs(a - b) <= 1e-12;
+
+    const grid = Array.from({ length: nx }, (_, i) =>
+      Array.from({ length: ny }, (_, j) => {
         const mx = (xs[i] + xs[i + 1]) / 2, my = (ys[j] + ys[j + 1]) / 2;
         const f = predictEnsemble(f0, trees, eta, [mx, my], count);
         const prob = lossKind === 'sq' ? Math.max(0, Math.min(1, f)) : sigmoid(f);
-        boxes.push({ x0: xs[i], x1: xs[i + 1], y0: ys[j], y1: ys[j + 1], f, prob });
+        return { x0: xs[i], x1: xs[i + 1], y0: ys[j], y1: ys[j + 1], f, prob };
+      })
+    );
+
+    const seen = Array.from({ length: nx }, () => new Uint8Array(ny));
+    let plateauCount = 0;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++) {
+        if (seen[i][j]) continue;
+        plateauCount++;
+        seen[i][j] = 1;
+        const targetF = grid[i][j].f;
+        const queue = [[i, j]];
+        while (queue.length) {
+          const [ci, cj] = queue.pop();
+          for (const [di, dj] of dirs) {
+            const ni = ci + di, nj = cj + dj;
+            if (ni < 0 || ni >= nx || nj < 0 || nj >= ny || seen[ni][nj]) continue;
+            if (eqVal(grid[ni][nj].f, targetF)) {
+              seen[ni][nj] = 1;
+              queue.push([ni, nj]);
+            }
+          }
+        }
       }
     }
+
+    const boxes = [];
+    let prevCol = [];
+    for (let i = 0; i < nx; i++) {
+      const colStrips = [];
+      for (let j = 0; j < ny; j++) {
+        const cell = grid[i][j];
+        const last = colStrips[colStrips.length - 1];
+        if (last && eqVal(last.f, cell.f)) {
+          last.y1 = cell.y1;
+        } else {
+          colStrips.push({ ...cell });
+        }
+      }
+      const nextPrev = [];
+      for (const s of colStrips) {
+        const match = prevCol.find(p => p.y0 === s.y0 && p.y1 === s.y1 && eqVal(p.f, s.f));
+        if (match) {
+          match.x1 = s.x1;
+          nextPrev.push(match);
+        } else {
+          boxes.push(s);
+          nextPrev.push(s);
+        }
+      }
+      prevCol = nextPrev;
+    }
+
+    boxes.plateauCount = plateauCount;
     return boxes;
   }
 
@@ -554,7 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxD = treeDepth(root);
     const width = 540;
     const levelH = maxD >= 3 ? 44 : 52;
-    const padX = 28, padY = 26;
+    const padX = 28, padY = labelPrefix ? 34 : 26;
     const height = Math.max(142, padY * 2 + maxD * levelH + 28);
     const posMap = new Map();
     leaves.forEach((leaf, idx) => {
@@ -866,19 +922,23 @@ document.addEventListener('DOMContentLoaded', () => {
   // ================= 01 DATA =================
   text('train-count', trainData.length);
   text('val-count', valData.length);
+  text('val-toggle-count', valData.length);
   function renderData() {
     const showVal = $('show-val').checked;
     $('val-legend').hidden = !showVal;
     const p = plot($('data-plot'), {
       x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
-      title: 'Soil moisture and daily sunlight for 18 training and 12 validation seeds', height: 320
+      title: showVal
+        ? `Soil moisture and daily sunlight for ${trainData.length} training and ${valData.length} validation seeds`
+        : `Soil moisture and daily sunlight for ${trainData.length} training seeds`,
+      height: 320
     });
     drawClassPoints(p, trainData);
     if (showVal) drawClassPoints(p, valData, { testStyle: true });
     table($('data-table'), {
       columns: ['#', 'Moist %', 'Sun hrs', 'Sprouted'],
       rows: trainData.map(r => [r.id, fmt(r.x[0], 0), fmt(r.x[1], 1), r.y ? '1 (Yes)' : '0 (No)']),
-      caption: '18 training seeds (same rows as Lesson 03)'
+      caption: `${trainData.length} training seeds (same rows as Lesson 03)`
     });
   }
   $('show-val').addEventListener('change', renderData);
@@ -1149,20 +1209,24 @@ document.addEventListener('DOMContentLoaded', () => {
     hp.points([[curRound, cur.valLoss]], { color: pal.ok, radius: 3.8 });
     hp.points([[curRound, cur.trainLoss]], { color: pal.accent, radius: 3.8 });
 
-    renderTreeSvg($('training-tree-svg'), cur.tree, curRound > 0 ? `Round ${curRound} tree (scaled by η = ${fmt(trainEta, 2)})` : `p₀ = ${fmt(sigmoid(fullRun.f0), 3)}`);
+    renderTreeSvg($('training-tree-svg'), cur.tree, curRound > 0 ? `Round ${curRound} · Leaf weights before multiplying by η` : `p₀ = ${fmt(sigmoid(fullRun.f0), 3)}`);
 
     const boxes = ensembleBoxes(fullRun.f0, fullRun.trees, trainEta, curRound, 'log');
     const predictProb = x => sigmoid(predictEnsemble(fullRun.f0, fullRun.trees, trainEta, x, curRound));
     surface3D.update({ boxes, rows: trainData, predictProb });
     if (!surface3D.is3D()) renderTrainingFallback();
-    text('surface-caption', `${boxes.length} exact ${boxes.length === 1 ? 'plateau' : 'plateaus'} after ${curRound} ${curRound === 1 ? 'tree' : 'trees'}. Dots sit on their predicted probability p̂.`);
+    const plateaus = boxes.plateauCount;
+    text('surface-caption', `${plateaus} exact ${plateaus === 1 ? 'plateau' : 'plateaus'} after ${curRound} ${curRound === 1 ? 'tree' : 'trees'}. Dots sit on their predicted probability p̂.`);
 
+    const prev = curRound > 0 ? shown[shown.length - 2] : null;
     if (curRound === 0) {
       text('training-status', `Ready at round 0 (base prediction p̂ = ${fmt(sigmoid(fullRun.f0), 3)}). Click Step or Run to add trees.`);
     } else if (curRound === bestSoFar.round) {
       text('training-status', `Round ${curRound}: validation loss fell to a new low of ${fmt(cur.valLoss, 3)} (train loss ${fmt(cur.trainLoss, 3)}).`);
-    } else {
+    } else if (cur.valLoss > prev.valLoss + 1e-12) {
       text('training-status', `Round ${curRound}: train loss dropped to ${fmt(cur.trainLoss, 3)}, while validation loss rose to ${fmt(cur.valLoss, 3)} — overfitting past early-stop round ${bestSoFar.round}.`);
+    } else {
+      text('training-status', `Round ${curRound}: train loss dropped to ${fmt(cur.trainLoss, 3)}. Validation loss is above the best so far (${fmt(cur.valLoss, 3)} vs ${fmt(bestSoFar.valLoss, 3)} at round ${bestSoFar.round}).`);
     }
 
     const rInfo = cur.tree && cur.tree.split
