@@ -414,3 +414,9 @@ Regression, classification and boosting on small tables: from raw rows to a trai
   - [03 Turn labels and gaps into inputs.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#loss)
   - [04 Make useful patterns easier to fit.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#training)
   - [05 Keep the recipe with the model.](https://ylnhari.github.io/ml-scratchpad/classical-ml/features/#result)
+- [Forecasting with Regressors](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/) (interactive): Turn a sales series into a table, backtest on future weeks, compare boosted trees with baselines and put an interval on the forecast.
+  - [01 See the parts inside the series.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#data)
+  - [02 Build one forecast row from the past.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#model)
+  - [03 Backtest on future windows, not random rows.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#loss)
+  - [04 Train linear models and boosted trees.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#training)
+  - [05 Compare every model and measure uncertainty.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#result)

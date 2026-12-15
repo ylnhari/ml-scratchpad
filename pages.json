@@ -608,5 +608,30 @@
       "polynomial features",
       "preprocessing"
     ]
+  },
+  {
+    "path": "classical-ml/forecasting/",
+    "title": "Forecasting with Regressors",
+    "kind": "interactive",
+    "date": "2026-12-15",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Turn a sales series into a table, backtest on future weeks, compare boosted trees with baselines and put an interval on the forecast.",
+    "category": "classical",
+    "keywords": [
+      "time series",
+      "lag features",
+      "rolling mean",
+      "backtest",
+      "rolling origin",
+      "data leakage",
+      "recursive forecasting",
+      "direct forecasting",
+      "prediction interval",
+      "wape",
+      "seasonality",
+      "differencing"
+    ]
   }
 ]
