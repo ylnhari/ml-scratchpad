@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Reorder search results, measure ranking quality, inspect pairwise pushes, and train linear rankers and a small LambdaMART on query-level splits.">
+  <title>Put the best answer first · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+  <style>
+    select { max-width:100%; min-width:0 }
+    .control-bar { display:flex; flex-wrap:wrap; align-items:end; gap:12px 20px; margin:16px 0 }
+    .control-bar label { display:grid; gap:5px; font-size:13px; color:var(--muted); min-width:0 }
+    .query-control { flex:1 1 220px; max-width:380px }
+    .segmented { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 }
+    .segmented button { font-size:13px; padding:8px 12px }
+    .segmented [aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent) }
+    .ranking { list-style:none; margin:14px 0 0; padding:0; display:grid; gap:8px }
+    .rank-row { display:grid; grid-template-columns:28px minmax(0,1fr) auto; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--surface) }
+    .rank-row.below-cut { background:var(--surface-2) }
+    .rank-row[draggable="true"] { cursor:grab }
+    .rank-row.drag-over { outline:2px solid var(--accent); outline-offset:2px }
+    .position { font:600 13px var(--f-mono); color:var(--muted); text-align:center }
+    .doc-head { display:flex; align-items:center; flex-wrap:wrap; gap:7px 12px; font-size:14px }
+    .doc-sub { font-size:12px; color:var(--muted); margin-top:4px }
+    .grade { font:600 11px var(--f-mono); border-radius:5px; padding:3px 6px; color:var(--on-fill); white-space:nowrap }
+    .grade-0 { background:var(--g0) }.grade-1 { background:var(--g1) }.grade-2 { background:var(--g2) }.grade-3 { background:var(--g3) }
+    .moves { display:flex; gap:4px }.moves button { width:44px; padding:6px; font-size:18px }
+    .moves button[aria-disabled="true"] { opacity:.5; cursor:default }
+    .features { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:10px }
+    .feature { font:11px var(--f-mono); color:var(--muted) }
+    .track { height:7px; background:var(--surface-2); border-radius:4px; overflow:hidden; margin-top:4px }
+    .fill { display:block; height:100%; background:var(--accent); border-radius:4px }
+    .feature:nth-child(2) .fill { background:var(--ok) }.feature:nth-child(3) .fill { background:var(--muted) }
+    .score { font:600 14px var(--f-mono); color:var(--accent) }
+    .metric-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:16px 0 }
+    .metric-card { padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); min-width:0 }
+    .metric-card dt { font-size:13px; color:var(--muted) }.metric-card dd { margin:6px 0 0; color:var(--accent); font:700 25px var(--f-mono) }
+    .metric-card small { font-size:11px; color:var(--muted); display:block; margin-top:5px }
+    .gain-list { display:grid; gap:13px; margin-top:18px }
+    .gain-row { display:grid; grid-template-columns:55px minmax(0,1fr); gap:12px; align-items:center; font:12px var(--f-mono) }
+    .gain-bars { display:grid; gap:3px }.gain-bar { display:grid; grid-template-columns:86px minmax(0,1fr) 48px; align-items:center; gap:6px; font-size:11px; color:var(--muted) }
+    .gain-bar .track { margin:0; height:8px }.gain-bar:nth-child(2) .fill { background:var(--ok) }.gain-bar:nth-child(3) .fill { background:var(--ink) }
+    .gain-bar span:last-child { text-align:right }
+    .loss-arrow { display:flex; align-items:center; justify-content:flex-end; gap:4px; width:106px; font:600 12px var(--f-mono) }
+    .loss-arrow svg { height:36px; width:26px; flex:none; overflow:visible }
+    .up { color:var(--ok) }.down { color:var(--bad) }
+    .table-wrap { max-height:430px }.table-wrap thead th { position:sticky; top:0; background:var(--surface); z-index:1 }
+    .pair-table th,.pair-table td { white-space:nowrap }.wrong { color:var(--bad) }.tied { color:var(--accent) }
+    .split-strip { display:grid; grid-template-columns:repeat(30,minmax(0,1fr)); gap:5px; margin:20px 0 10px }
+    .split-strip span { height:20px; background:var(--accent); border-radius:3px }.split-strip .held { background:var(--ok) }
+    .ok-key { background:var(--ok) }.held-key { background:repeating-linear-gradient(to right,var(--ink) 0 6px,transparent 6px 10px) }
+    .spaced { margin-top:18px }.compact { margin-bottom:0 }.training-chart svg { overflow:hidden }
+    .tree { padding:0; list-style:none; font-size:12px }.tree ul { list-style:none; padding-left:16px; border-left:1px solid var(--line); margin:8px 0 }
+    .tree li { margin:8px 0 }.tree-node { display:inline-block; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2) }
+    .tree-node.leaf { border-color:var(--accent) }.tree-node small { display:block; color:var(--muted) }
+    .checklist { padding-left:22px; display:grid; gap:10px; font-size:14px }.next-right { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+    .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+    #round-control { flex:1 1 180px; max-width:400px }.formula { font-variant-numeric:tabular-nums }
+    @media (max-width:1200px) { .metric-cards { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+    @media (max-width:720px) {
+      .rank-row { gap:8px; padding:10px 8px; grid-template-columns:22px minmax(0,1fr) auto }
+      .features { gap:7px }.feature { font-size:10px }.moves { flex-direction:column; gap:2px }.moves button { min-height:36px; width:38px; padding:3px }
+      .metric-card { padding:12px }.metric-card dd { font-size:22px }.loss-arrow { width:75px; font-size:10px; gap:0 }.loss-arrow svg { width:20px }
+      .gain-bar { grid-template-columns:82px minmax(0,1fr) 42px }.gain-row { grid-template-columns:45px minmax(0,1fr); gap:7px }
+      .control-bar label { flex:1 1 170px }.query-control { max-width:none }.split-strip { gap:3px }
+      #result-table th,#result-table td { padding:8px 4px; font-size:11px }.tree ul { padding-left:10px }
+    }
+    @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } *,*::before,*::after { animation:none!important; transition:none!important } }
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead"><span class="series">ML Scratchpad / Classical ML</span><label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps"><p>In this lesson</p><ol>
+      <li><a href="#data" aria-current="step"><b>01</b> Data</a></li><li><a href="#model"><b>02</b> Metrics</a></li><li><a href="#loss"><b>03</b> Losses</a></li><li><a href="#training"><b>04</b> Training</a></li><li><a href="#result"><b>05</b> Result</a></li>
+    </ol></nav>
+    <main>
+      <div class="hero"><p class="eyebrow">Learning to rank · Lesson 10</p><h1>Put the best<br>answer first.</h1><p>A useful result buried at the bottom is still a bad search. Learn the order, one query at a time.</p></div>
+      <noscript><p>Enable JavaScript to reorder results and train the rankers.</p></noscript>
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">One query. Several possible answers.</h2></div>
+        <p class="intro" id="data-intro"></p>
+        <div class="grid">
+          <div class="card">
+            <div class="control-bar"><label class="query-control">Search query<select class="query-select" aria-label="Data query"></select></label></div>
+            <h3>Baseline: newest first</h3><ol id="data-list" class="ranking" aria-label="Baseline search results"></ol>
+          </div>
+          <div class="card">
+            <h3>The inputs are clues, not the answer</h3>
+            <p class="small">Match measures overlap with the query; authority measures source quality; freshness measures recency. Each runs from zero to one.</p>
+            <div class="formula">Baseline score = freshness<br>Higher score → earlier position</div>
+            <h3>What a reader would call relevant</h3>
+            <div class="legend"><span class="grade grade-0">0 · irrelevant</span><span class="grade grade-1">1 · related</span><span class="grade grade-2">2 · useful</span><span class="grade grade-3">3 · excellent</span></div>
+            <p class="small">These invented judgements reward a strong match from a credible source. Freshness helps a little. The grade is the target; it never enters the scorer.</p>
+            <h3 class="spaced">Keep whole queries together</h3><div class="split-strip" id="split-strip" aria-hidden="true"></div>
+            <div class="legend"><span><i class="dot"></i><span id="train-count"></span></span><span><i class="dot ok-key"></i><span id="held-count"></span></span></div>
+            <p class="small compact">Every third query is held out. Its results never teach the model; they only measure how well it orders new searches.</p>
+          </div>
+        </div>
+      </section>
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Move an answer. Watch what matters.</h2></div>
+        <p class="intro">Drag a result, or use its up and down buttons. Useful means grade ≥ 2. The cutoff k counts the positions a reader sees.</p>
+        <div class="card">
+          <div class="control-bar"><label class="query-control">Search query<select class="query-select" aria-label="Metrics query"></select></label><label>Visible positions, k<select id="cutoff"></select></label><button id="ideal-order" type="button">Best possible order</button><button id="reset-order" type="button">Reset this query</button></div>
+          <dl class="metric-cards" id="ranking-metrics" aria-live="polite"></dl>
+          <div class="grid">
+            <div><h3>Your order</h3><ol id="metric-list" class="ranking" aria-label="Reorder these search results"></ol><p class="small" id="rr-note"></p></div>
+            <figure><h3>Each position earns less attention</h3><div class="gain-list" id="gain-bars"></div><figcaption>Gain = 2<sup>grade</sup> − 1. Discount = 1 / log₂(position + 1), or zero past k. Contribution = gain × discount.</figcaption><div class="formula" id="dcg-formula"></div></figure>
+          </div>
+          <p class="small compact">Discounted cumulative gain (DCG) adds the contributions. Normalised DCG (NDCG) divides by the best possible DCG for this same query. One means a perfect ranking.</p>
+        </div>
+      </section>
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Which scores should move?</h2></div>
+        <p class="intro">A loss supplies a push to each score. Up means increase the score, not necessarily move one place. Ranking needs relative scores, not exact grades.</p>
+        <div class="card">
+          <div class="control-bar"><label class="query-control">Search query<select class="query-select" aria-label="Loss query"></select></label><label>Starting scores<select id="score-preset"><option value="baseline">Freshness baseline</option><option value="close">Near the grades, one swapped pair</option><option value="shifted">Perfect order, shifted scores</option></select></label><button id="push-step" type="button">Apply one push</button><button id="push-reset" type="button">Reset scores</button></div>
+          <div class="segmented" role="group" aria-label="Loss to inspect"><button type="button" data-loss="point" aria-pressed="true">Pointwise · fit grades</button><button type="button" data-loss="pair" aria-pressed="false">Pairwise · fix pairs</button><button type="button" data-loss="lambda" aria-pressed="false">Lambda · weight the positions</button></div>
+          <div class="grid">
+            <div><h3>Net push on each result</h3><ol id="loss-list" class="ranking" aria-label="Scores and negative gradients"></ol><p class="small" id="loss-summary" aria-live="polite"></p></div>
+            <div><h3 id="loss-detail-title"></h3><p class="small" id="loss-explanation"></p><div class="formula" id="loss-formula"></div><div class="table-wrap pair-table" id="loss-table" tabindex="0" role="region" aria-label="Loss contributions; scroll to inspect every row"></div><p class="small" id="loss-footnote"></p></div>
+          </div>
+          <div class="status" id="grade-comparison"></div>
+        </div>
+      </section>
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Turn the pushes into a scorer.</h2></div>
+        <p class="intro">First learn one weight per feature. Then try LambdaMART: lambda gradients with multiple additive regression trees. Small trees learn feature combinations using position-weighted pushes.</p>
+        <div class="card">
+          <div class="control-bar"><label>Scorer<select id="train-model"><option value="linear">Linear scorer</option><option value="tree">Small LambdaMART</option></select></label><label>Training objective<select id="train-loss"><option value="point">Pointwise squared error</option><option value="pair">Pairwise logistic</option><option value="lambda">Lambda gradients</option></select></label><label class="query-control">Watch a query<select class="query-select" aria-label="Training query"></select></label></div>
+          <div class="controls"><div id="training-runner" class="controls"></div><button id="finish-training" type="button">Go to final round</button><div id="round-control"></div></div>
+          <div class="formula" id="training-formula"></div>
+          <div class="grid">
+            <div><h3 id="training-list-title"></h3><ol id="training-list" class="ranking" aria-label="Ranking at this training round"></ol><p class="small" id="training-status" aria-live="polite"></p></div>
+            <figure><h3>Does the order improve on new queries?</h3><div id="training-chart" class="plot training-chart"></div><figcaption class="legend"><span><i class="line-key" style="background:var(--accent)"></i>Training</span><span><i class="line-key held-key"></i>Held out · dashed</span></figcaption><p class="small" id="curve-summary"></p><div id="training-detail"></div></figure>
+          </div>
+          <p class="small compact" id="training-note"></p>
+        </div>
+      </section>
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Judge the order on unseen queries.</h2></div>
+        <p class="intro" id="result-intro"></p>
+        <div class="grid">
+          <div class="card"><h3>Same held-out searches, every method</h3><div id="result-table" class="table-wrap spaced" tabindex="0" role="region" aria-label="Held-out ranking comparison"></div><p class="small compact">Mean reciprocal rank uses the first grade ≥ 2 anywhere in each list. NDCG at 5 rewards graded relevance only in the first five positions. Higher is better for both.</p></div>
+          <div class="card"><h3>Before you trust a ranker</h3><ul class="checklist"><li>Split by query, not by result row.</li><li>Optimise for the positions people actually see.</li><li>Check against online behaviour: clicks, useful answers and successful searches.</li></ul><p class="small compact">These are invented searches. Better offline ordering is a reason to test with readers, not proof of a better search experience.</p></div>
+        </div>
+      </section>
+      <footer class="next"><a href="../calibration/">← Calibration</a><div class="next-right">Tuning &amp; ensembles <span>coming next →</span></div></footer>
+    </main>
+  </div>
+</div>
+<p id="move-announcement" class="sr-only" aria-live="polite"></p>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const $ = id => document.getElementById(id), L = MLLesson;
+  // Display precision never changes the values used for training or ranking.
+  function f(n,d=3) {
+    if(!Number.isFinite(n)) return '—';
+    if(Math.abs(n)<1e-12) return '0';
+    if(Math.abs(n)<.001) return `${n<0?'−':''}<0.001`;
+    return new Intl.NumberFormat('en-IN',{maximumFractionDigits:d}).format(n).replace(/^-/, '−');
+  }
+  function scoreExpression(weights,features) {
+    const terms=weights.map((value,i)=>({value:Number(value.toFixed(3)),suffix:i<3?` × ${features[i]}`:''})).filter(t=>t.value!==0);
+    return terms.map((t,i)=>`${t.value<0?(i?' − ':'−'):(i?' + ':'')}${f(Math.abs(t.value))}${t.suffix}`).join('')||'0';
+  }
+  const sum = xs => xs.reduce((a,b)=>a+b,0), mean = xs => sum(xs)/xs.length;
+  const names = ['Match','Authority','Freshness'], rounds = 200, cutoff = 5, penalty = 1, maxDepth = 2, minLeaf = 8, folds = 4;
+  // One fixed generator supplies features and noisy relevance judgements. Query ids never become features.
+  let seed = 20817;
+  const random = () => { seed = (Math.imul(seed,1664525)+1013904223) >>> 0; return seed / 4294967296; };
+  const topics = ['grow basil indoors','repair a bicycle tyre','bake sourdough bread','photograph the moon','choose hiking boots','make cold brew coffee','start a balcony garden','learn guitar chords','clean a camera lens','pack for a day hike','fix a dripping tap','cook brown rice','train for a first run','care for an orchid','sharpen kitchen knives','plan a train journey','make compost at home','paint a wooden chair','read a weather map','choose a telescope','store fresh herbs','build a bird feeder','stretch after cycling','brew loose leaf tea','sew a shirt button','spot garden birds','plant tomato seeds','draw with charcoal','wash a wool jumper','organise a small kitchen'];
+  const titles = ['Practical guide','Quick tips','Detailed walkthrough','Community answers','Product roundup','Beginner notes','Expert handbook','Recent update','Common mistakes','Reference sheet'];
+  const queries = topics.map((topic,qi) => {
+    const n = 6+Math.floor(random()*5);
+    const docs = Array.from({length:n},(_,i)=>{
+      let x = [random(),random(),random()];
+      // Include a strong answer and a fresh distraction, so the ranking problem is visible in every query.
+      if(i===0) x = [.82+.18*random(),.8+.2*random(),.15+.45*random()];
+      if(i===1) x = [.08+.2*random(),.15+.4*random(),.8+.2*random()];
+      const quality = .62*x[0]+.18*x[1]+.08*x[2]+(x[0]>.55&&x[1]>.55?.25:0)+(random()-.5)*.1;
+      const grade = quality<.29?0:quality<.50?1:quality<.76?2:3;
+      return {id:i, label:String.fromCharCode(65+i), title:titles[i], x, grade};
+    });
+    return {id:qi,topic,docs,held:qi%3===2};
+  });
+  const train = queries.filter(q=>!q.held), held = queries.filter(q=>q.held);
+  const baseline = q => q.docs.map(d=>d.x[2]);
+  const ordered = scores => scores.map((_,i)=>i).sort((a,b)=>scores[b]-scores[a]||a-b);
+  const gain = g => 2**g-1, discount = (position,k) => position<k?1/Math.log2(position+2):0;
+  const ideal = q => q.docs.map((_,i)=>i).sort((a,b)=>q.docs[b].grade-q.docs[a].grade||a-b);
+  const dcg = (q,order,k) => sum(order.map((i,p)=>gain(q.docs[i].grade)*discount(p,k)));
+  function metrics(q,order,k=cutoff) {
+    const best = dcg(q,ideal(q),k), actual = dcg(q,order,k), first = order.findIndex(i=>q.docs[i].grade>=2);
+    return {precision:order.slice(0,k).filter(i=>q.docs[i].grade>=2).length/Math.min(k,order.length), rr:first<0?0:1/(first+1), dcg:actual, idcg:best, ndcg:best?actual/best:0};
+  }
+  const mse = (q,scores) => mean(q.docs.map((d,i)=>(scores[i]-d.grade)**2));
+  // Push = negative score gradient. Pair curvature is the diagonal Newton approximation.
+  function derivatives(q,scores,kind) {
+    const push = scores.map(()=>0), h = scores.map(()=>0), pairs = [], positions = [];
+    ordered(scores).forEach((id,p)=>positions[id]=p);
+    const best = dcg(q,ideal(q),cutoff);
+    if(kind==='point') {
+      q.docs.forEach((d,i)=>{push[i]=2*(d.grade-scores[i]);h[i]=2;});
+      return {push,h,pairs,loss:sum(q.docs.map((d,i)=>(d.grade-scores[i])**2))};
+    }
+    for(let i=0;i<scores.length;i++) for(let j=0;j<scores.length;j++) {
+      if(q.docs[i].grade<=q.docs[j].grade) continue;
+      const margin = scores[i]-scores[j], probability = 1/(1+Math.exp(margin));
+      const delta = best?Math.abs((gain(q.docs[i].grade)-gain(q.docs[j].grade))*(discount(positions[i],cutoff)-discount(positions[j],cutoff)))/best:0;
+      const weight = kind==='lambda'?delta:1, force = weight*probability, curvature = weight*probability*(1-probability);
+      const loss = Math.max(0,-margin)+Math.log1p(Math.exp(-Math.abs(margin)));
+      push[i]+=force;push[j]-=force;h[i]+=curvature;h[j]+=curvature;
+      pairs.push({i,j,margin,delta,loss,force,weight});
+    }
+    return {push,h,pairs,loss:sum(pairs.map(p=>p.weight*p.loss))};
+  }
+  // Fit tree structure to lambdas with squared-error splits; replace each leaf mean with a Newton step.
+  function fitTree(rows,depth=0) {
+    const total = sum(rows.map(r=>r.push)), curvature = sum(rows.map(r=>r.h));
+    const node = {n:rows.length,total,curvature,value:total/(curvature+penalty)};
+    if(depth>=maxDepth||rows.length<2*minLeaf) return node;
+    let bestGain = 1e-10, split = null;
+    for(let feature=0;feature<3;feature++) {
+      const sorted = [...rows].sort((a,b)=>a.x[feature]-b.x[feature]);
+      let leftSum=0;
+      for(let i=0;i<sorted.length-1;i++) {
+        leftSum+=sorted[i].push;
+        const nLeft=i+1,nRight=sorted.length-nLeft;
+        if(nLeft<minLeaf||nRight<minLeaf||sorted[i].x[feature]===sorted[i+1].x[feature]) continue;
+        const improvement=leftSum**2/nLeft+(total-leftSum)**2/nRight-total**2/rows.length;
+        if(improvement>bestGain) {bestGain=improvement;split={feature,threshold:(sorted[i].x[feature]+sorted[i+1].x[feature])/2};}
+      }
+    }
+    if(!split) return node;
+    Object.assign(node,split);
+    node.left=fitTree(rows.filter(r=>r.x[node.feature]<=node.threshold),depth+1);
+    node.right=fitTree(rows.filter(r=>r.x[node.feature]>node.threshold),depth+1);
+    return node;
+  }
+  const treePredict = (node,x) => node.left?treePredict(x[node.feature]<=node.threshold?node.left:node.right,x):node.value;
+  const dot = (weights,x) => weights[3]+sum(x.map((v,i)=>v*weights[i]));
+  const evaluate = (group,scores) => ({ndcg:mean(group.map(q=>metrics(q,ordered(scores[q.id])).ndcg)),rr:mean(group.map(q=>metrics(q,ordered(scores[q.id])).rr))});
+  const histories = {}, selections = {};
+  function trainMethod(method,rate,group=train,keepHistory=true) {
+    let weights = [0,0,1,0], scores = queries.map(baseline), latest = null;
+    const history = [];
+    const record = () => history.push({scores:scores.map(s=>[...s]),weights:[...weights],tree:latest,train:evaluate(train,scores),held:evaluate(held,scores)});
+    if(keepHistory) record();
+    for(let round=1;round<=rounds;round++) {
+      if(method==='tree') {
+        const rows=group.flatMap(q=>{const d=derivatives(q,scores[q.id],'lambda');return q.docs.map((doc,i)=>({x:doc.x,push:d.push[i],h:d.h[i]}));});
+        latest=fitTree(rows);
+        scores=queries.map(q=>q.docs.map((doc,i)=>scores[q.id][i]+rate*treePredict(latest,doc.x)));
+      } else {
+        const gradient=[0,0,0,0];
+        group.forEach(q=>{
+          const d=derivatives(q,scores[q.id],method);
+          q.docs.forEach((doc,i)=>[...doc.x,1].forEach((x,j)=>gradient[j]+=d.push[i]*x/q.docs.length/group.length));
+        });
+        weights=weights.map((w,i)=>w+rate*gradient[i]);
+        scores=queries.map(q=>q.docs.map(d=>dot(weights,d.x)));
+      }
+      if(keepHistory) record();
+    }
+    return keepHistory?history:scores;
+  }
+  // Choose a step size by query-level validation strictly inside the training set.
+  // Small grids reflect the objectives' different gradient scales, not held-out performance.
+  const candidateRates={point:[.05,.15,.45],pair:[.15,.45,1.35,4.05],lambda:[.45,1.35,4.05,12.15],tree:[.05,.15,.3]};
+  function selectRate(method) {
+    const trials=candidateRates[method].map(rate=>{
+      const validation=Array.from({length:folds},(_,fold)=>{
+        const fitting=train.filter((_,i)=>i%folds!==fold),checking=train.filter((_,i)=>i%folds===fold);
+        return evaluate(checking,trainMethod(method,rate,fitting,false)).ndcg;
+      });
+      return {rate,ndcg:mean(validation)};
+    });
+    // Rates are ascending; exact ties keep the smaller step.
+    return {trials,...trials.reduce((best,trial)=>trial.ndcg>best.ndcg+1e-12?trial:best)};
+  }
+  Object.keys(candidateRates).forEach(method=>{selections[method]=selectRate(method);histories[method]=trainMethod(method,selections[method].rate);});
+  let queryIndex=0,k=cutoff,chosenK=cutoff,lossKind='point',scores=[],round=0,method='point',linearObjective='point';
+  const customOrders=queries.map(q=>ordered(baseline(q)));
+  const current = () => queries[queryIndex];
+  const gradeBadge = d => `<span class="grade grade-${d.grade}">grade ${d.grade}</span>`;
+  const heading = d => `<div class="doc-head"><strong>${d.label} · ${d.title}</strong>${gradeBadge(d)}</div>`;
+  function listHTML(q,order,extra) {
+    return order.map((id,p)=>`<li class="rank-row" data-id="${id}"><span class="position">${p+1}</span><div>${heading(q.docs[id])}${extra?extra(q.docs[id],p):''}</div></li>`).join('');
+  }
+  function dataView() {
+    const q=current(), s=baseline(q);
+    $('data-list').innerHTML=listHTML(q,ordered(s),d=>`<div class="doc-sub">Score <span class="score">${f(s[d.id])}</span></div><div class="features">${d.x.map((v,i)=>`<div class="feature">${names[i]} ${f(v,2)}<div class="track"><span class="fill" style="width:${v*100}%"></span></div></div>`).join('')}</div>`);
+  }
+  const metricCard=(title,value,note)=>`<div class="metric-card"><dt>${title}</dt><dd>${f(value)}</dd><small>${note}</small></div>`;
+  function metricsView() {
+    const q=current(),order=customOrders[q.id],m=metrics(q,order,k),allRR=queries.map(query=>metrics(query,customOrders[query.id],k).rr);
+    $('ranking-metrics').innerHTML=metricCard(`Precision at ${k}`,m.precision,'Useful results ÷ visible positions')+metricCard('Mean reciprocal rank',mean(allRR),`Average over all ${queries.length} queries`)+metricCard(`DCG at ${k}`,m.dcg,'Total discounted gain')+metricCard(`NDCG at ${k}`,m.ndcg,'Fraction of the ideal gain');
+    $('metric-list').innerHTML=order.map((id,p)=>`<li class="rank-row ${p>=k?'below-cut':''}" draggable="true" data-id="${id}"><span class="position">${p+1}</span><div>${heading(q.docs[id])}<div class="doc-sub">${p<k?'Visible':'Below the cutoff'}</div></div><div class="moves"><button type="button" data-move="-1" aria-label="Move result ${q.docs[id].label} up" aria-disabled="${p===0}">↑</button><button type="button" data-move="1" aria-label="Move result ${q.docs[id].label} down" aria-disabled="${p===order.length-1}">↓</button></div></li>`).join('');
+    const maxGain=Math.max(...q.docs.map(d=>gain(d.grade)));
+    $('gain-bars').innerHTML=order.map((id,p)=>{
+      const g=gain(q.docs[id].grade),d=discount(p,k);
+      const bars=[['Gain',g,maxGain],['Discount',d,1],['Contribution',g*d,maxGain]];
+      return `<div class="gain-row"><span>${p+1} · ${q.docs[id].label}</span><div class="gain-bars">${bars.map(([name,v,max])=>`<div class="gain-bar"><span>${name}</span><div class="track"><span class="fill" style="width:${100*v/(max||1)}%"></span></div><span>${f(v)}</span></div>`).join('')}</div></div>`;
+    }).join('');
+    const first=order.findIndex(id=>q.docs[id].grade>=2);
+    $('rr-note').textContent=`This query’s reciprocal rank = ${first<0?'0 (no useful result)':`1 / ${first+1} = ${f(m.rr)}`}. The mean also includes the other ${queries.length-1} queries; each keeps its own order.`;
+    $('dcg-formula').textContent=`NDCG at ${k} = ${f(m.dcg)} ÷ ${f(m.idcg)} = ${f(m.ndcg)}. The denominator uses these same results sorted by grade.`;
+  }
+  function moveResult(id,to,focusDirection) {
+    const order=customOrders[queryIndex],from=order.indexOf(id);
+    if(to<0||to>=order.length||from===to) return;
+    order.splice(from,1);order.splice(to,0,id);metricsView();
+    $('metric-list').querySelector(`[data-id="${id}"] [data-move="${focusDirection}"]`).focus();
+    $('move-announcement').textContent=`Result ${current().docs[id].label} moved to position ${to+1}.`;
+  }
+  $('metric-list').addEventListener('click',e=>{const b=e.target.closest('button[data-move]');if(!b||b.getAttribute('aria-disabled')==='true')return;const id=Number(b.closest('li').dataset.id),direction=Number(b.dataset.move);moveResult(id,customOrders[queryIndex].indexOf(id)+direction,direction);});
+  let dragged=null;
+  $('metric-list').addEventListener('dragstart',e=>{const row=e.target.closest('li');if(!row)return;dragged=Number(row.dataset.id);e.dataTransfer.setData('text/plain',String(dragged));e.dataTransfer.effectAllowed='move';});
+  $('metric-list').addEventListener('dragover',e=>{e.preventDefault();const row=e.target.closest('li');$('metric-list').querySelectorAll('.drag-over').forEach(n=>n.classList.remove('drag-over'));if(row)row.classList.add('drag-over');});
+  $('metric-list').addEventListener('drop',e=>{e.preventDefault();const row=e.target.closest('li');if(row&&dragged!==null)moveResult(dragged,customOrders[queryIndex].indexOf(Number(row.dataset.id)),1);dragged=null;$('metric-list').querySelectorAll('.drag-over').forEach(n=>n.classList.remove('drag-over'));});
+  $('metric-list').addEventListener('dragend',()=>{dragged=null;$('metric-list').querySelectorAll('.drag-over').forEach(n=>n.classList.remove('drag-over'));});
+  $('ideal-order').onclick=()=>{customOrders[queryIndex]=ideal(current());metricsView();};
+  $('reset-order').onclick=()=>{customOrders[queryIndex]=ordered(baseline(current()));metricsView();};
+  function presetScores(q,preset) {
+    if(preset==='baseline') return baseline(q);
+    const out=q.docs.map(d=>d.grade+(preset==='shifted'?3:0));
+    if(preset==='close') {const a=ideal(q)[0],b=ideal(q).find(i=>q.docs[i].grade<q.docs[a].grade);if(b!==undefined)[out[a],out[b]]=[out[b],out[a]];}
+    return out;
+  }
+  function resetScores() {scores=presetScores(current(),$('score-preset').value);lossView();}
+  function lossView() {
+    const q=current(),d=derivatives(q,scores,lossKind),order=ordered(scores),maxPush=Math.max(...d.push.map(Math.abs),1e-9),m=metrics(q,order);
+    $('loss-list').innerHTML=order.map((id,p)=>{
+      const force=d.push[id],up=force>=0,height=5+24*Math.abs(force)/maxPush;
+      const start=up?32:4,end=up?32-height:4+height;
+      const arrow=Math.abs(force)<1e-10?'':`<svg viewBox="0 0 26 36" aria-hidden="true"><path d="M13 ${start} V${end} m-5 ${up?5:-5} l5 ${up?-5:5} l5 ${up?5:-5}" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`;
+      return `<li class="rank-row"><span class="position">${p+1}</span><div>${heading(q.docs[id])}<div class="doc-sub">Score ${f(scores[id])}</div></div><span class="loss-arrow ${up?'up':'down'}" aria-label="${force<0?'Decrease':'Increase'} score by gradient magnitude ${f(Math.abs(force))}">${arrow}${force>0?'+':''}${f(force)}</span></li>`;
+    }).join('');
+    $('loss-summary').textContent=`Mean squared grade error ${f(mse(q,scores))} · NDCG at ${cutoff} ${f(m.ndcg)}. One push adds ${f(.3,1)} × the displayed negative gradient to each score.`;
+    const wrong=d.pairs.filter(p=>p.margin<0).length,tied=d.pairs.filter(p=>p.margin===0).length;
+    if(lossKind==='point') {
+      $('loss-detail-title').textContent='Each result tries to match its own grade';
+      $('loss-explanation').textContent='Squared error ignores where a result appears. Even a perfect order gets a push if the score does not equal the grade.';
+      const a=order[0];
+      $('loss-formula').textContent=`Push = 2 × (grade − score). For ${q.docs[a].label}: 2 × (${q.docs[a].grade} − ${f(scores[a])}) = ${f(d.push[a])}.`;
+      L.table($('loss-table'),{columns:['Result','Grade','Score','Squared error','Push'],rows:q.docs.map((doc,i)=>[doc.label,doc.grade,f(scores[i]),f((scores[i]-doc.grade)**2),f(d.push[i])])});
+      $('loss-footnote').textContent=`Sum of squared errors = ${f(d.loss)}. Divide by ${q.docs.length} results for the mean shown beside the list.`;
+    } else {
+      const lambda=lossKind==='lambda';
+      $('loss-detail-title').textContent=lambda?'A top-of-list mistake deserves a bigger push':'Every unequal-grade pair gets a vote';
+      $('loss-explanation').textContent=lambda?'Weight each pair’s push by the absolute change in NDCG at 5 if its two positions were swapped. Two results below the cutoff get zero weight.':'For each pair, the higher grade should have the higher score. A wrong order gets a larger push; even a correct pair is pushed further apart.';
+      $('loss-formula').textContent='Margin = higher-grade score − lower-grade score. Pair loss = log(1 + exp(−margin)). Push = 1 / (1 + exp(margin))'+(lambda?' × |change in NDCG|.':'.')+' Add push to the better result; subtract it from the worse.';
+      const table=L.table($('loss-table'),{columns:['Better → worse','Order','Pair loss',...(lambda?['|ΔNDCG|']:[]),'Push ±'],rows:d.pairs.map(p=>[`${q.docs[p.i].label} → ${q.docs[p.j].label}`,p.margin<0?'Wrong':p.margin===0?'Tied':'Right',f(p.loss),...(lambda?[f(p.delta)]:[]),f(p.force)])});
+      [...table.tBodies[0].rows].forEach((row,i)=>row.cells[1].className=d.pairs[i].margin<0?'wrong':d.pairs[i].margin===0?'tied':'');
+      $('loss-footnote').textContent=`${d.pairs.length} pairs with different grades; ${wrong} wrong, ${tied} tied. `+(lambda?'The table shows the ordinary pair loss and its weighted push. Swap weights are held fixed for this step and recomputed after reordering; these are lambda gradients, not a smooth derivative of NDCG.':`Total pair loss = ${f(d.loss)}. The arrows sum all pair pushes touching each result.`);
+    }
+    const close=presetScores(q,'close'),shifted=presetScores(q,'shifted');
+    $('grade-comparison').textContent=`Try the score presets: near-grade scores have mean squared error ${f(mse(q,close))} and NDCG ${f(metrics(q,ordered(close)).ndcg)}. Shifting every true grade up by 3 gives error ${f(mse(q,shifted))}, yet NDCG ${f(metrics(q,ordered(shifted)).ndcg)}. Better grade fit need not mean better ordering.`;
+  }
+  $('score-preset').onchange=resetScores;$('push-reset').onclick=resetScores;
+  $('push-step').onclick=()=>{const d=derivatives(current(),scores,lossKind);scores=scores.map((v,i)=>v+.3*d.push[i]);lossView();};
+  document.querySelectorAll('[data-loss]').forEach(b=>b.onclick=()=>{lossKind=b.dataset.loss;document.querySelectorAll('[data-loss]').forEach(n=>n.setAttribute('aria-pressed',String(n===b)));lossView();});
+  function treeHTML(node) {
+    if(!node.left) return `<li><span class="tree-node leaf">Leaf: ${f(node.value)}<small>${node.n} results · ${f(node.total)} / (${f(node.curvature)} + ${penalty})</small></span></li>`;
+    return `<li><span class="tree-node">${names[node.feature]} ≤ ${f(node.threshold)}?<small>${node.n} training results</small></span><ul><li>Yes<ul>${treeHTML(node.left)}</ul></li><li>No<ul>${treeHTML(node.right)}</ul></li></ul></li>`;
+  }
+  const methodNames={point:'Linear · pointwise',pair:'Linear · pairwise',lambda:'Linear · lambda',tree:'LambdaMART'};
+  function trainingView() {
+    const history=histories[method],state=history[round],q=current(),s=state.scores[q.id],order=ordered(s),previous=ordered(history[Math.max(0,round-1)].scores[q.id]);
+    roundSlider.set(round);
+    const finished=round===rounds;
+    if(finished)runner.pause();
+    // All arrival routes (Step, Run, slider and final-round shortcut) share this state.
+    [...$('training-runner').children].slice(0,2).forEach(button=>button.disabled=finished);
+    $('finish-training').disabled=finished;
+    $('training-list-title').textContent=`${q.held?'Held-out':'Training'} query · round ${round}`;
+    $('training-list').innerHTML=listHTML(q,order,(doc,p)=>{const was=previous.indexOf(doc.id),change=was-p,places=Math.abs(change)===1?'place':'places';return `<div class="doc-sub">Score <span class="score">${f(s[doc.id])}</span> · ${round===0?'baseline':change>0?`↑ ${change} ${places}`:change<0?`↓ ${-change} ${places}`:'same place'}</div>`;});
+    $('training-status').textContent=`${methodNames[method]} · round ${round} of ${rounds} · this query’s NDCG at ${cutoff}: ${f(metrics(q,order).ndcg)}.`;
+    const plot=L.plot($('training-chart'),{x:[0,rounds],y:[0,1.04],xLabel:'Training round',yLabel:'Mean NDCG at 5',title:'Mean NDCG at 5 by training round, training and held-out queries',height:320,yTicks:[0,.25,.5,.75,1]});
+    plot.line(history.slice(0,round+1).map((v,i)=>[i,v.train.ndcg]),{color:'var(--accent)'});
+    plot.line(history.slice(0,round+1).map((v,i)=>[i,v.held.ndcg]),{color:'var(--ink)',dash:'6 4'});
+    plot.points([[round,state.train.ndcg]],{color:'var(--accent)'});plot.points([[round,state.held.ndcg]],{color:'var(--ink)',hollow:true});
+    $('curve-summary').textContent=`Training ${f(state.train.ndcg)} · held out ${f(state.held.ndcg)}. Both are averages over whole queries, not result rows.`;
+    if(method==='tree') {
+      $('training-formula').textContent=`Score = freshness + ${f(selections.tree.rate,2)} × sum of ${round} ${round===1?'tree':'trees'}. Each tree has at most ${maxDepth} splits along a path and at least ${minLeaf} training results per leaf.`;
+      $('training-detail').innerHTML=state.tree?`<details open><summary>Latest tree · follow a feature to a leaf</summary><ul class="tree">${treeHTML(state.tree)}</ul></details>`:'<p class="status">No tree yet. Step once to fit the first set of lambda pushes.</p>';
+      $('training-note').textContent=`LambdaMART means lambda gradients plus multiple additive regression trees. Split to fit the lambda pushes by squared error. Then use a Newton leaf value: sum of pushes / (sum of curvatures + ${penalty}). Pair curvature = swap weight × p × (1 − p), where p = 1 / (1 + exp(margin)). The denominator uses a diagonal approximation; the penalty steadies small leaves.`;
+    } else {
+      const w=state.weights;
+      $('training-formula').textContent=`Score = ${scoreExpression(w,['match','authority','freshness'])}.`;
+      const a=order[0],doc=q.docs[a];
+      $('training-detail').innerHTML=`<div class="formula">Result ${doc.label}: ${scoreExpression(w,doc.x.map(v=>f(v)))} = <strong>${f(s[a])}</strong></div>`;
+      $('training-note').textContent=`Each round adds ${f(selections[method].rate)} × the average of (push × feature) to each weight. Sum pushes within a query, divide by its result count, then average over the ${train.length} training queries. The bias uses a constant feature of one. Pairwise pushes cancel in the bias: a shared score offset cannot change an order.`;
+    }
+    $('training-note').textContent+=` We test ${selections[method].trials.length} step sizes on ${folds} splits within the training queries, choose the highest average NDCG at ${cutoff} (smaller step wins ties), then refit on all ${train.length}. Held-out queries never choose the step size.`;
+  }
+  const roundSlider=L.slider($('round-control'),{id:'training-round',label:'Round',min:0,max:rounds,step:1,value:0,format:n=>String(n),onInput:n=>{runner.pause();round=n;trainingView();}});
+  const runner=L.runner($('training-runner'),{delay:700,onStep:()=>{if(round<rounds)round++;trainingView();},onReset:()=>{round=0;trainingView();}});
+  $('finish-training').onclick=()=>{runner.pause();round=rounds;trainingView();};
+  function chooseMethod() {
+    const tree=$('train-model').value==='tree';
+    $('train-loss').value=tree?'lambda':linearObjective;
+    $('train-loss').disabled=tree;method=tree?'tree':linearObjective;runner.reset();
+  }
+  $('train-model').onchange=chooseMethod;$('train-loss').onchange=()=>{linearObjective=$('train-loss').value;chooseMethod();};
+  const options=queries.map(q=>`<option value="${q.id}">${q.id+1}. ${q.topic} · ${q.held?'held out':'train'}</option>`).join('');
+  function changeQuery(id) {
+    runner.pause();queryIndex=id;document.querySelectorAll('.query-select').forEach(s=>s.value=String(id));
+    k=Math.min(chosenK,current().docs.length);$('cutoff').innerHTML=current().docs.map((_,i)=>`<option value="${i+1}">${i+1}</option>`).join('');$('cutoff').value=String(k);
+    dataView();metricsView();resetScores();trainingView();
+  }
+  document.querySelectorAll('.query-select').forEach(s=>{s.innerHTML=options;s.onchange=()=>changeQuery(Number(s.value));});
+  $('cutoff').onchange=()=>{chosenK=k=Number($('cutoff').value);metricsView();};
+  $('data-intro').textContent=`${queries.length} invented searches, ${sum(queries.map(q=>q.docs.length))} results, three clues per result. Grades run from ${Math.min(...queries.flatMap(q=>q.docs.map(d=>d.grade)))} to ${Math.max(...queries.flatMap(q=>q.docs.map(d=>d.grade)))}. Select a query to follow its results through the lesson.`;
+  $('train-count').textContent=`${train.length} training queries`;$('held-count').textContent=`${held.length} held-out queries`;
+  $('split-strip').innerHTML=queries.map(q=>`<span class="${q.held?'held':''}"></span>`).join('');
+  $('result-intro').textContent=`The table scores ${held.length} held-out queries after ${rounds} rounds, with each method’s step size chosen by ${folds}-way checks using only training queries. Several methods order this easy invented dataset almost perfectly, so small gaps here do not establish a general winner.`;
+  const base=histories.point[0].held;
+  L.table($('result-table'),{columns:['Method','NDCG at 5','Mean reciprocal rank'],rows:[['Freshness baseline',f(base.ndcg),f(base.rr)],...Object.keys(methodNames).map(m=>[methodNames[m],f(histories[m][rounds].held.ndcg),f(histories[m][rounds].held.rr)])]});
+  L.theme($('theme'));L.rail(document.querySelector('.rail'));changeQuery(0);
+  let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(trainingView,100);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)runner.pause();});
+});
+</script>
+</body>
+</html>

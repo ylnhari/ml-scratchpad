@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="See why good ranking can hide bad probabilities. Explore reliability diagrams, proper losses, Platt, isotonic and temperature calibration on held-out loans.">
+  <title>Making probabilities honest · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+  <style>
+    .control-bar{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;margin:16px 0}
+    .control-bar label{display:grid;gap:6px;font-size:13px;min-width:0}
+    .control-bar label.toggle{display:flex;align-items:center;max-width:42ch}
+    select{max-width:100%}.space{margin-top:18px}.scroll-table{max-height:310px}
+    .scroll-table thead th{position:sticky;top:0;background:var(--surface)}
+    .dot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(17px,1fr));gap:8px;margin:20px 0;align-content:start}
+    .loan-dot{width:17px;height:17px;border-radius:50%;border:2px solid var(--accent);background:var(--surface)}
+    .loan-dot.positive{background:var(--bad);border-color:var(--bad);border-radius:4px}
+    .positive-key{background:var(--bad);border-radius:2px}.negative-key{background:var(--surface);border:2px solid var(--accent)}
+    .raw-key{background:var(--bad)}.fit-key{background:var(--accent)}.ideal-key{background:var(--muted)}
+    .bar-track{height:20px;display:flex;border-radius:6px;overflow:hidden;background:var(--surface-2);margin:10px 0}
+    .bar-track span{min-width:0}.cal-part{background:var(--bad)}.ref-part{background:var(--accent)}
+    .checklist{padding-left:22px;line-height:1.9}.training-card{border-color:var(--accent)}
+    .table-wrap:focus-visible{outline:3px solid var(--accent)}
+    .metric-row{margin-bottom:14px}.status{overflow-wrap:anywhere}
+    .mini{font-size:13px;color:var(--muted)}
+    #result-table table{table-layout:fixed}
+    #result-table th,#result-table td{overflow-wrap:anywhere}
+    @media(max-width:720px){.control-bar{align-items:stretch}.control-bar label{width:100%}.plot .axis-title{font-size:11px}}
+    @media(max-width:420px){#result-table th,#result-table td{padding:8px 3px;font-size:11px}#result-table th:first-child{width:24%}#result-table th:nth-child(4){width:23%}#result-table td:first-child{font-family:var(--f-body)}}
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps"><p>In this lesson</p><ol>
+      <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+      <li><a href="#model"><b>02</b> Model</a></li>
+      <li><a href="#loss"><b>03</b> Loss</a></li>
+      <li><a href="#training"><b>04</b> Training</a></li>
+      <li><a href="#result"><b>05</b> Result</a></li>
+    </ol></nav>
+    <main>
+      <div class="hero"><p class="eyebrow">Probability calibration · Lesson 09</p><h1>Making probabilities<br>honest.</h1><p>Sorting risky loans is one job. Saying how risky they are is another.</p></div>
+      <noscript><p>Enable JavaScript to explore the data and run the lesson.</p></noscript>
+
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">A probability is a promise about a group.</h2></div>
+        <p class="intro" id="data-intro"></p>
+        <div class="grid">
+          <figure class="card"><h3 id="promise-title">What “90%” promises</h3><div id="promise-dots" class="dot-grid" role="img"></div><p id="promise-caption" class="caption"></p>
+            <div id="group-slider"></div><h3 class="space">What these loans actually did</h3><div id="observed-dots" class="dot-grid" role="img"></div>
+            <div class="legend"><span><i class="dot positive-key"></i>Defaulted</span><span><i class="dot negative-key"></i>Repaid</span></div><figcaption id="group-caption"></figcaption><p class="caption">A tiny group can miss its promise by chance. Check many groups and enough rows before judging calibration.</p>
+          </figure>
+          <div class="card"><h3>Scores before calibration</h3><p class="caption">Invented loans; a default is 1, repayment is 0. The score is the model’s claimed default probability.</p><div class="table-wrap scroll-table" id="data-table" tabindex="0" role="region" aria-label="Calibration loan rows"></div></div>
+        </div>
+      </section>
+
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Good ordering. Bad promises.</h2></div>
+        <p class="intro">Group similar predictions. Compare their average probability with the fraction that defaulted.</p>
+        <div class="card">
+          <div class="control-bar">
+            <label>Example<select id="example"><option value="over">Over-confident</option><option value="under">Under-confident</option><option value="honest">Well-calibrated in expectation</option></select></label>
+            <label>Group boundaries<select id="bin-mode"><option value="width">Equal width</option><option value="count">Equal count</option></select></label>
+            <div id="bin-slider"></div>
+          </div>
+          <div class="grid"><figure><h3>Reliability diagram</h3><div class="plot" id="reliability"></div><figcaption>On the diagonal: promises match outcomes. Below it: predicted risk is too high. Above it: risk is too low. Larger dots hold more loans.</figcaption></figure>
+            <div><div class="plot" id="bin-counts"></div><div class="table-wrap scroll-table" id="bin-table" tabindex="0" role="region" aria-label="Reliability groups and counts"></div></div>
+          </div>
+          <dl class="metric-row"><div class="metric"><dt>Expected calibration error</dt><dd id="model-ece"></dd></div><div class="metric"><dt>Ranking · area under the curve</dt><dd id="model-auc"></dd></div></dl>
+          <p class="caption">Expected calibration error is the average absolute gap, weighted by each group’s share of loans. Its value depends on the groups you choose. Equal-count groups keep tied scores together, so their counts can differ.</p>
+          <p class="status" id="ranking-note"></p>
+          <p class="caption">The ranking score is the area under the receiver operating characteristic curve: the chance a random default ranks above a random repayment, with half credit for a tie. All examples use the same test outcomes; the honest example uses the hidden probabilities that generated them. Finite samples still wobble.</p>
+        </div>
+      </section>
+
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Reward an honest probability.</h2></div>
+        <p class="intro">Brier score averages squared probability errors. Log loss measures surprise at what actually happened. Lower is better for both.</p>
+        <div class="card">
+          <div class="control-bar"><label>Observed outcome<select id="outcome"><option value="1">Defaulted · 1</option><option value="0">Repaid · 0</option></select></label><div id="prob-slider"></div><div id="truth-slider"></div></div>
+          <div class="grid"><figure><h3>One outcome, two penalties</h3><div class="plot" id="row-loss"></div><figcaption id="row-loss-caption"></figcaption></figure><figure><h3>Before the outcome is known</h3><div class="plot" id="expected-loss"></div><figcaption id="expected-caption"></figcaption></figure></div>
+          <div class="legend"><span><i class="line-key fit-key"></i>Brier score</span><span><i class="line-key raw-key"></i>Log loss</span></div>
+          <div class="formula" id="loss-formula"></div>
+          <p class="caption">Expected loss weights the default loss by the true risk and the repayment loss by its complement. Both curves reach their minimum at the true risk: that is what makes these scoring rules proper. An impossible outcome has infinite log loss; the plot stops just short of the endpoints.</p>
+        </div>
+        <div class="card space"><h3>Split Brier score into calibration + refinement</h3><div class="bar-track" role="img" id="brier-bar"><span class="cal-part" id="cal-part"></span><span class="ref-part" id="ref-part"></span></div>
+          <div class="legend"><span><i class="dot raw-key"></i>Calibration: missed group frequencies</span><span><i class="dot fit-key"></i>Refinement: mixed outcomes within groups</span></div>
+          <div class="formula" id="decomposition"></div><p class="caption" id="decomp-note"></p>
+          <p class="caption">For each group, calibration = its share × (mean prediction − default fraction)²; refinement = its share × default fraction × repayment fraction. Refinement also equals overall outcome uncertainty minus the variation in default rates between groups. Small refinement means groups separate the outcomes well.</p>
+        </div>
+      </section>
+
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Learn a better probability map.</h2></div>
+        <p class="intro">The base model stays fixed. Fit a small map using calibration loans, then ask whether it helps on unseen test loans.</p>
+        <div class="card training-card">
+          <div class="control-bar"><label>Loans used to fit the map<select id="fit-size"><option value="360">Full calibration set</option><option value="60">Fewer rows</option><option value="24">Very few rows</option></select></label><label class="toggle"><input type="checkbox" id="reuse">Score on the same rows used for fitting</label></div>
+          <p class="status" id="split-note"></p>
+          <h3 class="space">Platt scaling · learn a sigmoid</h3>
+          <div class="controls" id="platt-controls" role="group" aria-label="Platt scaling controls"></div>
+          <div class="grid space"><figure><div class="plot" id="platt-map"></div><figcaption>The input is the raw log-odds: log(probability ÷ its complement). A slope changes confidence; an offset corrects an overall bias.</figcaption></figure><figure><div class="plot" id="platt-reliability"></div><figcaption id="platt-caption"></figcaption></figure></div>
+          <div class="legend"><span><i class="line-key raw-key"></i>Raw</span><span><i class="line-key fit-key"></i>Current map</span><span><i class="line-key ideal-key"></i>Ideal reliability</span></div>
+          <div class="formula" id="platt-formula"></div><p class="status" id="platt-status" role="status" aria-live="polite"></p>
+          <p class="caption">Each step reduces average log loss on calibration rows. The slope gradient averages (prediction − outcome) × raw log-odds; the offset gradient averages prediction − outcome.</p>
+        </div>
+        <div class="grid space">
+          <div class="card"><h3>Isotonic · merge downward steps</h3><div class="controls" id="iso-controls" role="group" aria-label="Isotonic regression controls"></div><div class="plot" id="iso-map"></div><div class="legend"><span><i class="line-key fit-key"></i>Block predictions</span><span><i class="dot raw-key"></i>Next pair to merge</span></div><p class="caption" id="iso-view"></p><p class="status" id="iso-status" role="status" aria-live="polite"></p>
+            <div class="table-wrap scroll-table" id="iso-table" tabindex="0" role="region" aria-label="Isotonic blocks"></div>
+            <p class="caption">Sort by score. Start with one block per distinct score. Pool adjacent violators: whenever a left block predicts more than its right neighbour, merge them and use their combined default fraction. Each click makes one weighted merge. At the end, join equal neighbouring predictions into one step.</p>
+            <p class="caption">The resulting staircase minimizes calibration-set squared error under that ordering constraint. Between blocks, use the nearest score boundary; beyond the observed scores, keep the end prediction. Flat steps create ranking ties.</p>
+          </div>
+          <div class="card"><h3>Temperature · soften every log-odds</h3><div id="temp-slider" class="space"></div><div class="controls space"><button id="fit-temp" type="button" class="primary">Fit temperature</button><button id="reset-temp" type="button">Reset temperature</button></div><div class="plot" id="temp-map"></div><div class="legend"><span><i class="line-key raw-key"></i>Raw · dashed</span><span><i class="line-key fit-key"></i>Temperature map · solid</span></div><div class="formula" id="temp-formula"></div><p class="status" id="temp-status" role="status" aria-live="polite"></p>
+            <p class="caption">A temperature above one softens probabilities; below one sharpens them. Fitting chooses the temperature with the lowest calibration log loss. There is no offset, so the probability at zero log-odds stays one half: temperature cannot fix a bias by itself.</p>
+          </div>
+        </div>
+        <div class="card space"><h3>Fit rows can flatter the map</h3><div class="table-wrap" id="honesty-table" tabindex="0" role="region" aria-label="Fit versus test scores"></div><p class="caption" id="honesty-note"></p></div>
+      </section>
+
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Use probabilities you can act on.</h2></div>
+        <div class="card"><h3>Completed fits, always on unseen test rows</h3><p class="caption" id="result-caption"></p><div class="table-wrap" id="result-table" tabindex="0" role="region" aria-label="Test metrics for all calibration methods"></div><p class="caption">Lower is better for the first three scores; higher is better for ranking. Platt and positive temperature preserve ordering. Isotonic can change the ranking score through ties. No method is guaranteed to improve every test metric.</p><p class="caption">Log loss clips probabilities to one millionth from either endpoint for numerical safety. A staircase that assigns certainty to a wrong test outcome is therefore heavily penalized, but its theoretical log loss would be infinite.</p></div>
+        <div class="card space"><h3>Same cost rule. Different decisions.</h3><div class="sliders" id="cost-sliders"></div><div class="grid"><figure><div class="plot" id="cost-plot"></div><figcaption>Flagging a repaid loan incurs the false-alarm cost. Missing a default incurs the missed-default cost. Correct decisions cost nothing in this simplified example.</figcaption></figure><div><div class="formula" id="cost-formula"></div><div class="table-wrap" id="cost-table" tabindex="0" role="region" aria-label="Test decision costs"></div><p class="caption" id="cost-note"></p></div></div></div>
+        <ul class="checklist"><li>Calibrate on held-out rows; reserve separate rows for the final check.</li><li>Recheck probabilities after resampling or changing class weights.</li><li>Monitor drift: compare predicted risks with fresh outcomes.</li></ul>
+      </section>
+      <footer class="next"><a href="../forecasting/">← Forecasting</a><span>Ranking → coming next</span></footer>
+    </main>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const {plot,slider,runner,table,fmt,theme,rail}=MLLesson;
+  const $=id=>document.getElementById(id), text=(id,value)=>{$(id).textContent=value;};
+  const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+  const sigmoid=z=>1/(1+Math.exp(-z));
+  const clamp=p=>Math.max(1e-6,Math.min(1-1e-6,p));
+  const logit=p=>Math.log(clamp(p)/(1-clamp(p)));
+  const plain=(n,digits=4)=>new Intl.NumberFormat('en-US',{useGrouping:false,maximumFractionDigits:digits}).format(Object.is(n,-0)?0:n).replace(/-/g,'−');
+  const pct=p=>`${plain(100*p,1)}%`, fixed=n=>plain(n,Math.abs(n)>0&&Math.abs(n)<.0001?10:4);
+  const risk=p=>p>0&&p<.001?'<0.1%':p<1&&p>.999?'>99.9%':pct(p);
+  const factor=n=>n<0?`(${fixed(n)})`:fixed(n);
+  const tempText=n=>n.toFixed(2);
+  const loss=(p,y)=>-y*Math.log(clamp(p))-(1-y)*Math.log(1-clamp(p));
+  const C={raw:'var(--bad)',fit:'var(--accent)',ideal:'var(--muted)',ok:'var(--ok)'};
+  // The base scores are fixed, not fitted using either of these outcome sets.
+  let seed=902104;
+  function random(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
+  function makeRows(n,prefix){return Array.from({length:n},(_,i)=>{
+    const latent=-4+8*random(), q=sigmoid(latent), z=2.6*latent+.8;
+    return {id:`${prefix}${i+1}`,q,z,p:sigmoid(z),y:Number(random()<q)};
+  });}
+  const calibration=makeRows(360,'C'), test=makeRows(600,'T');
+  let binCount=10,binMode='width',example='over',groupCenter=.9;
+  let prediction=.9,outcome=1,truthIndex=180,fitSize=calibration.length,reuse=false;
+  let platt={a:1,b:0,step:0}, blocks=[],merges=0,temperature=1;
+  let falseCost=1,missCost=5,completed;
+  const fitRows=()=>calibration.slice(0,fitSize), scoreRows=()=>reuse?fitRows():test;
+  const raw=r=>r.p, plattPredict=(r,m=platt)=>sigmoid(m.a*r.z+m.b);
+  const examplePredict=r=>example==='over'?r.p:example==='under'?sigmoid(logit(r.q)*.4):r.q;
+  function bins(rows,predict){
+    const ordered=rows.map(r=>({p:predict(r),y:r.y})).sort((a,b)=>a.p-b.p);
+    const groups=Array.from({length:binCount},()=>[]);
+    let group=0;
+    ordered.forEach((r,i)=>{
+      if(binMode==='width')group=Math.min(binCount-1,Math.floor(r.p*binCount));
+      else if(i===0||r.p!==ordered[i-1].p)group=Math.min(binCount-1,Math.floor(i*binCount/rows.length));
+      groups[group].push(r);
+    });
+    return groups.map((g,i)=>({i,n:g.length,p:g.length?mean(g.map(r=>r.p)):0,y:g.length?mean(g.map(r=>r.y)):0,lo:g[0]?.p,hi:g[g.length-1]?.p}));
+  }
+  // Mid-ranks give half credit for ties without a quadratic pairwise loop.
+  function auc(rows,predict){
+    const sorted=rows.map(r=>({p:predict(r),y:r.y})).sort((a,b)=>a.p-b.p);
+    const pos=sorted.reduce((s,r)=>s+r.y,0),neg=rows.length-pos;
+    if(!pos||!neg)return NaN;
+    let sum=0;
+    for(let i=0;i<sorted.length;){let j=i+1;while(j<sorted.length&&sorted[j].p===sorted[i].p)j++;
+      for(let k=i;k<j;k++)sum+=sorted[k].y*(i+1+j)/2;i=j;}
+    return (sum-pos*(pos+1)/2)/(pos*neg);
+  }
+  function metrics(rows,predict){return {brier:mean(rows.map(r=>(predict(r)-r.y)**2)),log:mean(rows.map(r=>loss(predict(r),r.y))),ece:bins(rows,predict).reduce((s,g)=>s+g.n/rows.length*Math.abs(g.p-g.y),0),auc:auc(rows,predict)};}
+  function reliability(id,rows,predict,withRaw=false){
+    const p=plot($(id),{x:[-.06,1.06],y:[-.06,1.06],xTicks:[0,.25,.5,.75,1],yTicks:[0,.25,.5,.75,1],xLabel:'Mean predicted risk',yLabel:'Fraction defaulted',title:'Predicted risk versus observed default rate',height:300,xFormat:pct,yFormat:pct});
+    p.line([[0,0],[1,1]],{color:C.ideal,dash:'5 4',width:1.5});
+    const draw=(fn,color)=>{const gs=bins(rows,fn).filter(g=>g.n);p.line(gs.map(g=>[g.p,g.y]),{color,width:2});gs.forEach(g=>p.points([[g.p,g.y]],{color,radius:3+7*Math.sqrt(g.n/rows.length),labels:[`${g.n} loans; predicted ${risk(g.p)}, defaulted ${pct(g.y)}`]}));};
+    if(withRaw)draw(raw,C.raw);draw(predict,C.fit);
+  }
+  function dots(id,ys){const host=$(id);host.replaceChildren();ys.forEach(y=>{const d=document.createElement('span');d.className=`loan-dot${y?' positive':''}`;d.setAttribute('aria-hidden','true');host.append(d);});host.setAttribute('aria-label',`${ys.filter(Boolean).length} defaults out of ${ys.length} loans`);}
+  function renderData(){
+    text('data-intro',`${calibration.length} calibration loans and ${test.length} separate test loans, drawn from the same invented population. A fixed random seed keeps every experiment repeatable. The raw model exaggerates confidence and shifts risk upward.`);
+    const total=10,expected=Math.round(groupCenter*total);
+    text('promise-title',`What “${pct(groupCenter)}” promises`);
+    dots('promise-dots',Array.from({length:total},(_,i)=>Number(i<expected)));
+    text('promise-caption',`${pct(groupCenter)} means about ${fmt(groupCenter*total,1)} ${expected===1?'default':'defaults'} in every ${total} similar loans over many repeats, not a guarantee for any one group. The dots show the nearest whole-loan illustration.`);
+    const group=calibration.filter(r=>r.p>=groupCenter-.05&&r.p<groupCenter+.05);
+    dots('observed-dots',group.map(r=>r.y));
+    text('group-caption',group.length?`${group.length} calibration loans with raw risk from ${pct(groupCenter-.05)} to ${pct(groupCenter+.05)}: ${group.reduce((s,r)=>s+r.y,0)} defaulted (${pct(mean(group.map(r=>r.y)))}), versus ${pct(mean(group.map(r=>r.p)))} promised on average.`:'No loans in this score band. Try a neighbouring band.');
+    table($('data-table'),{columns:['Loan','Raw risk','Outcome'],rows:calibration.map(r=>[r.id,risk(r.p),r.y?'1 · Default':'0 · Repaid']),caption:`All ${calibration.length} calibration rows; test outcomes stay separate.`});
+  }
+  function renderModel(){
+    const gs=bins(test,examplePredict),m=metrics(test,examplePredict);
+    reliability('reliability',test,examplePredict);
+    const p=plot($('bin-counts'),{x:[.5,binCount+.5],y:[0,Math.max(...gs.map(g=>g.n))*1.15],xLabel:'Group, from low to high risk',yLabel:'Loans in group',title:'Number of test loans in each reliability group',height:210,xTicks:gs.filter((g,i)=>binCount<=10||i%2===0).map(g=>g.i+1),xFormat:n=>fmt(n,0)});
+    gs.forEach(g=>p.line([[g.i+1,0],[g.i+1,g.n]],{color:C.fit,width:Math.min(18,($( 'bin-counts').clientWidth-85)/binCount*.55)}));
+    table($('bin-table'),{columns:['Group','Count','Predicted','Defaulted','Gap'],rows:gs.map(g=>[g.i+1,g.n,g.n?risk(g.p):'—',g.n?pct(g.y):'—',g.n?pct(Math.abs(g.p-g.y)):'—']),caption:'Every group, including empty groups. Gaps are absolute.'});
+    text('model-ece',pct(m.ece));text('model-auc',fixed(m.auc));
+    text('ranking-note',`Ranking stays ${fixed(m.auc)} in every example: each map preserves the order of the loans. Calibration error here is ${pct(m.ece)}. Good ranking alone does not make a probability trustworthy.`);
+    renderDecomposition();
+  }
+  function renderDecomposition(){
+    const gs=bins(test,examplePredict).filter(g=>g.n),rate=mean(test.map(r=>r.y));
+    const cal=gs.reduce((s,g)=>s+g.n/test.length*(g.p-g.y)**2,0),ref=gs.reduce((s,g)=>s+g.n/test.length*g.y*(1-g.y),0);
+    const uncertainty=rate*(1-rate),resolution=gs.reduce((s,g)=>s+g.n/test.length*(g.y-rate)**2,0);
+    const original=metrics(test,examplePredict).brier,grouped=cal+ref;
+    $('cal-part').style.width=`${100*cal/grouped}%`;$('ref-part').style.width=`${100*ref/grouped}%`;
+    $('brier-bar').setAttribute('aria-label',`Grouped Brier score ${fixed(grouped)}: calibration ${fixed(cal)} plus refinement ${fixed(ref)}`);
+    text('decomposition',`Grouped Brier ${fixed(grouped)} = calibration ${fixed(cal)} + refinement ${fixed(ref)}. Refinement ${fixed(ref)} = uncertainty ${fixed(uncertainty)} − resolution ${fixed(resolution)}.`);
+    text('decomp-note',`Using the example and groups above. Replace each probability with its group mean to get this exact identity. Original Brier: ${fixed(original)}; original minus grouped: ${fixed(original-grouped)}. Grouping changes predictions, so the grouped split is not an exact split of the original score.`);
+  }
+  function renderLoss(){
+    const q=calibration[truthIndex].q,grid=Array.from({length:201},(_,i)=>.001+.998*i/200);
+    const expectedB=p=>q*(p-1)**2+(1-q)*p*p,expectedL=p=>q*loss(p,1)+(1-q)*loss(p,0);
+    const row=plot($('row-loss'),{x:[0,1],y:[0,7],xLabel:'Predicted default probability',yLabel:'Loss for this outcome',title:'Brier and log loss for one observed outcome',height:290,xFormat:pct});
+    row.line(grid.map(p=>[p,(p-outcome)**2]),{color:C.fit});row.line(grid.map(p=>[p,loss(p,outcome)]),{color:C.raw});
+    row.points([[prediction,(prediction-outcome)**2]],{color:C.fit,radius:6,labels:[`Brier ${fixed((prediction-outcome)**2)} at risk ${pct(prediction)}`]});row.points([[prediction,loss(prediction,outcome)]],{color:C.raw,radius:6,labels:[`Log loss ${fixed(loss(prediction,outcome))} at risk ${pct(prediction)}`]});
+    const exp=plot($('expected-loss'),{x:[0,1],y:[0,3],xLabel:'Predicted default probability',yLabel:'Expected loss',title:'Expected losses minimized at the true default probability',height:290,xFormat:pct});
+    exp.line(grid.map(p=>[p,expectedB(p)]),{color:C.fit});exp.line(grid.map(p=>[p,expectedL(p)]),{color:C.raw});exp.line([[q,0],[q,3]],{color:C.ideal,dash:'4 4'});
+    exp.points([[q,expectedB(q)]],{color:C.fit,radius:6,labels:[`Minimum Brier ${fixed(expectedB(q))}`]});exp.points([[q,expectedL(q)]],{color:C.raw,radius:6,labels:[`Minimum log loss ${fixed(expectedL(q))}`]});
+    text('row-loss-caption',`At ${pct(prediction)} predicted risk, outcome ${outcome}: Brier ${fixed((prediction-outcome)**2)}, log loss ${fixed(loss(prediction,outcome))}. A confidently wrong forecast makes log loss grow without bound; Brier is at most one.`);
+    text('expected-caption',`Loan ${calibration[truthIndex].id} was generated with true risk ${pct(q)}. Both minima sit there (dashed line). These hidden risks are known only because the data are invented. Curves above three are outside this view.`);
+    text('loss-formula',`Brier = (${fixed(prediction)} − ${outcome})² = ${fixed((prediction-outcome)**2)}. Log loss = −log(${fixed(outcome?prediction:1-prediction)}) = ${fixed(loss(prediction,outcome))}.`);
+  }
+  function gradient(rows,m){let a=0,b=0;rows.forEach(r=>{const e=plattPredict(r,m)-r.y;a+=e*r.z;b+=e;});return {a:a/rows.length,b:b/rows.length};}
+  function advancePlatt(m,rows){const g=gradient(rows,m);m.a-=.05*g.a;m.b-=.05*g.b;m.step++;return g;}
+  function initialBlocks(rows){
+    const sorted=[...rows].sort((a,b)=>a.z-b.z),bs=[];
+    sorted.forEach(r=>{const last=bs.at(-1);if(last&&last.hi===r.z){last.n++;last.sum+=r.y;}else bs.push({lo:r.z,hi:r.z,n:1,sum:r.y});});return bs;
+  }
+  const violation=bs=>bs.findIndex((b,i)=>i<bs.length-1&&b.sum/b.n>bs[i+1].sum/bs[i+1].n+1e-12);
+  function poolEqual(bs){
+    for(let i=0;i<bs.length-1;){const a=bs[i],b=bs[i+1];
+      if(a.sum*b.n===b.sum*a.n)bs.splice(i,2,{lo:a.lo,hi:b.hi,n:a.n+b.n,sum:a.sum+b.sum});else i++;
+    }
+  }
+  function mergeOne(bs){const i=violation(bs);if(i<0){poolEqual(bs);return false;}const a=bs[i],b=bs[i+1];bs.splice(i,2,{lo:a.lo,hi:b.hi,n:a.n+b.n,sum:a.sum+b.sum});if(violation(bs)<0)poolEqual(bs);return true;}
+  function isoPredict(r,bs){let i=0;while(i<bs.length-1&&r.z>(bs[i].hi+bs[i+1].lo)/2)i++;return bs[i].sum/bs[i].n;}
+  function solveTemperature(rows){
+    // Convex in inverse temperature. Ternary search on a positive bounded interval.
+    let lo=.01,hi=5;const objective=s=>mean(rows.map(r=>loss(sigmoid(r.z*s),r.y)));
+    for(let i=0;i<90;i++){const a=lo+(hi-lo)/3,b=hi-(hi-lo)/3;if(objective(a)<objective(b))hi=b;else lo=a;}
+    return 1/((lo+hi)/2);
+  }
+  function fitCompleted(){const rows=fitRows(),m={a:1,b:0,step:0},bs=initialBlocks(rows);for(let i=0;i<2400;i++)advancePlatt(m,rows);while(mergeOne(bs)){}completed={platt:m,blocks:bs,temp:solveTemperature(rows)};}
+  const methods=()=>[['Raw',raw],['Platt',r=>plattPredict(r,completed.platt)],['Isotonic',r=>isoPredict(r,completed.blocks)],['Temperature',r=>sigmoid(r.z/completed.temp)]];
+  function mapPlot(id,fn,title){const p=plot($(id),{x:[-10,12],y:[0,1],xLabel:'Raw log-odds',yLabel:'Mapped default probability',title,height:290,xFormat:n=>plain(n,2),yFormat:pct});const grid=Array.from({length:221},(_,i)=>-10+i*.1);p.line(grid.map(z=>[z,sigmoid(z)]),{color:C.raw,dash:'4 4'});p.line(grid.map(z=>[z,fn(z)]),{color:C.fit});return p;}
+  function renderPlatt(){
+    mapPlot('platt-map',z=>sigmoid(platt.a*z+platt.b),'Current sigmoid map compared with raw probabilities');
+    reliability('platt-reliability',scoreRows(),r=>plattPredict(r),true);
+    const g=gradient(fitRows(),platt),fit=metrics(fitRows(),r=>plattPredict(r)),score=metrics(scoreRows(),r=>plattPredict(r));
+    text('platt-formula',`New probability = 1 ÷ (1 + exp(−(${factor(platt.a)} × raw log-odds ${platt.b<0?'−':'+'} ${fixed(Math.abs(platt.b))}))). Next slope change = (−0.05) × ${factor(g.a)}; offset change = (−0.05) × ${factor(g.b)}.`);
+    text('platt-status',`Step ${platt.step}. Fit log loss ${fixed(fit.log)}; ${reuse?'same-row':'test'} log loss ${fixed(score.log)}. ${platt.step>=1200?'Stepping complete. Reset to start again.':''}`);
+    text('platt-caption',`${scoreRows().length} ${reuse?'reused fitting':'unseen test'} loans. Current calibration error: ${pct(score.ece)}; raw: ${pct(metrics(scoreRows(),raw).ece)}.`);
+  }
+  function renderIso(){
+    if(violation(blocks)<0)poolEqual(blocks);
+    const v=violation(blocks),start=v<0?0:Math.max(0,Math.min(v-2,blocks.length-6));
+    const indexes=v<0?blocks.map((_,i)=>i):Array.from({length:Math.min(6,blocks.length)},(_,j)=>start+j);
+    let rank=1;const ranked=blocks.map(b=>{const r={...b,first:rank,last:rank+b.n-1};rank+=b.n;return r;});
+    const lo=ranked[indexes[0]].first-.5,hi=ranked[indexes.at(-1)].last+.5,pad=Math.max(.5,(hi-lo)*.05);
+    const rankTicks=[...new Set([ranked[indexes[0]].first,Math.round((lo+hi)/2),ranked[indexes.at(-1)].last])];
+    const p=plot($('iso-map'),{x:[lo-pad,hi+pad],y:[-.08,1.08],xLabel:'Loan rank, low to high score',yLabel:'Block default fraction',title:v<0?'Final isotonic staircase':'Neighbourhood of the next isotonic merge',height:290,xFormat:n=>plain(n,0),xTicks:rankTicks,yFormat:pct,yTicks:[0,.25,.5,.75,1]});
+    const steps=[];indexes.forEach(i=>{const b=ranked[i],segment=[[b.first-.5,b.sum/b.n],[b.last+.5,b.sum/b.n]];steps.push(...segment);if(v>=0)p.line(segment,{color:C.fit,width:3});});
+    if(v<0)p.line(steps,{color:C.fit,width:2});
+    else p.points([ranked[v],ranked[v+1]].map(b=>[(b.first+b.last)/2,b.sum/b.n]),{color:C.raw,radius:6,labels:[v,v+1].map(i=>`Block ${i+1}: ${blocks[i].n} loans, ${pct(blocks[i].sum/blocks[i].n)} defaulted`)});
+    text('iso-view',v<0?`All ${fitSize} loans, in score order. Equal neighbours form one step.`:`Zoomed to ranks ${ranked[indexes[0]].first}–${ranked[indexes.at(-1)].last} of ${fitSize}; the view follows the next merge. Each segment spans the loans in its block.`);
+    text('iso-status',`${merges} ${merges===1?'merge':'merges'}; ${blocks.length} ${v<0?'steps':'blocks'}. ${v<0?'Finished: no downward or equal neighbours remain.':`Next: merge blocks ${v+1} and ${v+2}. Their weighted mean is ${pct((blocks[v].sum+blocks[v+1].sum)/(blocks[v].n+blocks[v+1].n))}.`}`);
+    table($('iso-table'),{columns:[v<0?'Step':'Block','Loans','Defaults','Prediction'],rows:indexes.map(i=>[i+1,blocks[i].n,blocks[i].sum,pct(blocks[i].sum/blocks[i].n)]),caption:v<0?'Final staircase':'Neighbourhood of the next merge',selected:v<0?-1:indexes.indexOf(v)});
+  }
+  function renderTemperature(){mapPlot('temp-map',z=>sigmoid(z/temperature),'Temperature changes sigmoid confidence');text('temp-formula',`New probability = sigmoid(raw log-odds ÷ ${tempText(temperature)}).`);text('temp-status',`Temperature ${tempText(temperature)}. Fit log loss ${fixed(metrics(fitRows(),r=>sigmoid(r.z/temperature)).log)}; ${reuse?'same-row':'test'} log loss ${fixed(metrics(scoreRows(),r=>sigmoid(r.z/temperature)).log)}.`);}
+  function renderHonesty(){
+    text('split-note',`Fit on ${fitSize} calibration loans. Training diagrams score ${reuse?`the very same ${fitSize} loans — an optimistic reuse of outcomes`:`${test.length} separate test loans`}. Changing the fit size restarts the maps. The result table always uses test rows.`);
+    table($('honesty-table'),{columns:['Completed map','Fit Brier','Test Brier','Fit log loss','Test log loss'],rows:methods().map(([name,fn])=>{const a=metrics(fitRows(),fn),b=metrics(test,fn);return [name,fixed(a.brier),fixed(b.brier),fixed(a.log),fixed(b.log)];}),caption:`Same fitted maps, two evaluations · ${fitSize} fit rows and ${test.length} test rows`});
+    text('honesty-note','Try very few rows. A staircase can follow their accidental runs of defaults and repayments, looking excellent on its own rows while assigning brittle probabilities to new loans. More fitting rows usually make the map steadier; a held-out score is still the check.');
+  }
+  function renderResult(){
+    text('result-caption',`All maps here are fitted to completion on the selected ${fitSize} calibration rows, independent of the teaching controls above. Evaluated on ${test.length} test rows; calibration error uses ${binCount} ${binMode==='width'?'equal-width':'equal-count'} groups from section 02.`);
+    table($('result-table'),{columns:['Map','Brier score','Log loss','Calibration error','Ranking area'],rows:methods().map(([name,fn])=>{const m=metrics(test,fn);return [name,fixed(m.brier),fixed(m.log),pct(m.ece),fixed(m.auc)];})});renderCost();
+  }
+  function renderCost(){
+    const t=falseCost/(falseCost+missCost),p=plot($('cost-plot'),{x:[0,1],y:[0,Math.max(falseCost,missCost)],xLabel:'Believed default probability',yLabel:'Expected cost per loan',title:'Expected costs of flagging or passing a loan',height:290,xFormat:pct});
+    p.line([[0,falseCost],[1,0]],{color:C.fit});p.line([[0,0],[1,missCost]],{color:C.raw});p.line([[t,0],[t,Math.max(falseCost,missCost)]],{color:C.ideal,dash:'4 4'});p.points([[t,falseCost*(1-t)]],{color:C.ok,radius:6});
+    text('cost-formula',`Flag cost = ${falseCost} × (1 − risk), purple. Pass cost = ${missCost} × risk, red. Flag when risk ≥ ${falseCost} ÷ (${falseCost} + ${missCost}) = ${pct(t)}.`);
+    table($('cost-table'),{columns:['Map','Flagged','False alarms','Missed defaults','Cost / loan'],rows:methods().map(([name,fn])=>{const fp=test.filter(r=>fn(r)>=t&&!r.y).length,fnCount=test.filter(r=>fn(r)<t&&r.y).length;return [name,test.filter(r=>fn(r)>=t).length,fp,fnCount,fixed((fp*falseCost+fnCount*missCost)/test.length)];}),caption:'Realized cost on test outcomes, in chosen cost units'});
+    const rawCut=sigmoid((logit(t)-completed.platt.b)/completed.platt.a);
+    const changed=test.filter(r=>(raw(r)>=t)!==(plattPredict(r,completed.platt)>=t)).length;
+    text('cost-note',`The probability cutoff stays ${pct(t)}, but the completed Platt map reaches it at raw risk ${risk(rawCut)}. ${changed} of ${test.length} test loans change decisions between raw and Platt probabilities${changed?'':': none cross the line at these costs'}. This rule minimizes expected cost when probabilities and costs are right; it need not win on every finite test sample.`);
+  }
+  theme($('theme'));rail(document.querySelector('.rail'));
+  slider($('group-slider'),{id:'group-risk',label:'Promised risk band',min:.1,max:.9,step:.1,value:groupCenter,format:pct,onInput:v=>{groupCenter=v;renderData();}});
+  slider($('bin-slider'),{id:'bins',label:'Number of groups',min:4,max:20,step:1,value:binCount,onInput:v=>{binCount=v;renderModel();renderPlatt();renderResult();}});
+  slider($('prob-slider'),{id:'prediction',label:'Predicted risk',min:.001,max:.999,step:.001,value:prediction,format:pct,onInput:v=>{prediction=v;renderLoss();}});
+  slider($('truth-slider'),{id:'truth-row',label:'Loan with a known true risk',min:1,max:calibration.length,step:1,value:truthIndex+1,format:v=>`${calibration[v-1].id} · ${pct(calibration[v-1].q)}`,onInput:v=>{truthIndex=v-1;renderLoss();}});
+  const tempSlider=slider($('temp-slider'),{id:'temperature',label:'Temperature',min:.2,max:10,step:.01,value:temperature,format:tempText,onInput:v=>{temperature=v;renderTemperature();}});
+  slider($('cost-sliders'),{id:'false-cost',label:'Cost of a false alarm',min:1,max:10,step:1,value:falseCost,onInput:v=>{falseCost=v;renderCost();}});
+  slider($('cost-sliders'),{id:'miss-cost',label:'Cost of a missed default',min:1,max:20,step:1,value:missCost,onInput:v=>{missCost=v;renderCost();}});
+  const plattRunner=runner($('platt-controls'),{onStep:()=>{advancePlatt(platt,fitRows());renderPlatt();return platt.step<1200;},onReset:()=>{platt={a:1,b:0,step:0};renderPlatt();},delay:75});
+  const isoRunner=runner($('iso-controls'),{onStep:()=>{if(mergeOne(blocks))merges++;renderIso();return violation(blocks)>=0;},onReset:()=>{blocks=initialBlocks(fitRows());merges=0;renderIso();},delay:120});
+  $('example').onchange=()=>{example=$('example').value;renderModel();};
+  $('bin-mode').onchange=()=>{binMode=$('bin-mode').value;renderModel();renderPlatt();renderResult();};
+  $('outcome').onchange=()=>{outcome=+$('outcome').value;renderLoss();};
+  $('reuse').onchange=()=>{reuse=$('reuse').checked;renderPlatt();renderTemperature();renderHonesty();};
+  $('fit-size').onchange=()=>{fitSize=+$('fit-size').value;fitCompleted();plattRunner.reset();isoRunner.reset();temperature=1;tempSlider.set(1);renderTemperature();renderHonesty();renderResult();};
+  $('fit-temp').onclick=()=>{tempSlider.set(solveTemperature(fitRows()));temperature=tempSlider.value;renderTemperature();};
+  $('reset-temp').onclick=()=>{temperature=1;tempSlider.set(1);renderTemperature();};
+  function renderAll(){renderData();renderModel();renderLoss();renderPlatt();renderIso();renderTemperature();renderHonesty();renderResult();}
+  fitCompleted();blocks=initialBlocks(fitRows());renderAll();
+  let frame;window.addEventListener('resize',()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(renderAll);});
+  // All marks use theme tokens. Motion is opt-in; reduced motion keeps manual steps only.
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function motion(){plattRunner.pause();isoRunner.pause();[$('platt-controls'),$('iso-controls')].forEach(h=>{h.children[1].hidden=reduced.matches;});}
+  reduced.addEventListener('change',motion);motion();
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){plattRunner.pause();isoRunner.pause();}});
+});
+</script>
+</body>
+</html>

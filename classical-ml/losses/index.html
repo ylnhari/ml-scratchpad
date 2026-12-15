@@ -1,0 +1,2325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Choose loss functions for counts, zero-heavy claim amounts, and outliers. Explore likelihood derivations, derivatives, 3D loss surfaces, quantile bands, and log links.">
+  <title>Losses for counts, amounts and outliers · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <script src="../shared3d.js" defer></script>
+  <style>
+    :root {
+      --c-sq: var(--bad);
+      --c-abs: #15803d;
+      --c-huber: #7c3aed;
+      --c-quant: #b45309;
+      --c-pois: #0284c7;
+      --c-tweedie: #be185d;
+      --c-pts: #4e4a66;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --c-abs: #4ade80;
+        --c-huber: #c084fc;
+        --c-quant: #fbbf24;
+        --c-pois: #38bdf8;
+        --c-tweedie: #f472b6;
+        --c-pts: #b6b1cc;
+      }
+    }
+    :root[data-theme="dark"] {
+      --c-abs: #4ade80;
+      --c-huber: #c084fc;
+      --c-quant: #fbbf24;
+      --c-pois: #38bdf8;
+      --c-tweedie: #f472b6;
+      --c-pts: #b6b1cc;
+    }
+
+    .spaced { margin-top: 18px }
+    .compact { margin-bottom: 0 }
+    .plot svg { overflow: hidden }
+    select { max-width: 100%; min-width: 0 }
+
+    .segmented { display: flex; flex-wrap: wrap; gap: 6px }
+    .segmented button {
+      min-height: 38px; padding: 6px 12px; font-size: 13px;
+      border-radius: 8px; background: var(--surface-2); border-color: var(--line);
+    }
+    .segmented button[aria-pressed="true"] {
+      background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+    }
+
+    .control-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin: 0 0 16px }
+    .control-bar label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); min-width: 0 }
+    .control-label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px }
+
+    .data-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px }
+    .data-card { display: flex; flex-direction: column; gap: 12px }
+    .data-card h3 { margin: 0 }
+    .data-card .metric-row { margin-top: auto; gap: 12px }
+    .data-card .metric { min-width: 72px }
+    .data-card .metric dd { font-size: 18px }
+
+    .sliders-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 20px; margin: 16px 0 }
+    .deriv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 14px }
+    .probe-bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin: 18px 0 8px }
+    .probe-bar .slider { flex: 0 1 320px; min-width: 200px }
+    .table-hint { display: none; font-size: 12px; color: var(--muted); margin: 4px 0 8px }
+
+    .chip-group { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px }
+    .chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      min-height: 38px; padding: 5px 11px; border: 1px solid var(--line);
+      border-radius: 999px; background: var(--surface-2); font-size: 13px; cursor: pointer;
+    }
+    .chip input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent) }
+    .swatch { width: 22px; height: 10px; display: inline-flex; align-items: center; flex-shrink: 0 }
+    .swatch svg { width: 22px; height: 10px; display: block; overflow: visible }
+    .key-band { width: 14px; height: 10px; border-radius: 2px; display: inline-block; background: var(--accent); opacity: .28 }
+    .key-neg { width: 14px; height: 10px; border-radius: 2px; display: inline-block; background: var(--bad); opacity: .24 }
+    .surf-color-key { display: inline-block; width: 60px; height: 9px; border-radius: 2px; vertical-align: middle; margin-right: 6px; border: 1px solid var(--line); background: linear-gradient(to right, var(--ok), var(--accent)) }
+
+    .drag-stage svg { touch-action: none }
+    .drag-handle { cursor: grab }
+    .drag-handle:active { cursor: grabbing }
+    .drag-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+
+    .surfaces-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; margin-top: 14px }
+    .surface-card h4 { margin: 0 0 8px; font: 700 16px/1.2 var(--f-display) }
+    .surface-card .surface-stage { height: 320px }
+    .contour-plot svg { height: 320px }
+
+    .scroll-table { max-height: 330px }
+    .scroll-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1 }
+    .table-wrap:focus-visible { outline: 3px solid var(--accent) }
+    .best-cell { color: var(--ok); font-weight: 700 }
+    .na-cell { color: var(--muted) }
+
+    .checklist { padding-left: 22px; font-size: 15px; display: grid; gap: 10px; margin: 18px 0 0 }
+    .next-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+
+    @media (min-width: 1700px) {
+      .surface-card .surface-stage { height: 360px }
+    }
+    @media (max-width: 1200px) {
+      .data-cards, .deriv-grid { grid-template-columns: 1fr 1fr }
+    }
+    @media (max-width: 1050px) {
+      .data-cards, .deriv-grid, .surfaces-grid { grid-template-columns: 1fr }
+      .contour-plot svg { height: auto }
+    }
+    @media (max-width: 720px) {
+      .surface-card .surface-stage { height: 270px }
+      .data-card .metric dd { font-size: 16px }
+      .table-hint { display: block }
+      #result-matrix table, #guide-table table { min-width: 620px; font-size: 11px }
+      #result-matrix th, #result-matrix td, #guide-table th, #guide-table td { padding: 7px 6px }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto }
+      *, *::before, *::after { animation: none !important; transition: none !important }
+    }
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps">
+      <p>In this lesson</p>
+      <ol>
+        <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+        <li><a href="#model"><b>02</b> Distributions</a></li>
+        <li><a href="#loss"><b>03</b> Losses</a></li>
+        <li><a href="#training"><b>04</b> Training</a></li>
+        <li><a href="#result"><b>05</b> Result</a></li>
+      </ol>
+    </nav>
+    <main>
+      <div class="hero">
+        <p class="eyebrow">Loss functions · Lesson 13</p>
+        <h1>Pick the loss<br>that fits the target.</h1>
+        <p>Squared error assumes smooth, symmetric noise. Counts, zero-heavy claim costs, and outliers each break that rule in a different way.</p>
+      </div>
+      <noscript><p>Enable JavaScript to explore the datasets, loss curves, 3D surfaces, and training lab.</p></noscript>
+
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">Look at the target before picking a loss.</h2></div>
+        <p class="intro">Three small invented datasets from one fixed seed. Check the target histogram and scatter plot first: zeros, skewness, and spikes tell you which loss belongs here.</p>
+        <div class="data-cards">
+          <div class="card data-card">
+            <div>
+              <h3>Counts · Orders per hour</h3>
+              <p class="small compact">Whole numbers 0, 1, 2, … that fan out as app visitors grow.</p>
+            </div>
+            <figure>
+              <div id="hist-counts" class="plot"></div>
+              <figcaption>Target histogram (orders / hr)</figcaption>
+            </figure>
+            <figure>
+              <div id="scat-counts" class="plot"></div>
+              <figcaption>App visitors vs orders per hour</figcaption>
+            </figure>
+            <dl class="metric-row" id="metrics-counts"></dl>
+          </div>
+          <div class="card data-card">
+            <div>
+              <h3>Amounts with zeros · Claim cost</h3>
+              <p class="small compact">Many ₹0 policies, plus a long right tail when claims happen.</p>
+            </div>
+            <figure>
+              <div id="hist-claims" class="plot"></div>
+              <figcaption>Target histogram (₹ thousands)</figcaption>
+            </figure>
+            <figure>
+              <div id="scat-claims" class="plot"></div>
+              <figcaption>Annual distance vs claim cost</figcaption>
+            </figure>
+            <dl class="metric-row" id="metrics-claims"></dl>
+          </div>
+          <div class="card data-card">
+            <div>
+              <h3>Line with outliers · Delivery time</h3>
+              <p class="small compact">A steady straight trend broken by a few extreme delays.</p>
+            </div>
+            <figure>
+              <div id="hist-outliers" class="plot"></div>
+              <figcaption>Target histogram (minutes)</figcaption>
+            </figure>
+            <figure>
+              <div id="scat-outliers" class="plot"></div>
+              <figcaption>Distance vs delivery time (outliers in red)</figcaption>
+            </figure>
+            <dl class="metric-row" id="metrics-outliers"></dl>
+          </div>
+        </div>
+        <details class="card spaced">
+          <summary>Inspect all invented rows in a table</summary>
+          <div class="control-bar" style="margin-top:12px">
+            <div>
+              <span class="control-label" id="raw-ds-label">Dataset</span>
+              <div id="raw-ds-group" class="segmented" role="group" aria-labelledby="raw-ds-label">
+                <button type="button" data-ds="counts" aria-pressed="true">Orders per hour</button>
+                <button type="button" data-ds="claims" aria-pressed="false">Claim costs</button>
+                <button type="button" data-ds="outliers" aria-pressed="false">Delivery times</button>
+              </div>
+            </div>
+          </div>
+          <div id="raw-table" class="table-wrap scroll-table" tabindex="0" role="region" aria-label="Invented dataset rows"></div>
+        </details>
+      </section>
+
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">Every loss hides a probability assumption.</h2></div>
+        <p class="intro">Choosing a loss is equivalent to maximizing likelihood under a distribution. Pick a distribution and move its sliders to see how its negative log-likelihood turns into a loss.</p>
+        <div class="card">
+          <div class="control-bar">
+            <div>
+              <span class="control-label" id="dist-label">Distribution</span>
+              <div id="dist-group" class="segmented" role="group" aria-labelledby="dist-label">
+                <button type="button" data-dist="gaussian" aria-pressed="true">Gaussian → Squared</button>
+                <button type="button" data-dist="laplace" aria-pressed="false">Laplace → Absolute</button>
+                <button type="button" data-dist="poisson" aria-pressed="false">Poisson → Count deviance</button>
+                <button type="button" data-dist="tweedie" aria-pressed="false">Tweedie → Zero + skew deviance</button>
+              </div>
+            </div>
+          </div>
+          <div id="dist-sliders" class="sliders-auto"></div>
+          <div class="grid">
+            <figure>
+              <h3 id="dist-pdf-title">Probability distribution</h3>
+              <div id="dist-pdf-plot" class="plot"></div>
+              <figcaption id="dist-pdf-caption"></figcaption>
+            </figure>
+            <figure>
+              <h3 id="dist-nll-title">Negative log-likelihood as predicted mean μ varies</h3>
+              <div id="dist-nll-plot" class="plot"></div>
+              <figcaption id="dist-nll-caption"></figcaption>
+            </figure>
+          </div>
+          <div class="formula" id="dist-formula"></div>
+          <p class="small compact" id="dist-note"></p>
+        </div>
+      </section>
+
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Compare shapes, slopes, and loss bowls.</h2></div>
+        <p class="intro">A loss sets how strongly an error pulls (its gradient) and how steady that pull is (its second derivative). Drag the outlier below to see which fitted lines and 3D bowls move.</p>
+
+        <div class="card">
+          <h3>Loss, gradient, and second derivative</h3>
+          <span class="control-label" id="curve-toggles-label">Losses plotted</span>
+          <div id="loss-toggles" class="chip-group" role="group" aria-labelledby="curve-toggles-label"></div>
+          <div id="curve-sliders" class="sliders-auto"></div>
+          <div class="deriv-grid">
+            <figure>
+              <h3>Loss</h3>
+              <div id="loss-val-plot" class="plot"></div>
+              <figcaption class="small">Penalty as prediction ŷ moves around target y.</figcaption>
+            </figure>
+            <figure>
+              <h3>Gradient (1st derivative)</h3>
+              <div id="loss-grad-plot" class="plot"></div>
+              <figcaption class="small">Pull on ŷ. Flat wings cap outlier influence.</figcaption>
+            </figure>
+            <figure>
+              <h3>Curvature (2nd derivative)</h3>
+              <div id="loss-hess-plot" class="plot"></div>
+              <figcaption class="small">Rate of gradient change. Zero away from the kink for absolute &amp; quantile.</figcaption>
+            </figure>
+          </div>
+          <div class="probe-bar">
+            <div id="probe-slider-host"></div>
+            <p class="small compact" id="deriv-caption"></p>
+          </div>
+          <div id="deriv-table" class="table-wrap" tabindex="0" role="region" aria-label="Exact loss, gradient, and second derivative values at probed prediction"></div>
+        </div>
+
+        <div class="card spaced">
+          <div class="control-bar" style="justify-content:space-between;align-items:center">
+            <div>
+              <h3 style="margin:0">Drag one outlier point and watch each fitted line move</h3>
+              <p class="small compact">Drag the highlighted red point on the chart, or use the sliders / arrow keys.</p>
+            </div>
+            <button type="button" id="reset-outlier">Reset outlier</button>
+          </div>
+          <div id="outlier-sliders" class="sliders"></div>
+          <div id="outlier-line-toggles" class="chip-group" role="group" aria-label="Fitted lines on outlier plot"></div>
+          <div class="grid">
+            <figure class="drag-stage">
+              <div id="outlier-drag-plot" class="plot"></div>
+              <figcaption id="outlier-legend" class="legend"></figcaption>
+            </figure>
+            <div>
+              <div id="outlier-table" class="table-wrap" tabindex="0" role="region" aria-label="Fitted line parameters as outlier moves"></div>
+              <p id="outlier-status" class="status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card spaced">
+          <div class="control-bar" style="justify-content:space-between;align-items:center">
+            <div>
+              <h3 style="margin:0">Loss surfaces over weight w and intercept b</h3>
+              <p class="small compact">Both surfaces reshape live as you drag the outlier above.</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <div id="surface-right-group" class="segmented" role="group" aria-label="Right surface loss">
+                <button type="button" data-surf="absolute" aria-pressed="true">Compare: Absolute</button>
+                <button type="button" data-surf="huber" aria-pressed="false">Compare: Huber</button>
+              </div>
+              <button type="button" id="toggle-surface-mode" hidden>Show 2D contours</button>
+            </div>
+          </div>
+          <div class="surfaces-grid">
+            <figure class="surface-card">
+              <h4>Squared error surface</h4>
+              <div id="surf3d-left"></div>
+              <div id="surf2d-left">
+                <div id="surf2d-left-plot" class="plot contour-plot"></div>
+              </div>
+              <figcaption id="surf-left-mode" class="small" role="status"></figcaption>
+            </figure>
+            <figure class="surface-card">
+              <h4 id="surf-right-title">Absolute error surface</h4>
+              <div id="surf3d-right"></div>
+              <div id="surf2d-right">
+                <div id="surf2d-right-plot" class="plot contour-plot"></div>
+              </div>
+              <figcaption id="surf-right-mode" class="small" role="status"></figcaption>
+            </figure>
+          </div>
+          <div id="surface-legend" class="legend" style="margin-top:10px"></div>
+          <div class="formula compact" id="surfaces-summary"></div>
+        </div>
+      </section>
+
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Train with the loss that fits the job.</h2></div>
+        <p class="intro">Step gradient descent on any dataset, pair two quantiles to measure prediction-band coverage, and see why log links avoid impossible negative predictions on counts and claims.</p>
+
+        <div class="card training-lab">
+          <div class="control-bar">
+            <div>
+              <span class="control-label" id="gd-ds-label">Dataset</span>
+              <div id="gd-ds-group" class="segmented" role="group" aria-labelledby="gd-ds-label">
+                <button type="button" data-ds="counts" aria-pressed="true">Counts (orders)</button>
+                <button type="button" data-ds="claims" aria-pressed="false">Claims (zeros + tail)</button>
+                <button type="button" data-ds="outliers" aria-pressed="false">Line (outliers)</button>
+              </div>
+            </div>
+            <div>
+              <span class="control-label" id="gd-loss-label">Training loss</span>
+              <div id="gd-loss-group" class="segmented" role="group" aria-labelledby="gd-loss-label">
+                <button type="button" data-loss="sq" aria-pressed="true">Squared</button>
+                <button type="button" data-loss="abs" aria-pressed="false">Absolute</button>
+                <button type="button" data-loss="huber" aria-pressed="false">Huber</button>
+                <button type="button" data-loss="quant" aria-pressed="false">Quantile</button>
+                <button type="button" data-loss="pois" aria-pressed="false">Poisson (log link)</button>
+                <button type="button" data-loss="tweedie" aria-pressed="false">Tweedie (log link)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="training-toolbar">
+            <div id="training-controls" class="controls"></div>
+            <div class="live-step">
+              <span>Update <strong id="gd-step"></strong></span>
+              <span>Loss <strong id="gd-loss-val"></strong></span>
+              <span>Best possible <strong id="gd-opt-val"></strong></span>
+            </div>
+          </div>
+
+          <div class="grid training-pictures">
+            <figure class="training-line">
+              <h3>Current fit vs exact minimum</h3>
+              <div id="gd-fit-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="dot"></i>Observed</span>
+                <span><i class="line-key"></i>Current step</span>
+                <span><i class="line-key ols-key"></i>Exact minimum</span>
+              </figcaption>
+            </figure>
+            <figure class="training-line">
+              <h3>Loss across updates</h3>
+              <div id="gd-hist-plot" class="plot"></div>
+              <figcaption>Dashed green line = lowest achievable loss for the selected objective.</figcaption>
+            </figure>
+          </div>
+
+          <p id="training-status" class="status" role="status" aria-live="polite"></p>
+          <div class="grid training-settings">
+            <div>
+              <label class="toggle"><input id="gd-decay" type="checkbox">Shrink step when loss rises · helps kinked losses settle</label>
+              <p class="small compact">Uses standardized input u so slope and intercept move at matched scale. <span id="gd-param-note"></span></p>
+            </div>
+            <div id="gd-rate-host"></div>
+          </div>
+          <div class="formula compact" id="gd-formula"></div>
+        </div>
+
+        <div class="card spaced">
+          <div class="control-bar" style="justify-content:space-between;align-items:end">
+            <div>
+              <h3 style="margin:0">Quantile regression prediction band</h3>
+              <p class="small compact">Fit two quantile lines (τ low and τ high) and count how many observations fall inside the band.</p>
+            </div>
+            <div>
+              <span class="control-label" id="qband-ds-label">Dataset</span>
+              <div id="qband-ds-group" class="segmented" role="group" aria-labelledby="qband-ds-label">
+                <button type="button" data-ds="outliers" aria-pressed="true">Delivery times</button>
+                <button type="button" data-ds="counts" aria-pressed="false">Orders per hour</button>
+                <button type="button" data-ds="claims" aria-pressed="false">Claim costs</button>
+              </div>
+            </div>
+          </div>
+          <div id="qband-sliders" class="sliders"></div>
+          <div class="grid">
+            <figure>
+              <div id="qband-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="key-band"></i>Prediction band</span>
+                <span><i class="dot" style="background:var(--ok)"></i>Inside band</span>
+                <span><i class="dot error-key"></i>Outside band</span>
+              </figcaption>
+            </figure>
+            <div>
+              <dl class="metric-row" style="margin-top:0">
+                <div class="metric"><dt>Target coverage</dt><dd id="qb-target"></dd></div>
+                <div class="metric"><dt>Measured coverage</dt><dd id="qb-measured"></dd></div>
+              </dl>
+              <dl class="metric-row">
+                <div class="metric"><dt>Below / Inside / Above</dt><dd id="qb-counts"></dd></div>
+                <div class="metric"><dt>Mean band width</dt><dd id="qb-width"></dd></div>
+              </dl>
+              <p id="qband-note" class="status" role="status"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card spaced">
+          <div class="control-bar" style="justify-content:space-between;align-items:end">
+            <div>
+              <h3 style="margin:0">Log-link Poisson &amp; Tweedie vs straight-line squared error</h3>
+              <p class="small compact">A straight line fitted by squared error can dip below zero on low-x counts and zero-heavy claims. Using exp(w·x + b) keeps every prediction positive.</p>
+            </div>
+            <div style="min-width:220px;flex:0 1 280px" id="link-p-slider"></div>
+          </div>
+          <div class="grid">
+            <figure>
+              <h4>Orders per hour (counts)</h4>
+              <div id="link-counts-plot" class="plot"></div>
+              <figcaption class="legend" id="link-counts-legend"></figcaption>
+              <div class="formula compact" id="link-counts-summary"></div>
+            </figure>
+            <figure>
+              <h4>Insurance claim cost (many zeros)</h4>
+              <div id="link-claims-plot" class="plot"></div>
+              <figcaption class="legend" id="link-claims-legend"></figcaption>
+              <div class="formula compact" id="link-claims-summary"></div>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Choose the loss by target and decision.</h2></div>
+        <p class="intro">Each loss targets a different summary of the distribution. Within the same link shape (straight line or exponential curve), each loss achieves the lowest training error on its own measure; compare what every model gets below.</p>
+
+        <div class="card">
+          <h3>Which loss to pick for which target</h3>
+          <p class="table-hint">Scroll sideways to view all columns.</p>
+          <div id="guide-table" class="table-wrap" tabindex="0" role="region" aria-label="Guide to choosing a loss function"></div>
+        </div>
+
+        <div class="card spaced">
+          <div class="control-bar" style="justify-content:space-between;align-items:center">
+            <div>
+              <h3 style="margin:0">Every fitted model scored under every measure</h3>
+              <p class="small compact">Each column highlights the lowest score. Poisson and Tweedie deviances are undefined if any prediction is ≤ 0.</p>
+            </div>
+            <div id="res-ds-group" class="segmented" role="group" aria-label="Dataset for error matrix">
+              <button type="button" data-ds="outliers" aria-pressed="true">Delivery times (outliers)</button>
+              <button type="button" data-ds="counts" aria-pressed="false">Orders per hour (counts)</button>
+              <button type="button" data-ds="claims" aria-pressed="false">Claim costs (zeros + tail)</button>
+            </div>
+          </div>
+          <p class="small compact" id="result-matrix-caption" style="margin-bottom:8px"></p>
+          <p class="table-hint">Scroll sideways to view all columns.</p>
+          <div id="result-matrix" class="table-wrap" tabindex="0" role="region" aria-label="Model comparison across every error measure"></div>
+          <p class="small" style="margin-bottom:6px">Measures: Root mean squared error (RMSE), Mean absolute error (MAE), mean Huber loss (at your Section 03 δ), mean pinball quantile loss (at your Section 03 τ), and half unit deviances for Poisson and Tweedie (at your Section 03 power p).</p>
+          <p class="status compact" id="result-takeaway" role="status"></p>
+        </div>
+
+        <ol class="checklist">
+          <li>Plot the target histogram first: check for zeros, positive bounds, skew, and extreme outliers before choosing a loss.</li>
+          <li>Match the loss and link to the quantity your decision needs: conditional mean (squared or log-link), median (absolute or Huber), or intervals (quantiles).</li>
+          <li>Score competing models with the loss that mirrors real error cost, never squared error by habit when predictions must stay positive or outliers occur.</li>
+        </ol>
+      </section>
+
+      <footer class="next">
+        <a href="../explainability/">← Explaining predictions</a>
+        <div class="next-right">
+          <span>End of series · Back to Lesson 01 (Linear regression)</span>
+          <a href="../linear-regression/">Start over</a>
+        </div>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const { fmt, ticks, plot, slider, runner, table, colors, theme, rail } = MLLesson;
+  const $ = id => document.getElementById(id);
+  const text = (id, s) => { $(id).textContent = s; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs = {}, content) => {
+    const n = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (content !== undefined) n.textContent = content;
+    return n;
+  };
+  const sum = a => a.reduce((s, x) => s + x, 0);
+  const mean = a => sum(a) / a.length;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const median = a => {
+    const s = [...a].sort((x, y) => x - y);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+  };
+  const bindGroup = (hostId, attr, onChange) => {
+    const btns = [...$(hostId).querySelectorAll('button')];
+    btns.forEach(btn => btn.addEventListener('click', () => {
+      btns.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      onChange(btn.dataset[attr]);
+    }));
+  };
+
+  // Fixed-seed deterministic generator (LCG 32-bit).
+  function makeRng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+  function samplePoisson(lam, rand) {
+    const L = Math.exp(-lam);
+    let k = 0, p = 1;
+    do { k++; p *= rand(); } while (p > L);
+    return k - 1;
+  }
+  function sampleGamma(alpha, theta, rand) {
+    if (alpha < 1) return sampleGamma(alpha + 1, theta, rand) * (rand() ** (1 / alpha));
+    const d = alpha - 1 / 3, c = 1 / Math.sqrt(9 * d);
+    while (true) {
+      const u1 = Math.max(1e-12, rand()), u2 = rand();
+      const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      const v = (1 + c * z) ** 3;
+      if (v > 0) {
+        const u = rand();
+        if (u < 1 - 0.0331 * (z ** 4) || Math.log(Math.max(1e-12, u)) < 0.5 * z * z + d * (1 - v + Math.log(v))) {
+          return d * v * theta;
+        }
+      }
+    }
+  }
+
+  const rand = makeRng(202613);
+  const countsPts = Array.from({ length: 24 }, (_, i) => {
+    const x = Math.round((0.5 + i * (7.5 / 23)) * 100) / 100;
+    const lam = Math.exp(0.45 * x - 1.05);
+    return [x, samplePoisson(lam, rand)];
+  });
+  const claimsPts = Array.from({ length: 24 }, (_, i) => {
+    const x = Math.round((1.0 + i * (11.0 / 23)) * 100) / 100;
+    const pTw = 1.5, phiT = 2.6, mu = Math.exp(0.28 * x - 0.7);
+    const alpha = (2 - pTw) / (pTw - 1);
+    const lam = (mu ** (2 - pTw)) / (phiT * (2 - pTw));
+    const theta = phiT * (pTw - 1) * (mu ** (pTw - 1));
+    const nClaims = samplePoisson(lam, rand);
+    let total = 0;
+    for (let k = 0; k < nClaims; k++) total += sampleGamma(alpha, theta, rand);
+    return [x, Math.round(total * 10) / 10];
+  });
+  const baseOutliersPts = Array.from({ length: 16 }, (_, i) => {
+    const x = Math.round((1.2 + i * (10.8 / 15)) * 100) / 100;
+    const u1 = Math.max(1e-12, rand()), u2 = rand();
+    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    let y = 9.0 + 2.8 * x + 2.6 * z;
+    if (i === 3) y = 54.0;
+    else if (i === 10) y = 69.0;
+    else if (i === 14) y = 84.0;
+    return [x, Math.round(y * 10) / 10];
+  });
+  const DRAG_IDX = 14;
+  const FIXED_OUTLIER_INDICES = new Set([3, 10, 14]);
+  const defaultDrag = [...baseOutliersPts[DRAG_IDX]];
+
+  const datasets = {
+    counts: {
+      key: 'counts',
+      name: 'Orders per hour',
+      xLabel: 'App visitors · hundreds',
+      yLabel: 'Orders / hour',
+      unit: 'orders',
+      pts: countsPts,
+      xRange: [0, 8.6],
+      yRange: [-2.5, 16.5]
+    },
+    claims: {
+      key: 'claims',
+      name: 'Insurance claim cost',
+      xLabel: 'Annual distance · thousand km',
+      yLabel: 'Claim cost · ₹k',
+      unit: '₹k',
+      pts: claimsPts,
+      xRange: [0, 13.0],
+      yRange: [-3.5, 23.0]
+    },
+    outliers: {
+      key: 'outliers',
+      name: 'Delivery time',
+      xLabel: 'Distance · km',
+      yLabel: 'Delivery time · min',
+      unit: 'min',
+      pts: baseOutliersPts,
+      xRange: [0, 13.0],
+      yRange: [0, 106]
+    }
+  };
+
+  // Lanczos log-gamma for exact Poisson & Tweedie log-likelihoods.
+  function lgamma(z) {
+    const p = [
+      0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+      771.32342877765313, -176.61502916214059, 12.507343278686905,
+      -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7
+    ];
+    if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgamma(1 - z);
+    let z1 = z - 1, x = p[0];
+    for (let i = 1; i < p.length; i++) x += p[i] / (z1 + i);
+    const t = z1 + 7.5;
+    return 0.5 * Math.log(2 * Math.PI) + (z1 + 0.5) * Math.log(t) - t + Math.log(x);
+  }
+  function tweedieZeroProb(mu, phi, p) {
+    return Math.exp(-(mu ** (2 - p)) / (phi * (2 - p)));
+  }
+  function tweedieDensity(y, mu, phi, p) {
+    if (y <= 0 || mu <= 0) return 0;
+    const alpha = (2 - p) / (p - 1);
+    const lam = (mu ** (2 - p)) / (phi * (2 - p));
+    const theta = phi * (p - 1) * (mu ** (p - 1));
+    const logLam = Math.log(lam), logY = Math.log(y), logTheta = Math.log(theta);
+    const kStar = Math.max(1, Math.round((y ** (2 - p)) / (phi * (2 - p))));
+    const logTerm = k => {
+      const ka = k * alpha;
+      return -lam + k * logLam - lgamma(k + 1) + (ka - 1) * logY - y / theta - lgamma(ka) - ka * logTheta;
+    };
+    let peak = logTerm(kStar);
+    const terms = [peak];
+    for (let k = kStar - 1; k >= 1; k--) {
+      const lt = logTerm(k);
+      terms.push(lt);
+      if (peak - lt > 38) break;
+    }
+    for (let k = kStar + 1; k <= kStar + 450; k++) {
+      const lt = logTerm(k);
+      terms.push(lt);
+      if (lt > peak) peak = lt;
+      else if (peak - lt > 38) break;
+    }
+    const m = Math.max(...terms);
+    let total = 0;
+    for (const lt of terms) total += Math.exp(lt - m);
+    return Math.exp(m) * total;
+  }
+
+  // Exact point-wise loss, gradient (dL/dyhat), and 2nd derivative (d2L/dyhat2).
+  function lossEval(kind, y, yhat, params) {
+    const r = yhat - y;
+    if (kind === 'sq') return 0.5 * r * r;
+    if (kind === 'abs') return Math.abs(r);
+    if (kind === 'huber') {
+      const d = params.delta;
+      return Math.abs(r) <= d ? 0.5 * r * r : d * (Math.abs(r) - 0.5 * d);
+    }
+    if (kind === 'quant') {
+      const tau = params.tau;
+      return yhat < y ? tau * (y - yhat) : (1 - tau) * (yhat - y);
+    }
+    const mu = Math.max(1e-9, yhat);
+    if (kind === 'pois') {
+      return mu - y + (y > 0 ? y * Math.log(y / mu) : 0);
+    }
+    const p = params.power;
+    const t1 = y > 0 ? (y ** (2 - p)) / ((1 - p) * (2 - p)) : 0;
+    const t2 = y * (mu ** (1 - p)) / (1 - p);
+    const t3 = (mu ** (2 - p)) / (2 - p);
+    return t1 - t2 + t3;
+  }
+  function gradEval(kind, y, yhat, params) {
+    const r = yhat - y;
+    if (kind === 'sq') return r;
+    if (kind === 'abs') return r === 0 ? 0 : Math.sign(r);
+    if (kind === 'huber') return clamp(r, -params.delta, params.delta);
+    if (kind === 'quant') return yhat < y ? -params.tau : (yhat > y ? 1 - params.tau : 0);
+    const mu = Math.max(1e-9, yhat);
+    if (kind === 'pois') return 1 - y / mu;
+    const p = params.power;
+    return (mu - y) / (mu ** p);
+  }
+  function hessEval(kind, y, yhat, params) {
+    const r = yhat - y;
+    if (kind === 'sq') return 1;
+    if (kind === 'abs' || kind === 'quant') return 0;
+    if (kind === 'huber') return Math.abs(r) < params.delta ? 1 : 0;
+    const mu = Math.max(1e-9, yhat);
+    if (kind === 'pois') return y / (mu * mu);
+    const p = params.power;
+    return ((1 - p) * mu + p * y) / (mu ** (p + 1));
+  }
+
+  // Exact regression solvers for linear & log-link models.
+  function fitWeightedOLS(pts, weights) {
+    const sw = sum(weights);
+    const mx = sum(pts.map(([x], i) => weights[i] * x)) / sw;
+    const my = sum(pts.map(([, y], i) => weights[i] * y)) / sw;
+    const sxx = sum(pts.map(([x], i) => weights[i] * (x - mx) ** 2));
+    const sxy = sum(pts.map(([x, y], i) => weights[i] * (x - mx) * (y - my)));
+    const w = sxx > 1e-12 ? sxy / sxx : 0;
+    return { w, b: my - w * mx };
+  }
+  function fitSquared(pts) {
+    return fitWeightedOLS(pts, pts.map(() => 1));
+  }
+  function fitHuber(pts, delta) {
+    let { w, b } = fitSquared(pts);
+    for (let it = 0; it < 100; it++) {
+      const weights = pts.map(([x, y]) => {
+        const r = Math.abs(w * x + b - y);
+        return r <= delta ? 1 : delta / r;
+      });
+      const next = fitWeightedOLS(pts, weights);
+      if (Math.hypot(next.w - w, next.b - b) < 1e-10) return next;
+      w = next.w; b = next.b;
+    }
+    return { w, b };
+  }
+  function fitQuantile(pts, tau) {
+    const n = pts.length;
+    const score = (w, b) => {
+      let s = 0;
+      for (let i = 0; i < n; i++) {
+        const r = pts[i][1] - (w * pts[i][0] + b);
+        s += r >= 0 ? tau * r : (tau - 1) * r;
+      }
+      return s / n;
+    };
+    let best = { loss: Infinity, w: 0, b: 0 };
+    for (let i = 0; i < n; i++) {
+      const loss0 = score(0, pts[i][1]);
+      if (loss0 < best.loss) best = { loss: loss0, w: 0, b: pts[i][1] };
+      for (let j = i + 1; j < n; j++) {
+        const dx = pts[j][0] - pts[i][0];
+        if (Math.abs(dx) < 1e-12) continue;
+        const w = (pts[j][1] - pts[i][1]) / dx;
+        const b = pts[i][1] - w * pts[i][0];
+        const loss = score(w, b);
+        if (loss < best.loss) best = { loss, w, b };
+      }
+    }
+    return { w: best.w, b: best.b };
+  }
+  function fitLogLink(pts, p) {
+    const n = pts.length;
+    const mx = mean(pts.map(pt => pt[0]));
+    const sx = Math.sqrt(mean(pts.map(pt => (pt[0] - mx) ** 2))) || 1;
+    const my = Math.max(0.1, mean(pts.map(pt => pt[1])));
+    let wu = 0, bu = Math.log(my);
+    const kind = Math.abs(p - 1) < 1e-9 ? 'pois' : 'tweedie';
+    const obj = (tw, tb) => mean(pts.map(([x, y]) => lossEval(kind, y, Math.exp(clamp(tw * (x - mx) / sx + tb, -18, 18)), { power: p })));
+    for (let it = 0; it < 60; it++) {
+      let g0 = 0, g1 = 0, h00 = 1e-9, h01 = 0, h11 = 1e-9;
+      for (const [x, y] of pts) {
+        const u = (x - mx) / sx;
+        const mu = Math.exp(clamp(wu * u + bu, -18, 18));
+        const g = Math.abs(p - 1) < 1e-9 ? (mu - y) : (mu ** (2 - p)) - y * (mu ** (1 - p));
+        const wt = mu ** (2 - p);
+        g0 += g * u / n; g1 += g / n;
+        h00 += wt * u * u / n; h01 += wt * u / n; h11 += wt / n;
+      }
+      if (Math.hypot(g0, g1) < 1e-10) break;
+      const det = h00 * h11 - h01 * h01;
+      if (!(det > 1e-14)) break;
+      const dw = (h11 * g0 - h01 * g1) / det;
+      const db = (-h01 * g0 + h00 * g1) / det;
+      const cur = obj(wu, bu);
+      let alpha = 1;
+      while (alpha > 1e-6) {
+        const nxt = obj(wu - alpha * dw, bu - alpha * db);
+        if (Number.isFinite(nxt) && nxt <= cur + 1e-12) break;
+        alpha *= 0.5;
+      }
+      wu -= alpha * dw; bu -= alpha * db;
+      if (alpha * Math.hypot(dw, db) < 1e-10) break;
+    }
+    return { w: wu / sx, b: bu - wu * mx / sx };
+  }
+
+  // Swatch & legend helper matching line colour and dash pattern.
+  function swatchSvg(colorVar, dash = '', width = 2.4) {
+    const span = document.createElement('span');
+    span.className = 'swatch';
+    const svg = svgEl('svg', { viewBox: '0 0 22 10', 'aria-hidden': 'true' });
+    svg.append(svgEl('line', {
+      x1: 0, x2: 22, y1: 5, y2: 5,
+      stroke: `var(${colorVar})`, 'stroke-width': width,
+      'stroke-dasharray': dash || 'none'
+    }));
+    span.append(svg);
+    return span;
+  }
+  function legendItem(node, label) {
+    const sp = document.createElement('span');
+    sp.append(node, document.createTextNode(label));
+    return sp;
+  }
+
+  // Theme changes must also redraw SVGs that resolve CSS custom properties via colors().
+  const themeListeners = [];
+  const notifyTheme = () => themeListeners.forEach(fn => fn());
+  theme($('theme'));
+  $('theme').addEventListener('change', () => requestAnimationFrame(notifyTheme));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => requestAnimationFrame(notifyTheme));
+  rail(document.querySelector('.rail'));
+
+  // =========================================================================
+  // SECTION 01: Data (histograms + scatters + table)
+  // =========================================================================
+  let rawTableKey = 'counts';
+  function drawHistogram(hostId, values, { bins, integerBins = false, xLabel, title, highlightZero = false, outlierValues = null }) {
+    const host = $(hostId);
+    let edges, barCounts, barOutliers;
+    if (integerBins) {
+      const maxV = Math.max(...values);
+      edges = Array.from({ length: maxV + 2 }, (_, i) => i - 0.5);
+      barCounts = Array.from({ length: maxV + 1 }, (_, k) => values.filter(v => v === k).length);
+    } else {
+      const maxV = Math.max(...values);
+      const step = Math.ceil(maxV / bins);
+      edges = Array.from({ length: bins + 1 }, (_, i) => i * step);
+      barCounts = new Array(bins).fill(0);
+      barOutliers = new Array(bins).fill(0);
+      values.forEach((v, idx) => {
+        const b = v === 0 && highlightZero ? 0 : Math.min(bins - 1, Math.floor(v / step));
+        barCounts[b]++;
+        if (outlierValues && outlierValues.has(idx)) barOutliers[b]++;
+      });
+    }
+    const maxC = Math.max(1, ...barCounts);
+    const p = plot(host, {
+      x: [edges[0], edges[edges.length - 1]],
+      y: [0, maxC + 1],
+      xLabel,
+      yLabel: 'Rows',
+      title,
+      height: 190,
+      yTicks: ticks(0, maxC + 1, 3).filter(Number.isInteger)
+    });
+    const marks = p.svg.lastElementChild;
+    const pal = colors();
+    for (let i = 0; i < barCounts.length; i++) {
+      if (!barCounts[i]) continue;
+      const x0 = p.X(edges[i]) + 1, x1 = p.X(edges[i + 1]) - 1;
+      const y0 = p.Y(barCounts[i]), yBase = p.Y(0);
+      const isZero = (integerBins && i === 0) || (highlightZero && i === 0);
+      const isOutlier = barOutliers && barOutliers[i] > 0 && barOutliers[i] === barCounts[i];
+      const fill = isOutlier ? pal.bad : (isZero ? pal.ok : pal.accent);
+      const rect = svgEl('rect', {
+        x: x0, y: y0, width: Math.max(2, x1 - x0), height: Math.max(1, yBase - y0),
+        rx: 2, fill, opacity: '0.82'
+      });
+      const rangeText = integerBins ? `${i}` : `${fmt(edges[i], 0)}–${fmt(edges[i + 1], 0)}`;
+      rect.append(svgEl('title', {}, `${rangeText}: ${barCounts[i]} rows`));
+      marks.append(rect);
+    }
+  }
+  function renderSectionData() {
+    // Counts
+    const cY = countsPts.map(d => d[1]);
+    drawHistogram('hist-counts', cY, { integerBins: true, xLabel: 'Orders / hour', title: 'Histogram of orders per hour' });
+    const pc = plot($('scat-counts'), { x: [0, 8.6], y: [-1.4, 16.5], xLabel: datasets.counts.xLabel, yLabel: datasets.counts.yLabel, title: 'App visitors vs orders per hour', height: 210, yTicks: [0, 5, 10, 15] });
+    pc.line([[0, 0], [8.6, 0]], { color: 'var(--line)', width: 1 });
+    pc.points(countsPts, { color: 'var(--c-pts)', radius: 4 });
+    $('metrics-counts').innerHTML = `
+      <div class="metric"><dt>Zeros</dt><dd>${cY.filter(v => v === 0).length}/${cY.length}</dd></div>
+      <div class="metric"><dt>Mean / Median</dt><dd>${fmt(mean(cY), 1)} / ${fmt(median(cY), 1)}</dd></div>
+      <div class="metric"><dt>Max</dt><dd>${fmt(Math.max(...cY), 0)}</dd></div>`;
+
+    // Claims: exact zero bar sits left of 0 at [-2, -0.2], positive bins match exact ticks [0,4..24].
+    const lY = claimsPts.map(d => d[1]);
+    const pHist = plot($('hist-claims'), { x: [-2.4, 24.6], y: [0, 13], xLabel: 'Claim cost · ₹k', yLabel: 'Rows', title: 'Histogram of insurance claim costs', height: 190, xTicks: [0, 4, 8, 12, 16, 20, 24], yTicks: [0, 4, 8, 12] });
+    const lMarks = pHist.svg.lastElementChild, pal = colors();
+    const zeroCount = lY.filter(v => v === 0).length;
+    const zRect = svgEl('rect', { x: pHist.X(-2.0), y: pHist.Y(zeroCount), width: Math.max(4, pHist.X(-0.2) - pHist.X(-2.0)), height: pHist.Y(0) - pHist.Y(zeroCount), rx: 2, fill: pal.ok, opacity: '0.88' });
+    zRect.append(svgEl('title', {}, `Exact ₹0: ${zeroCount} policies`));
+    lMarks.append(zRect);
+    const posBins = 6, posStep = 4;
+    for (let b = 0; b < posBins; b++) {
+      const lo = b * posStep, hi = (b + 1) * posStep;
+      const cnt = lY.filter(v => v > lo && v <= hi).length;
+      if (!cnt) continue;
+      const x0 = pHist.X(lo) + 1, x1 = pHist.X(hi) - 1;
+      const rect = svgEl('rect', { x: x0, y: pHist.Y(cnt), width: Math.max(3, x1 - x0), height: pHist.Y(0) - pHist.Y(cnt), rx: 2, fill: pal.accent, opacity: '0.82' });
+      rect.append(svgEl('title', {}, `>${fmt(lo, 0)}–${fmt(hi, 0)} ₹k: ${cnt} policies`));
+      lMarks.append(rect);
+    }
+    const pl = plot($('scat-claims'), { x: [0, 13], y: [-2.0, 23], xLabel: datasets.claims.xLabel, yLabel: datasets.claims.yLabel, title: 'Annual distance vs claim cost', height: 210, yTicks: [0, 5, 10, 15, 20] });
+    pl.line([[0, 0], [13, 0]], { color: 'var(--line)', width: 1 });
+    pl.points(claimsPts.filter(([, y]) => y === 0), { color: 'var(--c-abs)', radius: 4 });
+    pl.points(claimsPts.filter(([, y]) => y > 0), { color: 'var(--c-pts)', radius: 4 });
+    $('metrics-claims').innerHTML = `
+      <div class="metric"><dt>Exact ₹0</dt><dd>${zeroCount}/${lY.length}</dd></div>
+      <div class="metric"><dt>Mean / Median</dt><dd>${fmt(mean(lY), 1)} / ${fmt(median(lY), 1)}</dd></div>
+      <div class="metric"><dt>Max</dt><dd>${fmt(Math.max(...lY), 1)}</dd></div>`;
+
+    // Outliers
+    const oY = baseOutliersPts.map(d => d[1]);
+    drawHistogram('hist-outliers', oY, { bins: 9, xLabel: 'Delivery time · min', title: 'Histogram of delivery times', outlierValues: FIXED_OUTLIER_INDICES });
+    const po = plot($('scat-outliers'), { x: [0, 13], y: [0, 96], xLabel: datasets.outliers.xLabel, yLabel: datasets.outliers.yLabel, title: 'Distance vs delivery time', height: 210 });
+    po.points(baseOutliersPts.filter((_, i) => !FIXED_OUTLIER_INDICES.has(i)), { color: 'var(--c-pts)', radius: 4 });
+    po.points(baseOutliersPts.filter((_, i) => FIXED_OUTLIER_INDICES.has(i)), { color: 'var(--bad)', radius: 5 });
+    $('metrics-outliers').innerHTML = `
+      <div class="metric"><dt>Outliers</dt><dd>${FIXED_OUTLIER_INDICES.size}/${oY.length}</dd></div>
+      <div class="metric"><dt>Mean / Median</dt><dd>${fmt(mean(oY), 1)} / ${fmt(median(oY), 1)}</dd></div>
+      <div class="metric"><dt>Max</dt><dd>${fmt(Math.max(...oY), 1)}</dd></div>`;
+
+    renderRawTable();
+  }
+  function renderRawTable() {
+    const ds = datasets[rawTableKey];
+    table($('raw-table'), {
+      columns: ['Row', ds.xLabel, ds.yLabel],
+      rows: ds.pts.map(([x, y], i) => [String(i + 1), fmt(x, 2), fmt(y, rawTableKey === 'counts' ? 0 : 1)]),
+      caption: `${ds.name} (${ds.pts.length} rows)`
+    });
+  }
+  bindGroup('raw-ds-group', 'ds', ds => { rawTableKey = ds; renderRawTable(); });
+
+  // =========================================================================
+  // SECTION 02: Distribution behind the loss
+  // =========================================================================
+  let distKind = 'gaussian';
+  let sharedPower = 1.50;
+  const distState = { mu: 4.0, y: 5.5, scale: 1.4 };
+  let distSliders = {};
+  let cPowerSlider, linkPowerSlider;
+
+  function setSharedPower(p, source) {
+    sharedPower = p;
+    curveParams.power = p;
+    if (source !== 'dist' && distSliders.power) distSliders.power.set(p);
+    if (source !== 'curve' && cPowerSlider) cPowerSlider.set(p);
+    if (source !== 'link' && linkPowerSlider) linkPowerSlider.set(p);
+    if (distKind === 'tweedie') renderDist();
+    renderCurves();
+    if (gdLossKey === 'tweedie') gdControls.reset();
+    else renderGD();
+    renderLogLinks();
+    renderResult();
+  }
+
+  function buildDistSliders() {
+    const host = $('dist-sliders');
+    host.replaceChildren();
+    distSliders = {};
+    if (distKind === 'gaussian') {
+      distState.mu = clamp(distState.mu, 0.5, 9.5);
+      distState.scale = clamp(distState.scale, 0.5, 3.0);
+      distSliders.mu = slider(host, { id: 'd-mu', label: 'Predicted mean μ', min: 0.5, max: 9.5, step: 0.1, value: distState.mu, onInput: v => { distState.mu = v; renderDist(); } });
+      distSliders.y = slider(host, { id: 'd-y', label: 'Observed y', min: -1.0, max: 11.0, step: 0.1, value: distState.y, onInput: v => { distState.y = v; renderDist(); } });
+      distSliders.scale = slider(host, { id: 'd-scale', label: 'Spread σ', min: 0.5, max: 3.0, step: 0.1, value: distState.scale, onInput: v => { distState.scale = v; renderDist(); } });
+    } else if (distKind === 'laplace') {
+      distState.mu = clamp(distState.mu, 0.5, 9.5);
+      distState.scale = clamp(distState.scale, 0.4, 3.0);
+      distSliders.mu = slider(host, { id: 'd-mu', label: 'Predicted center μ', min: 0.5, max: 9.5, step: 0.1, value: distState.mu, onInput: v => { distState.mu = v; renderDist(); } });
+      distSliders.y = slider(host, { id: 'd-y', label: 'Observed y', min: -1.0, max: 11.0, step: 0.1, value: distState.y, onInput: v => { distState.y = v; renderDist(); } });
+      distSliders.scale = slider(host, { id: 'd-scale', label: 'Scale b', min: 0.4, max: 3.0, step: 0.1, value: distState.scale, onInput: v => { distState.scale = v; renderDist(); } });
+    } else if (distKind === 'poisson') {
+      distState.mu = clamp(distState.mu, 0.5, 10.0);
+      distState.y = Math.round(clamp(distState.y, 0, 14));
+      distSliders.mu = slider(host, { id: 'd-mu', label: 'Predicted rate μ', min: 0.5, max: 10.0, step: 0.1, value: distState.mu, onInput: v => { distState.mu = v; renderDist(); } });
+      distSliders.y = slider(host, { id: 'd-y', label: 'Observed count y', min: 0, max: 14, step: 1, value: distState.y, format: v => fmt(v, 0), onInput: v => { distState.y = v; renderDist(); } });
+    } else {
+      distState.mu = clamp(distState.mu, 0.6, 10.0);
+      distState.y = clamp(distState.y, 0, 14.0);
+      distState.scale = clamp(distState.scale, 0.6, 3.5);
+      distSliders.mu = slider(host, { id: 'd-mu', label: 'Predicted mean μ', min: 0.6, max: 10.0, step: 0.1, value: distState.mu, onInput: v => { distState.mu = v; renderDist(); } });
+      distSliders.y = slider(host, { id: 'd-y', label: 'Observed amount y', min: 0, max: 14.0, step: 0.2, value: distState.y, onInput: v => { distState.y = v; renderDist(); } });
+      distSliders.scale = slider(host, { id: 'd-scale', label: 'Dispersion φ', min: 0.6, max: 3.5, step: 0.1, value: distState.scale, onInput: v => { distState.scale = v; renderDist(); } });
+      distSliders.power = slider(host, { id: 'd-power', label: 'Power p', min: 1.15, max: 1.85, step: 0.05, value: sharedPower, format: v => fmt(v, 2), onInput: v => setSharedPower(v, 'dist') });
+    }
+  }
+
+  function renderDist() {
+    const { mu, y, scale } = distState;
+    const power = sharedPower;
+    const pal = colors();
+    let pdfObs = 0, nllAtMu = 0;
+
+    if (distKind === 'gaussian') {
+      const pdf = v => Math.exp(-0.5 * ((v - mu) / scale) ** 2) / (scale * Math.sqrt(2 * Math.PI));
+      const nll = m => 0.5 * Math.log(2 * Math.PI * scale * scale) + 0.5 * ((y - m) / scale) ** 2;
+      pdfObs = pdf(y); nllAtMu = nll(mu);
+      const xMin = Math.min(-2, mu - 3.5 * scale, y - 0.8), xMax = Math.max(12, mu + 3.5 * scale, y + 0.8);
+      const p1 = plot($('dist-pdf-plot'), { x: [xMin, xMax], y: [0, pdf(mu) * 1.18], xLabel: 'Target y', yLabel: 'Probability density', title: 'Gaussian density', height: 250 });
+      p1.line(Array.from({ length: 181 }, (_, i) => { const v = xMin + (xMax - xMin) * i / 180; return [v, pdf(v)]; }), { color: 'var(--accent)', width: 2.5 });
+      p1.line([[mu, 0], [mu, pdf(mu)]], { color: 'var(--muted)', dash: '4 3', width: 1.4 });
+      p1.line([[y, 0], [y, pdfObs]], { color: 'var(--bad)', dash: '4 3', width: 1.8 });
+      p1.points([[y, pdfObs]], { color: 'var(--bad)', radius: 5 });
+
+      const mRange = [0.5, 9.5];
+      const nllVals = Array.from({ length: 121 }, (_, i) => { const m = mRange[0] + (mRange[1] - mRange[0]) * i / 120; return [m, nll(m)]; });
+      const minNll = Math.min(...nllVals.map(d => d[1])), maxNll = Math.max(4, ...nllVals.map(d => d[1]));
+      const p2 = plot($('dist-nll-plot'), { x: mRange, y: [Math.min(0, minNll - 0.2), maxNll * 1.08], xLabel: 'Predicted mean μ', yLabel: '−log P(y | μ)', title: 'Gaussian negative log-likelihood', height: 250 });
+      p2.line(nllVals, { color: 'var(--c-sq)', width: 2.5 });
+      const yInRange = y > mRange[0] + 0.2 && y < mRange[1] - 0.2;
+      if (y >= mRange[0] && y <= mRange[1]) p2.line([[y, 0], [y, nll(y)]], { color: 'var(--ok)', dash: '4 3', width: 1.5 });
+      p2.points([[mu, nllAtMu]], { color: 'var(--bad)', radius: 5 });
+
+      text('dist-pdf-title', 'Gaussian density');
+      text('dist-pdf-caption', `Bell centered at μ = ${fmt(mu, 1)} with spread σ = ${fmt(scale, 1)}. At y = ${fmt(y, 1)}, density = ${fmt(pdfObs, 4)}.`);
+      text('dist-nll-caption', yInRange
+        ? `Symmetric U-shaped parabola around y = ${fmt(y, 1)}. Tails collapse toward 0 density, so −log P grows as (y − μ)².`
+        : `Parabola minimum lies at μ = y = ${fmt(y, 1)}, outside the μ range shown, so only one side of the curve appears here.`);
+      text('dist-formula', `−log P(y | μ) = ½·log(2πσ²) + (y − μ)² / (2σ²) = ${fmt(0.5 * Math.log(2 * Math.PI * scale * scale), 3)} + ${fmt(0.5 * ((y - mu) / scale) ** 2, 3)} = ${fmt(nllAtMu, 3)}  →  drop constants & scale: Squared loss ½(y − μ)² = ${fmt(0.5 * (y - mu) ** 2, 3)}`);
+      text('dist-note', 'Minimizing squared error is maximum likelihood under Gaussian noise of constant spread σ.');
+    } else if (distKind === 'laplace') {
+      const pdf = v => Math.exp(-Math.abs(v - mu) / scale) / (2 * scale);
+      const nll = m => Math.log(2 * scale) + Math.abs(y - m) / scale;
+      pdfObs = pdf(y); nllAtMu = nll(mu);
+      const xMin = Math.min(-2, mu - 4.2 * scale, y - 0.8), xMax = Math.max(12, mu + 4.2 * scale, y + 0.8);
+      const p1 = plot($('dist-pdf-plot'), { x: [xMin, xMax], y: [0, pdf(mu) * 1.18], xLabel: 'Target y', yLabel: 'Probability density', title: 'Laplace density', height: 250 });
+      p1.line(Array.from({ length: 201 }, (_, i) => { const v = xMin + (xMax - xMin) * i / 200; return [v, pdf(v)]; }), { color: 'var(--accent)', width: 2.5 });
+      p1.line([[mu, 0], [mu, pdf(mu)]], { color: 'var(--muted)', dash: '4 3', width: 1.4 });
+      p1.line([[y, 0], [y, pdfObs]], { color: 'var(--bad)', dash: '4 3', width: 1.8 });
+      p1.points([[y, pdfObs]], { color: 'var(--bad)', radius: 5 });
+
+      const mRange = [0.5, 9.5];
+      const nllVals = Array.from({ length: 121 }, (_, i) => { const m = mRange[0] + (mRange[1] - mRange[0]) * i / 120; return [m, nll(m)]; });
+      const minNll = Math.min(...nllVals.map(d => d[1])), maxNll = Math.max(4, ...nllVals.map(d => d[1]));
+      const p2 = plot($('dist-nll-plot'), { x: mRange, y: [Math.min(0, minNll - 0.2), maxNll * 1.08], xLabel: 'Predicted center μ', yLabel: '−log P(y | μ)', title: 'Laplace negative log-likelihood', height: 250 });
+      p2.line(nllVals, { color: 'var(--c-abs)', width: 2.5 });
+      const yInRange = y > mRange[0] + 0.2 && y < mRange[1] - 0.2;
+      if (y >= mRange[0] && y <= mRange[1]) p2.line([[y, 0], [y, nll(y)]], { color: 'var(--ok)', dash: '4 3', width: 1.5 });
+      p2.points([[mu, nllAtMu]], { color: 'var(--bad)', radius: 5 });
+
+      text('dist-pdf-title', 'Laplace density');
+      text('dist-pdf-caption', `Sharp peak at μ = ${fmt(mu, 1)} and heavier tails (scale b = ${fmt(scale, 1)}). At y = ${fmt(y, 1)}, density = ${fmt(pdfObs, 4)}.`);
+      text('dist-nll-caption', yInRange
+        ? `Sharp V-shape centered at y = ${fmt(y, 1)}. Far from the center, penalty grows at a steady constant slope.`
+        : `V-tip lies at μ = y = ${fmt(y, 1)}, outside the μ range shown, so only one linear wing appears here.`);
+      text('dist-formula', `−log P(y | μ) = log(2b) + |y − μ| / b = ${fmt(Math.log(2 * scale), 3)} + ${fmt(Math.abs(y - mu) / scale, 3)} = ${fmt(nllAtMu, 3)}  →  drop constants & scale: Absolute loss |y − μ| = ${fmt(Math.abs(y - mu), 3)}`);
+      text('dist-note', 'Laplace allows occasional large errors as part of its heavier tails, so extreme points pull the center much less.');
+    } else if (distKind === 'poisson') {
+      const pmf = (k, m = mu) => Math.exp(k * Math.log(m) - m - lgamma(k + 1));
+      const nll = m => m - y * Math.log(m) + lgamma(y + 1);
+      pdfObs = pmf(y); nllAtMu = nll(mu);
+      const kMax = Math.max(15, Math.ceil(mu + 3.5 * Math.sqrt(mu)), y + 1);
+      const maxP = Math.max(...Array.from({ length: kMax + 1 }, (_, k) => pmf(k)), 0.1);
+      const p1 = plot($('dist-pdf-plot'), { x: [-0.6, kMax + 0.6], y: [0, maxP * 1.18], xLabel: 'Count y', yLabel: 'Probability', title: 'Poisson probability mass', height: 250, xTicks: ticks(0, kMax, 5).filter(Number.isInteger) });
+      const marks = p1.svg.lastElementChild;
+      for (let k = 0; k <= kMax; k++) {
+        const pk = pmf(k);
+        const col = k === y ? pal.bad : pal.accent;
+        const bar = svgEl('rect', { x: p1.X(k - 0.35), y: p1.Y(pk), width: Math.max(3, p1.X(k + 0.35) - p1.X(k - 0.35)), height: Math.max(1, p1.Y(0) - p1.Y(pk)), rx: 2, fill: col, opacity: k === y ? '0.95' : '0.68' });
+        bar.append(svgEl('title', {}, `P(Y = ${k}) = ${fmt(pk, 4)}`));
+        marks.append(bar);
+      }
+
+      const mRange = [0.4, 14.5];
+      const nllVals = Array.from({ length: 141 }, (_, i) => { const m = mRange[0] + (mRange[1] - mRange[0]) * i / 140; return [m, nll(m)]; });
+      const minNll = Math.min(...nllVals.map(d => d[1])), maxNll = Math.max(...nllVals.map(d => d[1]));
+      const yLo = Math.min(0, minNll - 0.5), yHi = Math.max(minNll + 2, maxNll * 1.08);
+      const p2 = plot($('dist-nll-plot'), { x: mRange, y: [yLo, yHi], xLabel: 'Predicted rate μ > 0', yLabel: '−log P(y | μ)', title: 'Poisson negative log-likelihood', height: 250 });
+      p2.line(nllVals, { color: 'var(--c-pois)', width: 2.5 });
+      if (y > 0 && y >= mRange[0] && y <= mRange[1]) p2.line([[y, yLo], [y, nll(y)]], { color: 'var(--ok)', dash: '4 3', width: 1.5 });
+      p2.points([[mu, nllAtMu]], { color: 'var(--bad)', radius: 5 });
+
+      text('dist-pdf-title', 'Poisson distribution (integers ≥ 0)');
+      text('dist-pdf-caption', `Mean = variance = μ = ${fmt(mu, 1)}. Zero probability mass at negative numbers. P(Y = ${fmt(y, 0)}) = ${fmt(pdfObs, 4)}.`);
+      text('dist-nll-caption', y === 0
+        ? 'When y = 0, −log P(0 | μ) = μ is a straight line growing with μ.'
+        : `Asymmetric curve over μ > 0, steepest on the left and reaching its minimum at μ = y = ${fmt(y, 0)}.`);
+      const poisLoss = mu - y + (y > 0 ? y * Math.log(y / mu) : 0);
+      text('dist-formula', `−log P(y | μ) = μ − y·log(μ) + log(y!) = ${fmt(nllAtMu, 3)}  →  shift minimum to 0 at μ = y: Poisson loss (μ − y + y·log(y/μ)) = ${fmt(poisLoss, 3)}`);
+      text('dist-note', 'Because Poisson variance equals μ, misses at high counts carry less relative weight than misses near zero.');
+    } else {
+      const p0 = tweedieZeroProb(mu, scale, power);
+      const yCap = Math.max(14, mu + 4 * Math.sqrt(scale * (mu ** power)));
+      const ys = Array.from({ length: 160 }, (_, i) => {
+        const u = (i + 1) / 160;
+        const val = yCap * (u ** 1.45);
+        return [val, tweedieDensity(val, mu, scale, power)];
+      });
+      const maxDens = Math.max(0.25, ...ys.map(d => d[1]).filter(Number.isFinite));
+      const yTop = Math.min(2.0, maxDens * 1.18);
+      const p1 = plot($('dist-pdf-plot'), { x: [-0.8, yCap], y: [0, Math.max(p0 * 1.15, yTop)], xLabel: 'Amount y ≥ 0', yLabel: 'Mass at 0 / density (> 0)', title: `Tweedie distribution (p = ${fmt(power, 2)})`, height: 250 });
+      const marks = p1.svg.lastElementChild;
+      const barCol = y === 0 ? pal.bad : pal.ok;
+      const zeroBar = svgEl('rect', { x: p1.X(-0.55), y: p1.Y(p0), width: Math.max(5, p1.X(0.15) - p1.X(-0.55)), height: p1.Y(0) - p1.Y(p0), rx: 2, fill: barCol, opacity: '0.88' });
+      zeroBar.append(svgEl('title', {}, `Exact zero probability P(Y = 0) = ${fmt(p0 * 100, 1)}%`));
+      marks.append(zeroBar);
+      p1.line(ys.map(([v, d]) => [v, Math.min(yTop, d)]), { color: 'var(--accent)', width: 2.5 });
+      if (y > 0) {
+        const dObs = tweedieDensity(y, mu, scale, power);
+        p1.line([[y, 0], [y, Math.min(yTop, dObs)]], { color: 'var(--bad)', dash: '4 3', width: 1.8 });
+        p1.points([[y, Math.min(yTop, dObs)]], { color: 'var(--bad)', radius: 5 });
+        pdfObs = dObs;
+      } else {
+        p1.points([[0, p0]], { color: 'var(--bad)', radius: 5 });
+        pdfObs = p0;
+      }
+
+      const mRange = [0.4, 14.5];
+      const nllVals = Array.from({ length: 141 }, (_, i) => {
+        const m = mRange[0] + (mRange[1] - mRange[0]) * i / 140;
+        const dev = lossEval('tweedie', y, m, { power }) / scale;
+        return [m, dev];
+      });
+      const maxDev = Math.max(2, ...nllVals.map(d => d[1]));
+      const p2 = plot($('dist-nll-plot'), { x: mRange, y: [0, maxDev * 1.08], xLabel: 'Predicted mean μ > 0', yLabel: 'Half deviance / φ', title: 'Tweedie half deviance / φ (shifted −log P)', height: 250 });
+      p2.line(nllVals, { color: 'var(--c-tweedie)', width: 2.5 });
+      if (y >= mRange[0] && y <= mRange[1]) p2.line([[y, 0], [y, Math.max(0.25, maxDev * 0.05)]], { color: 'var(--ok)', dash: '4 3', width: 1.5 });
+      const curDev = lossEval('tweedie', y, mu, { power }) / scale;
+      p2.points([[mu, curDev]], { color: 'var(--bad)', radius: 5 });
+
+      text('dist-pdf-title', `Tweedie compound Poisson–Gamma (p = ${fmt(power, 2)})`);
+      text('dist-pdf-caption', `Exact spike P(Y = 0) = ${fmt(p0 * 100, 1)}% at zero, plus continuous positive tail. Variance = φ·μ^p = ${fmt(scale * (mu ** power), 2)}.`);
+      text('dist-nll-caption', y === 0
+        ? 'When y = 0, half deviance / φ rises steadily as μ^(2−p) / [φ(2−p)].'
+        : `Shifted negative log-likelihood equals half Tweedie unit deviance divided by φ. Minimum is at μ = y = ${fmt(y, 1)}.`);
+      const twLoss = lossEval('tweedie', y, mu, { power });
+      text('dist-formula', `−log P(y | μ) = (1/φ)[μ^(2−p)/(2−p) − y·μ^(1−p)/(1−p)] + const(y,φ,p)  →  Tweedie loss (half deviance) = ${fmt(twLoss, 3)}`);
+      text('dist-note', `Between Poisson (p → 1) and Gamma (p → 2), Tweedie handles exact zeros and right-skewed positive amounts together.`);
+    }
+  }
+  bindGroup('dist-group', 'dist', d => { distKind = d; buildDistSliders(); renderDist(); });
+
+  // =========================================================================
+  // SECTION 03: Derivatives, draggable outlier, and side-by-side 3D surfaces
+  // =========================================================================
+  const lossMeta = [
+    { id: 'sq', name: 'Squared', colorVar: '--c-sq', dash: '' },
+    { id: 'abs', name: 'Absolute', colorVar: '--c-abs', dash: '' },
+    { id: 'huber', name: 'Huber', colorVar: '--c-huber', dash: '7 4' },
+    { id: 'quant', name: 'Quantile', colorVar: '--c-quant', dash: '3 3' },
+    { id: 'pois', name: 'Poisson', colorVar: '--c-pois', dash: '10 4' },
+    { id: 'tweedie', name: 'Tweedie', colorVar: '--c-tweedie', dash: '8 3 2 3' }
+  ];
+  const activeCurves = new Set(['sq', 'abs', 'huber', 'quant', 'pois', 'tweedie']);
+  const curveParams = { y: 3.0, delta: 1.2, tau: 0.80, power: sharedPower, probe: 4.5 };
+
+  lossMeta.forEach(m => {
+    const lab = document.createElement('label');
+    lab.className = 'chip';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = true;
+    cb.addEventListener('change', () => {
+      if (cb.checked) activeCurves.add(m.id);
+      else if (activeCurves.size > 1) activeCurves.delete(m.id);
+      else cb.checked = true;
+      renderCurves();
+    });
+    lab.append(cb, swatchSvg(m.colorVar, m.dash), m.name);
+    $('loss-toggles').append(lab);
+  });
+
+  const csHost = $('curve-sliders');
+  slider(csHost, {
+    id: 'c-y', label: 'Observed y', min: 0.5, max: 5.5, step: 0.5, value: curveParams.y, format: v => fmt(v, 1),
+    onInput: v => { curveParams.y = v; renderCurves(); }
+  });
+  slider(csHost, {
+    id: 'c-delta', label: 'Huber threshold δ', min: 0.3, max: 3.0, step: 0.1, value: curveParams.delta, format: v => fmt(v, 1),
+    onInput: v => {
+      curveParams.delta = v;
+      renderCurves();
+      renderOutlierAndSurfaces();
+      if (gdLossKey === 'huber') gdControls.reset();
+      else renderGD();
+      renderResult();
+    }
+  });
+  slider(csHost, {
+    id: 'c-tau', label: 'Quantile level τ', min: 0.10, max: 0.90, step: 0.05, value: curveParams.tau, format: v => fmt(v, 2),
+    onInput: v => {
+      curveParams.tau = v;
+      renderCurves();
+      renderOutlierAndSurfaces();
+      if (gdLossKey === 'quant') gdControls.reset();
+      else renderGD();
+      renderResult();
+    }
+  });
+  cPowerSlider = slider(csHost, {
+    id: 'c-power', label: 'Tweedie power p', min: 1.15, max: 1.85, step: 0.05, value: sharedPower, format: v => fmt(v, 2),
+    onInput: v => setSharedPower(v, 'curve')
+  });
+  slider($('probe-slider-host'), {
+    id: 'c-probe', label: 'Probe prediction ŷ', min: 0.8, max: 6.2, step: 0.1, value: curveParams.probe, format: v => fmt(v, 1),
+    onInput: v => { curveParams.probe = v; renderCurves(); }
+  });
+
+  function renderCurves() {
+    const xGridMin = 0.8, xGridMax = 6.2, N = 162;
+    const xs = Array.from({ length: N }, (_, i) => xGridMin + (xGridMax - xGridMin) * i / (N - 1));
+    const y = curveParams.y, probe = curveParams.probe;
+    const active = lossMeta.filter(m => activeCurves.has(m.id));
+
+    const lVals = active.flatMap(m => xs.map(x => lossEval(m.id, y, x, curveParams)));
+    const gVals = active.flatMap(m => xs.map(x => gradEval(m.id, y, x, curveParams)));
+    const hVals = active.flatMap(m => xs.map(x => hessEval(m.id, y, x, curveParams)));
+
+    const lMax = Math.max(2, ...lVals.filter(Number.isFinite)) * 1.08;
+    const gMinRaw = Math.min(-0.5, ...gVals.filter(Number.isFinite));
+    const gMaxRaw = Math.max(0.5, ...gVals.filter(Number.isFinite));
+    const gPad = (gMaxRaw - gMinRaw) * 0.08;
+    const gRange = [gMinRaw - gPad, gMaxRaw + gPad];
+    const hMinRaw = Math.min(-0.2, ...hVals.filter(Number.isFinite));
+    const hMaxRaw = Math.max(1.2, ...hVals.filter(Number.isFinite));
+    const hPad = (hMaxRaw - hMinRaw) * 0.08;
+    const hRange = [hMinRaw - hPad, hMaxRaw + hPad];
+
+    const pLoss = plot($('loss-val-plot'), { x: [xGridMin, xGridMax], y: [0, lMax], xLabel: 'Prediction ŷ', yLabel: 'Loss', title: `Loss curves at y = ${fmt(y, 1)}`, height: 240 });
+    const pGrad = plot($('loss-grad-plot'), { x: [xGridMin, xGridMax], y: gRange, xLabel: 'Prediction ŷ', yLabel: '∂L / ∂ŷ', title: `First derivative at y = ${fmt(y, 1)}`, height: 240 });
+    const pHess = plot($('loss-hess-plot'), { x: [xGridMin, xGridMax], y: hRange, xLabel: 'Prediction ŷ', yLabel: '∂²L / ∂ŷ²', title: `Second derivative at y = ${fmt(y, 1)}`, height: 240 });
+
+    [pGrad, pHess].forEach(p => p.line([[xGridMin, 0], [xGridMax, 0]], { color: 'var(--muted)', width: 1, dash: '3 3' }));
+    pLoss.line([[y, 0], [y, lMax]], { color: 'var(--muted)', width: 1.2, dash: '4 4' });
+    pLoss.line([[probe, 0], [probe, lMax]], { color: 'var(--ink)', width: 1, dash: '2 3' });
+    pGrad.line([[y, gRange[0]], [y, gRange[1]]], { color: 'var(--muted)', width: 1.2, dash: '4 4' });
+    pGrad.line([[probe, gRange[0]], [probe, gRange[1]]], { color: 'var(--ink)', width: 1, dash: '2 3' });
+    pHess.line([[y, hRange[0]], [y, hRange[1]]], { color: 'var(--muted)', width: 1.2, dash: '4 4' });
+    pHess.line([[probe, hRange[0]], [probe, hRange[1]]], { color: 'var(--ink)', width: 1, dash: '2 3' });
+
+    function drawSegmented(p, fn, color, dash) {
+      let seg = [];
+      for (let i = 0; i < xs.length; i++) {
+        const xv = xs[i];
+        const val = fn(xv);
+        const prev = i > 0 ? fn(xs[i - 1]) : val;
+        const jump = Math.abs(val - prev) > 0.65 && Math.abs(xs[i] - xs[i - 1]) < 0.08;
+        if (!Number.isFinite(val) || jump) {
+          if (seg.length > 1) p.line(seg, { color, width: 2.3, dash });
+          seg = Number.isFinite(val) ? [[xv, val]] : [];
+        } else {
+          seg.push([xv, val]);
+        }
+      }
+      if (seg.length > 1) p.line(seg, { color, width: 2.3, dash });
+    }
+
+    const rows = [];
+    active.forEach(m => {
+      const col = `var(${m.colorVar})`;
+      drawSegmented(pLoss, x => lossEval(m.id, y, x, curveParams), col, m.dash);
+      drawSegmented(pGrad, x => gradEval(m.id, y, x, curveParams), col, m.dash);
+      drawSegmented(pHess, x => hessEval(m.id, y, x, curveParams), col, m.dash);
+
+      const lv = lossEval(m.id, y, probe, curveParams);
+      const gv = gradEval(m.id, y, probe, curveParams);
+      const hv = hessEval(m.id, y, probe, curveParams);
+      pLoss.points([[probe, lv]], { color: col, radius: 4 });
+      pGrad.points([[probe, gv]], { color: col, radius: 4 });
+      pHess.points([[probe, hv]], { color: col, radius: 4 });
+
+      const atCorner = Math.abs(probe - y) < 1e-6 && (m.id === 'abs' || m.id === 'quant');
+      const atHuberBoundary = m.id === 'huber' && Math.abs(Math.abs(probe - y) - curveParams.delta) < 1e-6;
+      rows.push([
+        m.name,
+        fmt(lv, 3),
+        atCorner ? 'corner (no single slope)' : fmt(gv, 3),
+        atCorner ? 'undefined (corner)' : atHuberBoundary ? 'boundary (0 / 1)' : fmt(hv, 3)
+      ]);
+    });
+
+    text('deriv-caption', `Evaluated at observed y = ${fmt(y, 1)} and probed ŷ = ${fmt(probe, 1)}.`);
+    table($('deriv-table'), {
+      columns: ['Loss', `Loss at ŷ = ${fmt(probe, 1)}`, 'Gradient (1st deriv.)', 'Curvature (2nd deriv.)'],
+      rows
+    });
+  }
+
+  // --- Draggable outlier & fitted lines ---
+  let dragPt = [...defaultDrag];
+  const activeLines = new Set(['sq', 'abs', 'huber', 'quant']);
+  const lineMeta = [
+    { id: 'sq', name: 'Squared', colorVar: '--c-sq', dash: '' },
+    { id: 'abs', name: 'Absolute', colorVar: '--c-abs', dash: '' },
+    { id: 'huber', name: 'Huber', colorVar: '--c-huber', dash: '7 4' },
+    { id: 'quant', name: 'Quantile', colorVar: '--c-quant', dash: '3 3' }
+  ];
+  lineMeta.forEach(m => {
+    const lab = document.createElement('label'); lab.className = 'chip';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
+    cb.addEventListener('change', () => {
+      if (cb.checked) activeLines.add(m.id);
+      else if (activeLines.size > 1) activeLines.delete(m.id);
+      else cb.checked = true;
+      renderOutlierAndSurfaces();
+    });
+    lab.append(cb, swatchSvg(m.colorVar, m.dash), m.name);
+    $('outlier-line-toggles').append(lab);
+  });
+
+  const dragXSlider = slider($('outlier-sliders'), {
+    id: 'out-x', label: 'Outlier distance x · km', min: 1.2, max: 12.0, step: 0.01, value: dragPt[0], format: v => fmt(v, 2),
+    onInput: v => { dragPt[0] = v; renderOutlierAndSurfaces(); }
+  });
+  dragPt[0] = dragXSlider.value;
+  const dragYSlider = slider($('outlier-sliders'), {
+    id: 'out-y', label: 'Outlier delivery time y · min', min: 5, max: 102, step: 1, value: dragPt[1], format: v => fmt(v, 1),
+    onInput: v => { dragPt[1] = v; renderOutlierAndSurfaces(); }
+  });
+  dragPt[1] = dragYSlider.value;
+  $('reset-outlier').addEventListener('click', () => {
+    dragPt = [...defaultDrag];
+    dragXSlider.set(dragPt[0]);
+    dragYSlider.set(dragPt[1]);
+    renderOutlierAndSurfaces();
+  });
+
+  function currentOutlierData() {
+    return baseOutliersPts.map((pt, i) => (i === DRAG_IDX ? [...dragPt] : pt));
+  }
+  const cleanOutliersData = baseOutliersPts.filter((_, i) => i !== DRAG_IDX);
+  const cleanSq = fitSquared(cleanOutliersData);
+
+  // --- Side-by-side 3D loss surfaces (with collision-free labels & 2D contour fallback) ---
+  let rightSurfKind = 'absolute';
+  let force2DSurfaces = false;
+  let sharedYaw = 0.68, sharedElev = 0.54;
+  const surfaceWRange = [-0.5, 6.5];
+  const surfaceBRange = [-2, 38];
+
+  function surfaceLossFn(kind, pts) {
+    return (w, b) => {
+      let total = 0;
+      for (let i = 0; i < pts.length; i++) {
+        total += lossEval(kind === 'absolute' ? 'abs' : kind === 'squared' ? 'sq' : 'huber', pts[i][1], w * pts[i][0] + b, curveParams);
+      }
+      return total / pts.length;
+    };
+  }
+
+  function createSurfaceView(hostId, fallbackId, fallbackPlotId, modeId, onCameraSync, onModeChange) {
+    const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
+    const host = $(hostId), fallback = $(fallbackId);
+    let THREE, renderer, scene, camera, stageGroup, meshGroup, labels = [], sig = '';
+    let disposed = false, failed = false, pointer = null, model = null;
+
+    const canvas = document.createElement('canvas');
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', '3D loss surface over slope and intercept. Drag or use arrow keys to turn.');
+    const stage = document.createElement('div'); stage.className = 'surface-stage';
+    const labelLayer = document.createElement('div'); labelLayer.className = 'surface-labels';
+    labelLayer.setAttribute('aria-hidden', 'true');
+    stage.append(canvas, labelLayer);
+    const toolbar = document.createElement('div'); toolbar.className = 'surface-toolbar';
+    const hint = document.createElement('span'); hint.textContent = 'Drag / arrow keys to turn';
+    const resetBtn = document.createElement('button'); resetBtn.type = 'button'; resetBtn.textContent = 'Reset view';
+    toolbar.append(hint, resetBtn);
+    host.append(stage, toolbar);
+    host.hidden = true;
+
+    function syncVis(state, msg) {
+      host.dataset.mode = state;
+      const show3D = state === '3d' && !force2DSurfaces;
+      host.hidden = !show3D;
+      fallback.hidden = show3D;
+      text(modeId, show3D ? msg : (force2DSurfaces ? '2D contour view (switched).' : msg));
+      if (onModeChange) onModeChange(show3D, state);
+      if (show3D && renderer) rebuild();
+      else if (model) draw2DContour();
+    }
+    syncVis('loading', '2D contour map · loading 3D surface…');
+
+    function clear(g) {
+      if (!g) return;
+      g.traverse(item => {
+        item.geometry?.dispose();
+        if (Array.isArray(item.material)) item.material.forEach(m => m.dispose());
+        else item.material?.dispose();
+      });
+      scene.remove(g);
+    }
+    function fail(msg) {
+      if (disposed || failed) return;
+      failed = true;
+      syncVis('fallback', msg);
+      if (scene) { clear(stageGroup); clear(meshGroup); }
+      renderer?.dispose();
+    }
+    function addLine(pts, color, group, opacity = 1, order = 1, depth = true) {
+      const g = new THREE.BufferGeometry().setFromPoints(pts);
+      const m = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: depth });
+      const l = new THREE.Line(g, m); l.renderOrder = order;
+      group.add(l);
+      return l;
+    }
+    function addLabel(txt, position, major = false) {
+      const node = document.createElement('span'); node.textContent = txt;
+      if (major) node.className = 'axis-name';
+      labelLayer.append(node); labels.push({ node, position });
+    }
+    function innerTicks(min, max) {
+      const list = ticks(min, max, 4).filter(v => {
+        const t = (v - min) / (max - min || 1);
+        return t >= 0.18 && t <= 0.84;
+      });
+      if (list.length >= 2) return [list[0], list[list.length - 1]];
+      return [min + (max - min) * 0.28, min + (max - min) * 0.72];
+    }
+    function heightTicks(low, high) {
+      const span = high - low || 1;
+      const candidates = [];
+      for (let p = Math.floor(low) - 1; p <= Math.ceil(high); p++) {
+        for (const mult of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8]) {
+          const v = +(mult * (10 ** p)).toPrecision(6);
+          const t = (Math.log10(1 + v) - low) / span;
+          if (t >= 0.12 && t <= 0.86) candidates.push(v);
+        }
+      }
+      if (candidates.length >= 2) {
+        const a = candidates[0];
+        const b = candidates.find(v => (Math.log10(1 + v) - Math.log10(1 + a)) / span >= 0.25) || candidates[candidates.length - 1];
+        if (b !== a) return [a, b];
+      }
+      const loVal = Math.expm1(low), hiVal = Math.expm1(high);
+      const nice = ticks(loVal, hiVal, 4).filter(v => {
+        const t = (Math.log10(1 + Math.max(0, v)) - low) / span;
+        return v > 0 && t >= 0.10 && t <= 0.90;
+      });
+      if (nice.length >= 2) return [nice[0], nice[nice.length - 1]];
+      return [Math.round(Math.expm1(low + 0.3 * span)), Math.round(Math.expm1(low + 0.72 * span))];
+    }
+
+    function draw2DContour() {
+      if (!model) return;
+      const { x, y, value, minimum, title } = model;
+      const p = plot($(fallbackPlotId), { x, y, xLabel: 'Slope w', yLabel: 'Intercept b', title: `${title} · 2D contours`, height: 320 });
+      p.heatmap(value);
+      // Marching-squares iso-loss contour lines on 32x24 grid in log10(1+loss).
+      const cols = 32, rows = 24;
+      const grid = Array.from({ length: cols + 1 }, (_, i) => Array.from({ length: rows + 1 }, (_, j) => {
+        const xv = x[0] + i / cols * (x[1] - x[0]);
+        const yv = y[0] + j / rows * (y[1] - y[0]);
+        return Math.log10(1 + value(xv, yv));
+      }));
+      const low = Math.log10(1 + value(...minimum));
+      const high = Math.max(...grid.flat());
+      const pal = colors();
+      const marks = p.svg.lastElementChild;
+      const interp = (a, b, va, vb, lvl) => Math.abs(vb - va) < 1e-12 ? 0.5 : (lvl - va) / (vb - va);
+      for (let l = 1; l <= 7; l++) {
+        const lvl = low + (high - low) * (l / 8);
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+          const x0 = x[0] + i / cols * (x[1] - x[0]), x1 = x[0] + (i + 1) / cols * (x[1] - x[0]);
+          const y0 = y[0] + j / rows * (y[1] - y[0]), y1 = y[0] + (j + 1) / rows * (y[1] - y[0]);
+          const v00 = grid[i][j], v10 = grid[i + 1][j], v11 = grid[i + 1][j + 1], v01 = grid[i][j + 1];
+          const hits = [];
+          if ((v00 < lvl) !== (v10 < lvl)) hits.push([x0 + interp(x0, x1, v00, v10, lvl) * (x1 - x0), y0]);
+          if ((v10 < lvl) !== (v11 < lvl)) hits.push([x1, y0 + interp(y0, y1, v10, v11, lvl) * (y1 - y0)]);
+          if ((v01 < lvl) !== (v11 < lvl)) hits.push([x0 + interp(x0, x1, v01, v11, lvl) * (x1 - x0), y1]);
+          if ((v00 < lvl) !== (v01 < lvl)) hits.push([x0, y0 + interp(y0, y1, v00, v01, lvl) * (y1 - y0)]);
+          if (hits.length >= 2) {
+            marks.append(svgEl('line', {
+              x1: p.X(hits[0][0]), y1: p.Y(hits[0][1]),
+              x2: p.X(hits[1][0]), y2: p.Y(hits[1][1]),
+              stroke: pal.ink, 'stroke-width': 1.1, opacity: '0.38'
+            }));
+          }
+        }
+      }
+      p.points([minimum], { color: 'var(--ok)', radius: 7, hollow: true, labels: [`Minimum w=${fmt(minimum[0], 2)}, b=${fmt(minimum[1], 1)}`] });
+    }
+
+    function draw() {
+      if (!renderer || !model || failed || disposed || force2DSurfaces) return;
+      const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+      renderer.setSize(w, h, false);
+      const halfH = Math.max(4.6, 5.7 * h / w), aspect = w / h;
+      camera.left = -halfH * aspect; camera.right = halfH * aspect;
+      camera.top = halfH; camera.bottom = -halfH; camera.updateProjectionMatrix();
+      camera.position.set(12 * Math.sin(sharedYaw) * Math.cos(sharedElev), 1.3 + 12 * Math.sin(sharedElev), 12 * Math.cos(sharedYaw) * Math.cos(sharedElev));
+      camera.lookAt(0, 1.3, 0); camera.updateMatrixWorld();
+      renderer.render(scene, camera);
+
+      const placed = labels.map(({ node, position }) => {
+        const pr = position.clone().project(camera);
+        const bw = node.offsetWidth || 38, bh = node.offsetHeight || 16;
+        const padX = Math.min(w / 2 - 4, bw / 2 + 4);
+        const padY = Math.min(h / 2 - 4, bh / 2 + 3);
+        return {
+          node, bw, bh, padX, padY,
+          x: clamp((pr.x + 1) * w / 2, padX, w - padX),
+          y: clamp((1 - pr.y) * h / 2, padY, h - padY)
+        };
+      });
+      // Resolve screen-space collisions cleanly across arbitrary camera rotations.
+      for (let pass = 0; pass < 6; pass++) {
+        for (let i = 0; i < placed.length; i++) {
+          for (let j = i + 1; j < placed.length; j++) {
+            const a = placed[i], b = placed[j];
+            const ox = (a.bw + b.bw) / 2 + 4 - Math.abs(a.x - b.x);
+            const oy = (a.bh + b.bh) / 2 + 3 - Math.abs(a.y - b.y);
+            if (ox > 0 && oy > 0) {
+              if (oy <= ox) {
+                const sign = a.y <= b.y ? -1 : 1;
+                a.y = clamp(a.y + sign * (oy / 2 + 1), a.padY, h - a.padY);
+                b.y = clamp(b.y - sign * (oy / 2 + 1), b.padY, h - b.padY);
+              } else {
+                const sign = a.x <= b.x ? -1 : 1;
+                a.x = clamp(a.x + sign * (ox / 2 + 1), a.padX, w - a.padX);
+                b.x = clamp(b.x - sign * (ox / 2 + 1), b.padX, w - b.padX);
+              }
+            }
+          }
+        }
+      }
+      for (const item of placed) {
+        item.node.style.left = `${item.x}px`;
+        item.node.style.top = `${item.y}px`;
+      }
+    }
+
+    function rebuild() {
+      if (!model) return;
+      if (failed || force2DSurfaces) { draw2DContour(); return; }
+      if (!renderer || disposed) return;
+      const { x, y, value, minimum, stamp } = model;
+      const pal = colors();
+      const key = JSON.stringify([x, y, minimum, stamp, pal]);
+      if (key === sig) { draw(); return; }
+      sig = key;
+      clear(stageGroup); clear(meshGroup);
+      stageGroup = new THREE.Group(); meshGroup = new THREE.Group();
+      scene.add(stageGroup, meshGroup);
+      labels = []; labelLayer.replaceChildren();
+      renderer.setClearColor(pal.surface, 1);
+
+      const low = Math.log10(1 + value(...minimum));
+      const high = Math.max(...x.flatMap(a => y.map(b => Math.log10(1 + value(a, b)))));
+      const pos = (a, b, lift = 0) => new THREE.Vector3(
+        -3 + 6 * (a - x[0]) / (x[1] - x[0]),
+        3.3 * (Math.log10(1 + value(a, b)) - low) / (high - low || 1) + lift,
+        2.5 - 5 * (b - y[0]) / (y[1] - y[0])
+      );
+
+      for (let i = 0; i <= 10; i++) {
+        addLine([new THREE.Vector3(-3 + 0.6 * i, -0.05, -2.5), new THREE.Vector3(-3 + 0.6 * i, -0.05, 2.5)], pal.line, stageGroup);
+        addLine([new THREE.Vector3(-3, -0.05, -2.5 + 0.5 * i), new THREE.Vector3(3, -0.05, -2.5 + 0.5 * i)], pal.line, stageGroup);
+      }
+      addLine([new THREE.Vector3(3, 0, 2.5), new THREE.Vector3(-3, 0, 2.5), new THREE.Vector3(-3, 0, -2.5), new THREE.Vector3(3, 0, -2.5), new THREE.Vector3(3, 3.5, -2.5)], pal.muted, stageGroup);
+      addLabel('Slope w', new THREE.Vector3(0.3, -0.75, 3.65), true);
+      addLabel('Intercept b', new THREE.Vector3(-3.65, -1.08, 1.05), true);
+      addLabel('Loss · log', new THREE.Vector3(2.85, 4.15, -2.5), true);
+      innerTicks(x[0], x[1]).forEach(v => {
+        const px = -3 + 6 * (v - x[0]) / (x[1] - x[0]);
+        addLine([new THREE.Vector3(px, 0, 2.5), new THREE.Vector3(px, 0, 2.65)], pal.muted, stageGroup);
+        addLabel(fmt(v, 1), new THREE.Vector3(px, -0.14, 2.9));
+      });
+      innerTicks(y[0], y[1]).forEach(v => {
+        const pz = 2.5 - 5 * (v - y[0]) / (y[1] - y[0]);
+        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.18, 0, pz)], pal.muted, stageGroup);
+        addLabel(fmt(v, 0), new THREE.Vector3(-3.38, -0.22, pz));
+      });
+      heightTicks(low, high).forEach(v => {
+        const py = 3.3 * (Math.log10(1 + v) - low) / (high - low || 1);
+        addLine([new THREE.Vector3(3, py, -2.5), new THREE.Vector3(3.18, py, -2.65)], pal.muted, stageGroup);
+        addLabel(fmt(v, v >= 10 ? 0 : 1), new THREE.Vector3(3.55, py, -2.8));
+      });
+
+      // Surface mesh + grid lines following the curvature/crease.
+      const res = 56, verts = [], shades = [], indices = [];
+      const bottom = new THREE.Color(pal.ok), top = new THREE.Color(pal.accent), surfCol = new THREE.Color(pal.surface);
+      for (let j = 0; j <= res; j++) for (let i = 0; i <= res; i++) {
+        const p = pos(x[0] + i / res * (x[1] - x[0]), y[0] + j / res * (y[1] - y[0]));
+        verts.push(p.x, p.y, p.z);
+        const col = bottom.clone().lerp(top, p.y / 3.3).lerp(surfCol, 0.28);
+        shades.push(col.r, col.g, col.b);
+        if (i < res && j < res) {
+          const a = j * (res + 1) + i, bIdx = a + res + 1;
+          indices.push(a, bIdx, a + 1, bIdx, bIdx + 1, a + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
+      geo.setIndex(indices); geo.computeVertexNormals();
+      meshGroup.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+
+      for (let i = 0; i <= 10; i++) {
+        const a = x[0] + i / 10 * (x[1] - x[0]), b = y[0] + i / 10 * (y[1] - y[0]);
+        addLine(Array.from({ length: 57 }, (_, k) => pos(a, y[0] + k / 56 * (y[1] - y[0]), 0.008)), pal.ink, meshGroup, 0.19);
+        addLine(Array.from({ length: 57 }, (_, k) => pos(x[0] + k / 56 * (x[1] - x[0]), b, 0.008)), pal.ink, meshGroup, 0.19);
+      }
+
+      // Minimum ring + plumb line to parameter floor.
+      const minPos = pos(...minimum, 0.06);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.05, 8, 32), new THREE.MeshBasicMaterial({ color: pal.surface, depthTest: false }));
+      halo.position.copy(minPos); halo.rotation.x = Math.PI / 2; halo.renderOrder = 3;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 8, 32), new THREE.MeshBasicMaterial({ color: pal.ok, depthTest: false }));
+      ring.position.copy(minPos); ring.rotation.x = Math.PI / 2; ring.renderOrder = 4;
+      meshGroup.add(halo, ring);
+      addLine([new THREE.Vector3(minPos.x, -0.05, minPos.z), minPos], pal.ok, meshGroup, 0.85, 3, false);
+
+      draw();
+    }
+
+    resetBtn.onclick = () => { sharedYaw = 0.68; sharedElev = 0.54; onCameraSync(); };
+    canvas.addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      sharedYaw += e.key === 'ArrowLeft' ? -0.12 : e.key === 'ArrowRight' ? 0.12 : 0;
+      sharedElev = clamp(sharedElev + (e.key === 'ArrowUp' ? 0.08 : e.key === 'ArrowDown' ? -0.08 : 0), 0.18, 1.35);
+      onCameraSync();
+    });
+    canvas.addEventListener('pointerdown', e => {
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.focus({ preventScroll: true });
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      sharedYaw -= (e.clientX - pointer.x) * 0.008;
+      sharedElev = clamp(sharedElev + (e.clientY - pointer.y) * 0.008, 0.18, 1.35);
+      pointer.x = e.clientX; pointer.y = e.clientY;
+      onCameraSync();
+    });
+    const rel = () => { pointer = null; };
+    canvas.addEventListener('pointerup', rel); canvas.addEventListener('pointercancel', rel); canvas.addEventListener('lostpointercapture', rel);
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('2D contour map · 3D graphics lost.'); });
+
+    const resizeObs = new ResizeObserver(draw); resizeObs.observe(stage);
+    const themeObs = new MutationObserver(rebuild); themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const media = matchMedia('(prefers-color-scheme: dark)'); media.addEventListener('change', rebuild);
+
+    async function init() {
+      let timeout;
+      try {
+        const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
+        if (!context) { fail('2D contour map · WebGL unavailable.'); return; }
+        THREE = await Promise.race([
+          import(THREE_URL),
+          new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('timeout')), 8000); })
+        ]);
+        if (disposed || failed) return;
+        renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        scene = new THREE.Scene();
+        camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+        syncVis('3d', 'Own log10(1 + loss) height scale. Tick numbers show loss.');
+      } catch {
+        fail('2D contour map · 3D unavailable. Contours still work.');
+      } finally { clearTimeout(timeout); }
+    }
+    init();
+
+    return {
+      update(next) { model = next; rebuild(); },
+      redrawCamera() { draw(); },
+      refreshMode() {
+        const state = failed ? 'fallback' : (renderer ? '3d' : 'loading');
+        syncVis(state, state === '3d' ? 'Own log10(1 + loss) height scale. Tick numbers show loss.' : '2D contour map.');
+      },
+      is3DReady() { return !failed && !!renderer; }
+    };
+  }
+
+  let surfLeft, surfRight;
+  const modeToggleBtn = $('toggle-surface-mode');
+  function updateSurfaceLegend() {
+    const show3D = !force2DSurfaces && (surfLeft?.is3DReady() || surfRight?.is3DReady());
+    const leg = $('surface-legend');
+    leg.replaceChildren();
+    const minRing = document.createElement('i');
+    minRing.className = 'minimum-key';
+    minRing.style.cssText = 'display:inline-block;vertical-align:middle;margin-right:4px';
+    leg.append(legendItem(minRing, 'Surface minimum (w*, b*)'));
+    const grad = document.createElement('i');
+    grad.className = show3D ? 'surf-color-key' : 'heat-key';
+    leg.append(legendItem(grad, show3D
+      ? 'Green / lower = smaller loss, purple / higher = larger loss (each panel uses its own scale)'
+      : 'Stronger colour and inner contours = lower loss'
+    ));
+  }
+  const syncBothCameras = () => { surfLeft?.redrawCamera(); surfRight?.redrawCamera(); };
+  const onSurfaceModeChange = show3D => {
+    if (show3D) modeToggleBtn.hidden = false;
+    updateSurfaceLegend();
+  };
+  surfLeft = createSurfaceView('surf3d-left', 'surf2d-left', 'surf2d-left-plot', 'surf-left-mode', syncBothCameras, onSurfaceModeChange);
+  surfRight = createSurfaceView('surf3d-right', 'surf2d-right', 'surf2d-right-plot', 'surf-right-mode', syncBothCameras, onSurfaceModeChange);
+  updateSurfaceLegend();
+
+  modeToggleBtn.addEventListener('click', () => {
+    force2DSurfaces = !force2DSurfaces;
+    modeToggleBtn.textContent = force2DSurfaces ? 'Show 3D surfaces' : 'Show 2D contours';
+    surfLeft.refreshMode(); surfRight.refreshMode();
+    updateSurfaceLegend();
+  });
+  bindGroup('surface-right-group', 'surf', s => {
+    rightSurfKind = s;
+    renderSurfacesOnly();
+  });
+
+  let activeDrag = false, dragMap = null;
+  const dragHost = $('outlier-drag-plot');
+  function updateDragClient(clientX, clientY) {
+    if (!dragMap) return;
+    const { svg, rect, x0px, x1px, y0px, y1px } = dragMap;
+    const box = svg.getBoundingClientRect();
+    const sx = (clientX - box.left) * rect.width / Math.max(1, box.width);
+    const sy = (clientY - box.top) * rect.height / Math.max(1, box.height);
+    const nx = clamp((sx - x0px) / (x1px - x0px) * 13, 1.2, 12.0);
+    const ny = clamp((1 - (sy - y0px) / (y1px - y0px)) * 106, 5, 102);
+    dragPt[0] = Math.round(nx * 100) / 100;
+    dragPt[1] = Math.round(ny);
+    dragXSlider.set(dragPt[0]);
+    dragYSlider.set(dragPt[1]);
+    renderOutlierAndSurfaces();
+  }
+  dragHost.addEventListener('pointermove', e => {
+    if (!activeDrag) return;
+    updateDragClient(e.clientX, e.clientY);
+  });
+  const endOutlierDrag = () => { activeDrag = false; };
+  dragHost.addEventListener('pointerup', endOutlierDrag);
+  dragHost.addEventListener('pointercancel', endOutlierDrag);
+  dragHost.addEventListener('lostpointercapture', endOutlierDrag);
+
+  function renderOutlierPlotAndTable(keepFocus = false) {
+    const pts = currentOutlierData();
+    const mSq = fitSquared(pts);
+    const mAbs = fitQuantile(pts, 0.5);
+    const mHub = fitHuber(pts, curveParams.delta);
+    const mQ = fitQuantile(pts, curveParams.tau);
+    const fits = { sq: mSq, abs: mAbs, huber: mHub, quant: mQ };
+
+    const p = plot(dragHost, {
+      x: [0, 13.0], y: [0, 106],
+      xLabel: 'Distance · km', yLabel: 'Delivery time · min',
+      title: 'Drag the red outlier ring and watch each line move', height: 320
+    });
+    if (activeLines.has('sq')) p.line([[0, mSq.b], [13, mSq.w * 13 + mSq.b]], { color: 'var(--c-sq)', width: 2.5 });
+    if (activeLines.has('abs')) p.line([[0, mAbs.b], [13, mAbs.w * 13 + mAbs.b]], { color: 'var(--c-abs)', width: 2.5 });
+    if (activeLines.has('huber')) p.line([[0, mHub.b], [13, mHub.w * 13 + mHub.b]], { color: 'var(--c-huber)', width: 2.5, dash: '7 4' });
+    if (activeLines.has('quant')) p.line([[0, mQ.b], [13, mQ.w * 13 + mQ.b]], { color: 'var(--c-quant)', width: 2.4, dash: '3 3' });
+
+    const fixedPts = pts.filter((_, i) => i !== DRAG_IDX);
+    p.points(fixedPts, { color: 'var(--c-pts)', radius: 4.5 });
+
+    // Draggable outlier handle in SVG (ARIA slider pattern with Home/End/PageUp/PageDown).
+    const marks = p.svg.lastElementChild;
+    const pal = colors();
+    const cx = p.X(dragPt[0]), cy = p.Y(dragPt[1]);
+    const handle = svgEl('g', {
+      class: 'drag-handle', tabindex: '0', role: 'slider',
+      'aria-label': 'Draggable outlier point delivery time. Use arrow keys, PageUp/PageDown, Home or End to move.',
+      'aria-valuemin': '5', 'aria-valuemax': '102', 'aria-valuenow': String(dragPt[1]),
+      'aria-valuetext': `Distance ${fmt(dragPt[0], 2)} km, time ${fmt(dragPt[1], 1)} min`
+    });
+    handle.append(svgEl('circle', { cx, cy, r: 12, fill: pal.bad, opacity: '0.18' }));
+    handle.append(svgEl('circle', { cx, cy, r: 6.5, fill: pal.bad, stroke: pal.surface, 'stroke-width': 2 }));
+    handle.append(svgEl('title', {}, `Drag or arrow keys: (${fmt(dragPt[0], 2)} km, ${fmt(dragPt[1], 1)} min)`));
+    marks.append(handle);
+
+    const outLegend = $('outlier-legend');
+    outLegend.replaceChildren(...lineMeta.filter(m => activeLines.has(m.id)).map(m => legendItem(swatchSvg(m.colorVar, m.dash), m.name)));
+
+    dragMap = { svg: p.svg, rect: p.svg.viewBox.baseVal, x0px: p.X(0), x1px: p.X(13), y0px: p.Y(106), y1px: p.Y(0) };
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      activeDrag = true;
+      dragHost.setPointerCapture(e.pointerId);
+      handle.focus({ preventScroll: true });
+    });
+    handle.addEventListener('keydown', e => {
+      const step = e.shiftKey ? 5 : 1;
+      let changed = true;
+      if (e.key === 'ArrowUp') dragPt[1] = clamp(dragPt[1] + step, 5, 102);
+      else if (e.key === 'ArrowDown') dragPt[1] = clamp(dragPt[1] - step, 5, 102);
+      else if (e.key === 'PageUp') dragPt[1] = clamp(dragPt[1] + 10, 5, 102);
+      else if (e.key === 'PageDown') dragPt[1] = clamp(dragPt[1] - 10, 5, 102);
+      else if (e.key === 'Home') dragPt[1] = 5;
+      else if (e.key === 'End') dragPt[1] = 102;
+      else if (e.key === 'ArrowRight') dragPt[0] = clamp(Math.round((dragPt[0] + 0.4) * 100) / 100, 1.2, 12.0);
+      else if (e.key === 'ArrowLeft') dragPt[0] = clamp(Math.round((dragPt[0] - 0.4) * 100) / 100, 1.2, 12.0);
+      else changed = false;
+      if (!changed) return;
+      e.preventDefault();
+      dragXSlider.set(dragPt[0]);
+      dragYSlider.set(dragPt[1]);
+      renderOutlierAndSurfaces(true);
+    });
+    if (keepFocus) handle.focus({ preventScroll: true });
+
+    const cleanAbs = fitQuantile(cleanOutliersData, 0.5);
+    const cleanHub = fitHuber(cleanOutliersData, curveParams.delta);
+    const cleanQ = fitQuantile(cleanOutliersData, curveParams.tau);
+
+    table($('outlier-table'), {
+      columns: ['Loss', 'Slope w', 'Intercept b', 'Slope shift', 'Mean abs. err'],
+      rows: [
+        ['Squared', fmt(mSq.w, 3), fmt(mSq.b, 2), `${mSq.w - cleanSq.w >= 0 ? '+' : '−'}${fmt(Math.abs(mSq.w - cleanSq.w), 3)}`, fmt(mean(pts.map(([x, y]) => Math.abs(mSq.w * x + mSq.b - y))), 2)],
+        ['Absolute', fmt(mAbs.w, 3), fmt(mAbs.b, 2), `${mAbs.w - cleanAbs.w >= 0 ? '+' : '−'}${fmt(Math.abs(mAbs.w - cleanAbs.w), 3)}`, fmt(mean(pts.map(([x, y]) => Math.abs(mAbs.w * x + mAbs.b - y))), 2)],
+        [`Huber (δ=${fmt(curveParams.delta, 1)})`, fmt(mHub.w, 3), fmt(mHub.b, 2), `${mHub.w - cleanHub.w >= 0 ? '+' : '−'}${fmt(Math.abs(mHub.w - cleanHub.w), 3)}`, fmt(mean(pts.map(([x, y]) => Math.abs(mHub.w * x + mHub.b - y))), 2)],
+        [`Quantile (τ=${fmt(curveParams.tau, 2)})`, fmt(mQ.w, 3), fmt(mQ.b, 2), `${mQ.w - cleanQ.w >= 0 ? '+' : '−'}${fmt(Math.abs(mQ.w - cleanQ.w), 3)}`, fmt(mean(pts.map(([x, y]) => Math.abs(mQ.w * x + mQ.b - y))), 2)]
+      ],
+      caption: `Outlier at (${fmt(dragPt[0], 2)} km, ${fmt(dragPt[1], 1)} min). Shift compares against leaving this point out.`
+    });
+
+    const sqShift = Math.abs(mSq.w - cleanSq.w), hubShift = Math.abs(mHub.w - cleanHub.w), absShift = Math.abs(mAbs.w - cleanAbs.w);
+    text('outlier-status',
+      `With this point at (${fmt(dragPt[0], 2)} km, ${fmt(dragPt[1], 1)} min), Squared slope differs from leaving it out by ${fmt(sqShift, 3)}, Huber by ${fmt(hubShift, 3)}, and Absolute by ${fmt(absShift, 3)}.`
+    );
+    return { pts, fits };
+  }
+
+  function renderSurfacesOnly() {
+    const pts = currentOutlierData();
+    const mSq = fitSquared(pts);
+    const mRight = rightSurfKind === 'absolute' ? fitQuantile(pts, 0.5) : fitHuber(pts, curveParams.delta);
+    const stamp = `${dragPt[0].toFixed(2)},${dragPt[1].toFixed(1)},${curveParams.delta.toFixed(2)},${rightSurfKind}`;
+
+    const fLeft = surfaceLossFn('squared', pts);
+    const fRight = surfaceLossFn(rightSurfKind, pts);
+    text('surf-right-title', rightSurfKind === 'absolute' ? 'Absolute error surface' : `Huber loss surface (δ = ${fmt(curveParams.delta, 1)})`);
+
+    surfLeft.update({ x: surfaceWRange, y: surfaceBRange, value: fLeft, minimum: [mSq.w, mSq.b], title: 'Squared error', stamp });
+    surfRight.update({ x: surfaceWRange, y: surfaceBRange, value: fRight, minimum: [mRight.w, mRight.b], title: rightSurfKind === 'absolute' ? 'Absolute error' : 'Huber loss', stamp });
+    if (surfLeft.is3DReady() || surfRight.is3DReady()) modeToggleBtn.hidden = false;
+
+    const minLeft = fLeft(mSq.w, mSq.b), minRight = fRight(mRight.w, mRight.b);
+    text('surfaces-summary',
+      `Squared bowl minimum: w* = ${fmt(mSq.w, 2)}, b* = ${fmt(mSq.b, 2)} (loss ${fmt(minLeft, 2)})  ·  ${rightSurfKind === 'absolute' ? 'Absolute valley' : 'Huber bowl'} minimum: w* = ${fmt(mRight.w, 2)}, b* = ${fmt(mRight.b, 2)} (loss ${fmt(minRight, 2)}).`
+    );
+  }
+  function renderOutlierAndSurfaces(keepFocus = false) {
+    renderOutlierPlotAndTable(keepFocus);
+    renderSurfacesOnly();
+  }
+
+  // =========================================================================
+  // SECTION 04: Training (GD + Quantile bands + Log-link vs Squared)
+  // =========================================================================
+  let gdDsKey = 'counts', gdLossKey = 'sq';
+  let gdW = 0, gdB = 0, gdHistory = [], gdPhase = 'ready', gdDecay = false, gdScale = 1, gdActionStep = 0, gdLastStallPause = -1;
+
+  const gdRateSlider = slider($('gd-rate-host'), {
+    id: 'gd-rate', label: 'Learning rate η · log slider', min: -2.2, max: 0.45, step: 0.05, value: -0.6,
+    format: v => fmt(10 ** v, 4),
+    onInput: () => { gdActionStep = Math.max(0, gdHistory.length - 1); gdLastStallPause = -1; renderGD(); }
+  });
+  const gdRate = () => 10 ** gdRateSlider.value;
+
+  function gdRecommendedRate() {
+    if (gdLossKey === 'pois' && gdDsKey === 'outliers') return -1.65;
+    if (gdLossKey === 'tweedie' && gdDsKey === 'outliers') return -1.0;
+    if ((gdLossKey === 'abs' || gdLossKey === 'quant') && gdDsKey === 'outliers') return 0.2;
+    if (gdLossKey === 'huber' && gdDsKey === 'outliers') return -0.35;
+    return -0.6;
+  }
+
+  function gdObjAndGrad(w, b) {
+    const pts = datasets[gdDsKey].pts;
+    const n = pts.length;
+    const mx = mean(pts.map(p => p[0]));
+    const sx = Math.sqrt(mean(pts.map(p => (p[0] - mx) ** 2))) || 1;
+    const isLog = gdLossKey === 'pois' || gdLossKey === 'tweedie';
+    let loss = 0, gw = 0, gb = 0;
+    for (const [x, y] of pts) {
+      const u = (x - mx) / sx;
+      const z = w * u + b;
+      if (isLog && z > 300) return { loss: Infinity, gw: NaN, gb: NaN, mx, sx };
+      const yhat = isLog ? Math.exp(z) : z;
+      loss += lossEval(gdLossKey, y, yhat, curveParams);
+      const gPred = isLog
+        ? (gdLossKey === 'pois' ? yhat - y : (yhat ** (2 - sharedPower)) - y * (yhat ** (1 - sharedPower)))
+        : gradEval(gdLossKey, y, yhat, curveParams);
+      gw += gPred * u;
+      gb += gPred;
+    }
+    return { loss: loss / n, gw: gw / n, gb: gb / n, mx, sx };
+  }
+  function gdOptimum() {
+    const pts = datasets[gdDsKey].pts;
+    const mx = mean(pts.map(p => p[0]));
+    const sx = Math.sqrt(mean(pts.map(p => (p[0] - mx) ** 2))) || 1;
+    let orig;
+    if (gdLossKey === 'sq') orig = fitSquared(pts);
+    else if (gdLossKey === 'abs') orig = fitQuantile(pts, 0.5);
+    else if (gdLossKey === 'huber') orig = fitHuber(pts, curveParams.delta);
+    else if (gdLossKey === 'quant') orig = fitQuantile(pts, curveParams.tau);
+    else if (gdLossKey === 'pois') orig = fitLogLink(pts, 1.0);
+    else orig = fitLogLink(pts, sharedPower);
+    const wu = orig.w * sx, bu = orig.b + orig.w * mx;
+    const optLoss = gdObjAndGrad(wu, bu).loss;
+    return { orig, wu, bu, loss: optLoss };
+  }
+
+  function gdStallInfo(steps, last, opt, effEta) {
+    const win = 35;
+    if (!gdDecay || gdScale >= 0.4 || steps < 50 || steps - gdActionStep < win) return null;
+    if (last.loss <= opt.loss + 0.005 * Math.max(1, opt.loss)) return null;
+    const recentDrop = gdHistory[steps - win].loss - last.loss;
+    if (recentDrop >= 0.0025 * Math.max(1, opt.loss)) return null;
+    return `Minimum has not been reached after ${steps} updates (loss ${fmt(last.loss, 3)} vs best ${fmt(opt.loss, 3)}): step shrinking shrank η to ${fmt(effEta, 4)} and stalled along the sharp ridge. Raise η, turn off step shrinking, or Reset.`;
+  }
+
+  function gdReset() {
+    gdW = 0; gdB = 0; gdPhase = 'ready'; gdScale = 1; gdActionStep = 0; gdLastStallPause = -1;
+    const init = gdObjAndGrad(0, 0).loss;
+    gdHistory = [{ w: 0, b: 0, loss: init }];
+    renderGD();
+  }
+  function gdStep() {
+    if (gdPhase === 'converged' || gdPhase === 'diverged') return false;
+    const prevLoss = gdHistory[gdHistory.length - 1].loss;
+    const { gw, gb } = gdObjAndGrad(gdW, gdB);
+    const eta = gdRate() * (gdDecay ? gdScale : 1);
+    const nw = gdW - eta * gw, nb = gdB - eta * gb;
+    const nxt = gdObjAndGrad(nw, nb);
+    const opt = gdOptimum();
+    const stopLimit = Math.max(100, gdHistory[0].loss * 1e4);
+
+    if (!Number.isFinite(nxt.loss)) {
+      gdPhase = 'diverged';
+      renderGD();
+      return false;
+    }
+    if (gdDecay && nxt.loss > prevLoss && nxt.loss <= stopLimit) {
+      gdScale = Math.max(0.01, gdScale * 0.85);
+    }
+    gdW = nw; gdB = nb;
+    const stepEntry = { w: gdW, b: gdB, loss: nxt.loss };
+    gdHistory.push(stepEntry);
+    if (nxt.loss > stopLimit) {
+      gdPhase = 'diverged';
+      renderGD();
+      return false;
+    }
+    gdPhase = 'running';
+    const dist = Math.hypot(gdW - opt.wu, gdB - opt.bu);
+    const gNorm = Math.hypot(nxt.gw, nxt.gb);
+    const nearLoss = Math.abs(nxt.loss - opt.loss) <= 1e-3 * Math.max(1, opt.loss);
+    if ((gNorm < 1e-3 && dist < 1e-2) || (nearLoss && dist < 5e-2)) {
+      gdPhase = 'converged';
+      renderGD();
+      return false;
+    }
+    const steps = gdHistory.length - 1;
+    if (steps > 0 && steps % 260 === 0) {
+      gdControls.pause();
+      gdPhase = 'limit';
+      renderGD();
+      return true;
+    }
+    const nextEffEta = gdRate() * (gdDecay ? gdScale : 1);
+    const stallMsg = gdStallInfo(steps, stepEntry, opt, nextEffEta);
+    if (stallMsg && (gdLastStallPause < 0 || steps - gdLastStallPause >= 120)) {
+      gdLastStallPause = steps;
+      gdControls.pause();
+      gdPhase = 'stalled';
+      renderGD();
+      return true;
+    }
+    renderGD();
+    return true;
+  }
+  const gdControls = runner($('training-controls'), { onStep: gdStep, onReset: gdReset, delay: 75 });
+  $('gd-decay').addEventListener('change', () => {
+    gdDecay = $('gd-decay').checked;
+    if (!gdDecay) gdScale = 1;
+    gdActionStep = Math.max(0, gdHistory.length - 1);
+    gdLastStallPause = -1;
+    renderGD();
+  });
+
+  bindGroup('gd-ds-group', 'ds', ds => { gdDsKey = ds; gdRateSlider.set(gdRecommendedRate()); gdControls.reset(); });
+  bindGroup('gd-loss-group', 'loss', l => { gdLossKey = l; gdRateSlider.set(gdRecommendedRate()); gdControls.reset(); });
+
+  function renderGD() {
+    const ds = datasets[gdDsKey], pts = ds.pts;
+    const cur = gdObjAndGrad(gdW, gdB);
+    const opt = gdOptimum();
+    const last = gdHistory[gdHistory.length - 1];
+    const isLog = gdLossKey === 'pois' || gdLossKey === 'tweedie';
+    const curWOrig = gdW / cur.sx, curBOrig = gdB - gdW * cur.mx / cur.sx;
+    const steps = gdHistory.length - 1;
+    const effEta = gdRate() * (gdDecay ? gdScale : 1);
+
+    text('gd-step', steps);
+    text('gd-loss-val', fmt(last.loss, 3));
+    text('gd-opt-val', fmt(opt.loss, 3));
+
+    const paramNote = gdLossKey === 'huber' ? `Using Huber threshold δ = ${fmt(curveParams.delta, 1)} (from Section 03).`
+      : gdLossKey === 'quant' ? `Using quantile level τ = ${fmt(curveParams.tau, 2)} (from Section 03).`
+      : gdLossKey === 'tweedie' ? `Using Tweedie power p = ${fmt(sharedPower, 2)} (synced across sections).`
+      : '';
+    text('gd-param-note', paramNote);
+
+    const yVals = pts.map(p => p[1]);
+    const yPad = Math.max(1.2, (Math.max(...yVals) - Math.min(...yVals)) * 0.08);
+    const yLo = Math.min(ds.yRange[0], ...yVals) - yPad, yHi = Math.max(ds.yRange[1], ...yVals) + yPad * 0.5;
+    const lossTitle = gdLossKey === 'sq' ? 'Squared'
+      : gdLossKey === 'abs' ? 'Absolute'
+      : gdLossKey === 'huber' ? `Huber (δ=${fmt(curveParams.delta, 1)})`
+      : gdLossKey === 'quant' ? `Quantile (τ=${fmt(curveParams.tau, 2)})`
+      : gdLossKey === 'pois' ? 'Poisson (log link)'
+      : `Tweedie (p=${fmt(sharedPower, 2)}, log link)`;
+    const pFit = plot($('gd-fit-plot'), {
+      x: ds.xRange, y: [yLo, yHi], xLabel: ds.xLabel, yLabel: ds.yLabel,
+      title: `Update ${steps}: ${lossTitle} on ${ds.name}`, height: 290
+    });
+    const curve = (w, b) => Array.from({ length: 81 }, (_, i) => {
+      const xv = ds.xRange[0] + (ds.xRange[1] - ds.xRange[0]) * i / 80;
+      const z = w * xv + b;
+      return [xv, isLog ? Math.exp(clamp(z, -20, 20)) : z];
+    });
+    pFit.line(curve(opt.orig.w, opt.orig.b), { color: 'var(--ink)', width: 1.8, dash: '5 4' });
+    pFit.line(curve(curWOrig, curBOrig), { color: 'var(--ok)', width: 2.6 });
+    pFit.points(pts, { color: 'var(--c-pts)', radius: 4 });
+
+    const hiLoss = Math.max(opt.loss * 1.3, ...gdHistory.map(h => h.loss));
+    const loLoss = Math.max(1e-4, Math.min(opt.loss, ...gdHistory.map(h => h.loss)));
+    const minL = Math.log10(loLoss) - 0.1, maxL = Math.log10(Math.max(loLoss * 1.5, hiLoss)) + 0.1;
+    const pHist = plot($('gd-hist-plot'), {
+      x: [0, Math.max(1, steps)], y: [minL, maxL],
+      xLabel: 'Updates', yLabel: 'Mean loss · log scale',
+      title: 'Training loss history', height: 290,
+      yTicks: ticks(minL, maxL, 4), yFormat: v => fmt(10 ** v, 2),
+      xTicks: ticks(0, Math.max(1, steps)).filter(Number.isInteger)
+    });
+    pHist.line([[0, Math.log10(Math.max(1e-4, opt.loss))], [Math.max(1, steps), Math.log10(Math.max(1e-4, opt.loss))]], { color: 'var(--ok)', dash: '5 4', width: 1.6 });
+    pHist.line(gdHistory.map((h, i) => [i, Math.log10(Math.max(1e-4, h.loss))]), { color: gdPhase === 'diverged' ? 'var(--bad)' : 'var(--accent)', width: 2.4 });
+    pHist.points([[steps, Math.log10(Math.max(1e-4, last.loss))]], { color: gdPhase === 'diverged' ? 'var(--bad)' : 'var(--accent)', radius: 4 });
+
+    const kinked = gdLossKey === 'abs' || gdLossKey === 'quant';
+    const dist = Math.hypot(gdW - opt.wu, gdB - opt.bu);
+    const stepMove = effEta * Math.hypot(cur.gw, cur.gb);
+    const farFromMin = last.loss > opt.loss + 0.01 * Math.max(1, opt.loss) && dist > 0.25;
+    let recentRise = false;
+    for (let i = Math.max(1, gdHistory.length - 8); i < gdHistory.length; i++) {
+      if (gdHistory[i].loss > gdHistory[i - 1].loss) { recentRise = true; break; }
+    }
+    const smallStepFar = !recentRise && farFromMin && ((steps >= 10 && stepMove < dist * 0.03) || (gdRate() <= 0.012 && stepMove < dist * 0.05));
+    const stallMsg = gdStallInfo(steps, last, opt, effEta);
+    const runningMsg = stallMsg
+      ? stallMsg
+      : smallStepFar
+        ? `Steps are small (${fmt(effEta, 4)}) while the fit is still far from the minimum (loss ${fmt(last.loss, 3)} vs best ${fmt(opt.loss, 3)}). Raise η to descend faster.`
+        : kinked && !gdDecay && (recentRise || !farFromMin)
+          ? 'Stepping across the V-shaped corner. If steps chatter near the bottom, turn on step shrinking or lower η.'
+          : 'Moving downhill along the standardized gradient.';
+    const msg = {
+      ready: `Ready on ${ds.name}. Step once or Run to descend toward the dashed minimum.`,
+      running: runningMsg,
+      converged: `Reached the neighborhood of the minimum after ${steps} updates.`,
+      stalled: stallMsg || `Minimum has not been reached after ${steps} updates (loss ${fmt(last.loss, 3)} vs best ${fmt(opt.loss, 3)}). Raise η, turn off step shrinking, or Reset.`,
+      limit: `Paused at ${steps} updates before reaching the minimum (loss ${fmt(last.loss, 3)} vs best ${fmt(opt.loss, 3)}). Click Step or Run to continue, adjust η, or Reset.`,
+      diverged: `Diverged at update ${steps}: step overshot and loss exploded. Reset and lower η.`
+    };
+    text('training-status', msg[gdPhase]);
+    $('training-status').dataset.state = gdPhase === 'diverged' ? 'diverged' : '';
+
+    text('gd-formula',
+      `Standardized u = (x − ${fmt(cur.mx, 2)}) / ${fmt(cur.sx, 2)}  ·  w_u = ${fmt(gdW, 3)}, b_u = ${fmt(gdB, 3)}  ·  ∇ = (${fmt(cur.gw, 3)}, ${fmt(cur.gb, 3)})  ·  next step size = ${fmt(effEta, 4)}`
+    );
+  }
+
+  // --- Quantile prediction band ---
+  let qBandDs = 'outliers', qLow = 0.15, qHigh = 0.85;
+  slider($('qband-sliders'), { id: 'qb-low', label: 'Lower quantile τ low', min: 0.05, max: 0.45, step: 0.05, value: qLow, format: v => fmt(v, 2), onInput: v => { qLow = v; renderQBand(); } });
+  slider($('qband-sliders'), { id: 'qb-high', label: 'Upper quantile τ high', min: 0.55, max: 0.95, step: 0.05, value: qHigh, format: v => fmt(v, 2), onInput: v => { qHigh = v; renderQBand(); } });
+  bindGroup('qband-ds-group', 'ds', ds => { qBandDs = ds; renderQBand(); });
+
+  function renderQBand() {
+    const ds = datasets[qBandDs], pts = ds.pts;
+    const fitL = fitQuantile(pts, qLow), fitH = fitQuantile(pts, qHigh);
+    const minX = Math.min(...pts.map(p => p[0])), maxX = Math.max(...pts.map(p => p[0]));
+    const padX = (maxX - minX) * 0.035;
+    const x0 = minX - padX, x1 = maxX + padX;
+    const loFn = x => fitL.w * x + fitL.b, hiFn = x => fitH.w * x + fitH.b;
+    const allY = [...pts.map(p => p[1]), loFn(x0), loFn(x1), hiFn(x0), hiFn(x1)];
+    const yLo = Math.min(-1.5, ...allY) - 1, yHi = Math.max(...allY) * 1.08;
+    const p = plot($('qband-plot'), { x: [x0, x1], y: [yLo, yHi], xLabel: ds.xLabel, yLabel: ds.yLabel, title: `${fmt(qLow * 100, 0)}%–${fmt(qHigh * 100, 0)}% quantile prediction band`, height: 290 });
+    const marks = p.svg.lastElementChild, pal = colors();
+    const polyPts = [[x0, loFn(x0)], [x1, loFn(x1)], [x1, hiFn(x1)], [x0, hiFn(x0)]].map(([x, y]) => `${p.X(x)},${p.Y(y)}`).join(' ');
+    marks.append(svgEl('polygon', { points: polyPts, fill: pal.accent, opacity: '0.18' }));
+    p.line([[x0, loFn(x0)], [x1, loFn(x1)]], { color: 'var(--accent)', width: 2, dash: '5 3' });
+    p.line([[x0, hiFn(x0)], [x1, hiFn(x1)]], { color: 'var(--accent)', width: 2 });
+
+    let below = 0, inside = 0, above = 0, onLine = 0;
+    const insidePts = [], outPts = [];
+    pts.forEach(([x, y]) => {
+      const l = loFn(x), h = hiFn(x);
+      if (y < l - 1e-6) { below++; outPts.push([x, y]); }
+      else if (y > h + 1e-6) { above++; outPts.push([x, y]); }
+      else {
+        inside++;
+        if (Math.abs(y - l) <= 1e-6 || Math.abs(y - h) <= 1e-6) onLine++;
+        insidePts.push([x, y]);
+      }
+    });
+    p.points(insidePts, { color: 'var(--ok)', radius: 4.5 });
+    p.points(outPts, { color: 'var(--bad)', radius: 5 });
+
+    const widthMean = mean(pts.map(([x]) => Math.max(0, hiFn(x) - loFn(x))));
+    const targetPct = (qHigh - qLow) * 100, measuredPct = inside / pts.length * 100;
+    text('qb-target', `${fmt(targetPct, 0)}%`);
+    text('qb-measured', `${fmt(measuredPct, 1)}%`);
+    text('qb-counts', `${below} / ${inside} / ${above}`);
+    text('qb-width', `${fmt(widthMean, 2)} ${ds.unit}`);
+
+    const crossData = pts.some(([x]) => loFn(x) > hiFn(x) + 1e-6);
+    const crossPlot = loFn(x0) > hiFn(x0) + 1e-6 || loFn(x1) > hiFn(x1) + 1e-6;
+    text('qband-note',
+      crossData || crossPlot
+        ? `Separate linear quantile lines crossed on this small sample. Avoiding crossing requires a non-crossing constraint or shared monotone model. In-sample training coverage: ${inside} of ${pts.length} rows (${fmt(measuredPct, 1)}%, including ${onLine} on the boundary lines).`
+        : `In-sample coverage on these ${pts.length} training rows: ${inside} fall inside [${fmt(qLow, 2)}, ${fmt(qHigh, 2)}] (${fmt(measuredPct, 1)}% vs ${fmt(targetPct, 0)}% target; ${onLine} points sitting on either boundary line count as inside).${qBandDs === 'claims' ? ' With half the claims at ₹0, the lower band hugs 0 while the upper band widens with risk.' : ''}`
+    );
+  }
+
+  // --- Log-link Poisson & Tweedie vs Squared error on Counts and Claims ---
+  linkPowerSlider = slider($('link-p-slider'), { id: 'link-power', label: 'Tweedie power p', min: 1.15, max: 1.85, step: 0.05, value: sharedPower, format: v => fmt(v, 2), onInput: v => setSharedPower(v, 'link') });
+
+  function drawLinkComparison(plotId, legendId, summaryId, ds) {
+    const pts = ds.pts;
+    const mSq = fitSquared(pts), mPois = fitLogLink(pts, 1.0), mTw = fitLogLink(pts, sharedPower);
+    const x0 = ds.xRange[0], x1 = ds.xRange[1];
+    const sqPred = x => mSq.w * x + mSq.b;
+    const poisPred = x => Math.exp(mPois.w * x + mPois.b);
+    const twPred = x => Math.exp(mTw.w * x + mTw.b);
+    const minSq = Math.min(...pts.map(([x]) => sqPred(x)), sqPred(x0));
+    const yLo = Math.min(-1.8, minSq - 0.8);
+    const yHi = Math.max(...pts.map(p => p[1]), poisPred(x1), twPred(x1)) * 1.06;
+
+    const p = plot($(plotId), { x: ds.xRange, y: [yLo, yHi], xLabel: ds.xLabel, yLabel: ds.yLabel, title: `${ds.name}: log-link vs squared error`, height: 270 });
+    const marks = p.svg.lastElementChild, pal = colors();
+    marks.append(svgEl('rect', { x: p.X(x0), y: p.Y(0), width: p.X(x1) - p.X(x0), height: p.Y(yLo) - p.Y(0), fill: pal.bad, opacity: '0.12' }));
+    p.line([[x0, 0], [x1, 0]], { color: 'var(--bad)', width: 1.3, dash: '3 3' });
+
+    const curve = fn => Array.from({ length: 81 }, (_, i) => { const xv = x0 + (x1 - x0) * i / 80; return [xv, fn(xv)]; });
+    p.line(curve(sqPred), { color: 'var(--c-sq)', width: 2.2, dash: '6 4' });
+    p.line(curve(poisPred), { color: 'var(--c-pois)', width: 2.5 });
+    p.line(curve(twPred), { color: 'var(--c-tweedie)', width: 2.3, dash: '8 3 2 3' });
+    p.points(pts, { color: 'var(--c-pts)', radius: 4 });
+    const negDots = pts.filter(([x]) => sqPred(x) < 0).map(([x]) => [x, sqPred(x)]);
+    p.points(negDots, { color: 'var(--bad)', radius: 5, hollow: true, labels: negDots.map(([x, yhat]) => `Negative prediction: ${fmt(yhat, 2)} at x=${fmt(x, 1)}`) });
+
+    const leg = $(legendId);
+    const negBox = document.createElement('i'); negBox.className = 'key-neg';
+    leg.replaceChildren(
+      legendItem(swatchSvg('--c-sq', '6 4'), 'Squared error (linear)'),
+      legendItem(swatchSvg('--c-pois', ''), 'Poisson (log link)'),
+      legendItem(swatchSvg('--c-tweedie', '8 3 2 3'), `Tweedie (p=${fmt(sharedPower, 2)}, log link)`),
+      legendItem(negBox, 'Negative zone (< 0)')
+    );
+
+    const minSqRow = Math.min(...pts.map(([x]) => sqPred(x)));
+    const minPoisRow = Math.min(...pts.map(([x]) => poisPred(x)));
+    const minTwRow = Math.min(...pts.map(([x]) => twPred(x)));
+    text(summaryId,
+      `Squared error predicts ${negDots.length} negative rows (min ${fmt(minSqRow, 2)} ${ds.unit}). Log-link stays positive: Poisson min ${fmt(minPoisRow, 2)}, Tweedie min ${fmt(minTwRow, 2)}.`
+    );
+  }
+  function renderLogLinks() {
+    drawLinkComparison('link-counts-plot', 'link-counts-legend', 'link-counts-summary', datasets.counts);
+    drawLinkComparison('link-claims-plot', 'link-claims-legend', 'link-claims-summary', datasets.claims);
+  }
+
+  // =========================================================================
+  // SECTION 05: Result table, cross-evaluation matrix, checklist, footer
+  // =========================================================================
+  let resDsKey = 'outliers';
+  bindGroup('res-ds-group', 'ds', ds => { resDsKey = ds; renderResult(); });
+
+  table($('guide-table'), {
+    columns: ['Target behavior', 'Recommended loss & link', 'Estimates', 'Key property'],
+    rows: [
+      ['Symmetric noise, no severe outliers', 'Squared error · linear', 'Conditional mean', 'Sensitive to extreme errors; linear fit can cross zero'],
+      ['Continuous line with occasional outliers', 'Absolute error · linear', 'Conditional median', 'Ignores outlier magnitude; constant gradient magnitude'],
+      ['Mostly Gaussian with a few big spikes', 'Huber (threshold δ) · linear', 'Mean for small errors, linear for large', 'Smooth quadratic bowl near zero; bounded gradient outside δ'],
+      ['Asymmetric cost or prediction intervals', 'Quantile (level τ) · linear', 'Conditional τ-quantile', 'Two levels give distribution-free prediction intervals'],
+      ['Non-negative integer counts (variance grows with mean)', 'Poisson · log link', 'Positive mean', 'Predictions stay > 0; weights small counts more tightly'],
+      ['Zero-inflated positive amounts (claims)', 'Tweedie (1 < p < 2) · log link', 'Positive mean', 'Models exact zero mass + right skew together without ≤ 0 predictions']
+    ]
+  });
+
+  function renderResult() {
+    const ds = datasets[resDsKey], pts = ds.pts, n = pts.length;
+    const pTw = sharedPower, delta = curveParams.delta, tau = curveParams.tau;
+    const models = [
+      { name: 'Squared (linear)', link: 'linear', pred: (() => { const f = fitSquared(pts); return x => f.w * x + f.b; })() },
+      { name: 'Absolute (linear)', link: 'linear', pred: (() => { const f = fitQuantile(pts, 0.5); return x => f.w * x + f.b; })() },
+      { name: `Huber (δ=${fmt(delta, 1)})`, link: 'linear', pred: (() => { const f = fitHuber(pts, delta); return x => f.w * x + f.b; })() },
+      { name: `Quantile (τ=${fmt(tau, 2)})`, link: 'linear', pred: (() => { const f = fitQuantile(pts, tau); return x => f.w * x + f.b; })() },
+      { name: 'Poisson (log link)', link: 'log', pred: (() => { const f = fitLogLink(pts, 1.0); return x => Math.exp(f.w * x + f.b); })() },
+      { name: `Tweedie (p=${fmt(pTw, 2)}, log link)`, link: 'log', pred: (() => { const f = fitLogLink(pts, pTw); return x => Math.exp(f.w * x + f.b); })() }
+    ];
+
+    const scores = models.map(m => {
+      const preds = pts.map(([x]) => m.pred(x));
+      const allPos = preds.every(v => v > 0);
+      const rmse = Math.sqrt(mean(pts.map(([, y], i) => (y - preds[i]) ** 2)));
+      const mae = mean(pts.map(([, y], i) => Math.abs(y - preds[i])));
+      const hub = mean(pts.map(([, y], i) => lossEval('huber', y, preds[i], { delta })));
+      const qnt = mean(pts.map(([, y], i) => lossEval('quant', y, preds[i], { tau })));
+      const pois = allPos ? mean(pts.map(([, y], i) => lossEval('pois', y, preds[i], {}))) : NaN;
+      const twd = allPos ? mean(pts.map(([, y], i) => lossEval('tweedie', y, preds[i], { power: pTw }))) : NaN;
+      return { name: m.name, link: m.link, vals: [rmse, mae, hub, qnt, pois, twd], allPos, minPred: Math.min(...preds) };
+    });
+
+    const colMins = Array.from({ length: 6 }, (_, c) => {
+      const finite = scores.map(s => s.vals[c]).filter(Number.isFinite);
+      return finite.length ? Math.min(...finite) : Infinity;
+    });
+    const bestModel = c => {
+      let idx = -1, best = Infinity;
+      scores.forEach((s, i) => { if (Number.isFinite(s.vals[c]) && s.vals[c] < best) { best = s.vals[c]; idx = i; } });
+      return scores[idx];
+    };
+
+    text('result-matrix-caption', `Training error on ${ds.name} (${n} rows). Bold green = lowest score in column.`);
+    const tbl = document.createElement('table');
+    const head = tbl.createTHead().insertRow();
+    ['Model', 'RMSE', 'MAE', 'Huber', 'Pinball', 'Poisson deviance', 'Tweedie deviance'].forEach(c => {
+      const th = document.createElement('th'); th.scope = 'col'; th.textContent = c; head.append(th);
+    });
+    const body = tbl.createTBody();
+    scores.forEach(s => {
+      const tr = body.insertRow();
+      tr.insertCell().textContent = s.name;
+      s.vals.forEach((v, c) => {
+        const td = tr.insertCell();
+        if (!Number.isFinite(v)) {
+          td.textContent = '— (≤ 0)';
+          td.className = 'na-cell';
+        } else {
+          td.textContent = fmt(v, 3);
+          if (Math.abs(v - colMins[c]) <= 1e-9) td.className = 'best-cell';
+        }
+      });
+    });
+    $('result-matrix').replaceChildren(tbl);
+
+    const bestRmse = bestModel(0), bestMae = bestModel(1), bestPois = bestModel(4), bestTw = bestModel(5);
+    const sqNeg = !scores[0].allPos;
+    const msgParts = [
+      `On ${ds.name}, lowest RMSE goes to ${bestRmse.name} (${fmt(bestRmse.vals[0], 3)}) and lowest MAE goes to ${bestMae.name} (${fmt(bestMae.vals[1], 3)}).`
+    ];
+    if (sqNeg) {
+      msgParts.push(`Linear squared error predicts down to ${fmt(scores[0].minPred, 2)} ${ds.unit} (so log-based deviances are undefined), while ${bestPois.name} (${fmt(bestPois.vals[4], 3)}) and ${bestTw.name} (${fmt(bestTw.vals[5], 3)}) keep every prediction positive and achieve the lowest Poisson and Tweedie deviances.`);
+    } else {
+      msgParts.push(`Lowest Poisson deviance is ${bestPois.name} (${fmt(bestPois.vals[4], 3)}) and lowest Tweedie deviance is ${bestTw.name} (${fmt(bestTw.vals[5], 3)}), because a straight line matches this linear trend better than an exponential curve.`);
+    }
+    text('result-takeaway', msgParts.join(' '));
+  }
+
+  function renderAllThemeAware() {
+    renderSectionData();
+    renderDist();
+    renderCurves();
+    renderOutlierAndSurfaces();
+    renderGD();
+    renderQBand();
+    renderLogLinks();
+    updateSurfaceLegend();
+  }
+  themeListeners.push(renderAllThemeAware);
+
+  // Initial renders & responsive redraw on resize.
+  buildDistSliders();
+  renderSectionData();
+  renderDist();
+  renderCurves();
+  renderOutlierAndSurfaces();
+  gdRateSlider.set(gdRecommendedRate());
+  gdReset();
+  renderQBand();
+  renderLogLinks();
+  renderResult();
+
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      renderSectionData();
+      renderDist();
+      renderCurves();
+      renderOutlierPlotAndTable();
+      if (force2DSurfaces || !surfLeft.is3DReady()) renderSurfacesOnly();
+      renderGD();
+      renderQBand();
+      renderLogLinks();
+    }, 100);
+  });
+});
+</script>
+</body>
+</html>

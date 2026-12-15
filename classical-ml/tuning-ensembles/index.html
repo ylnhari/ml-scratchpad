@@ -1,0 +1,2125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore hyperparameter heat maps, step through grid, random and Gaussian-process search with expected improvement, stop bad trials early with successive halving, combine diverse models via averaging, bagging and out-of-fold stacking, and check everything on an untouched test set.">
+  <title>Tuning and combining models · Classical ML</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../shared.css">
+  <script src="../shared.js" defer></script>
+  <style>
+    /* Keep all five sections consistent with the series layout */
+    #training { padding-top:40px }
+    #training h2 { font-size:29px }
+    #training .intro { max-width:70ch; margin-bottom:24px }
+    .spaced { margin-top:18px }
+    .compact-note { margin-bottom:0 }
+    .control-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 18px; margin-bottom:16px }
+    .control-group { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px }
+    .control-label { font-size:13px; color:var(--muted) }
+    select { max-width:100%; min-width:0 }
+
+    .segmented { display:flex; flex-wrap:wrap; gap:6px }
+    .segmented button { min-height:38px; padding:6px 12px; font-size:13px; border-radius:8px; background:var(--surface-2); border-color:var(--line) }
+    .segmented button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent) }
+
+    .grid-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px }
+    .mini-card { border:1px solid var(--line); border-radius:12px; padding:16px; background:var(--surface-2); min-width:0 }
+    .mini-card h4 { margin:0 0 8px; font:700 16px/1.2 var(--f-display); letter-spacing:-.015em }
+
+    .scroll-table { max-height:330px }
+    .scroll-table thead th { position:sticky; top:0; background:var(--surface); z-index:1 }
+    .table-caption { margin:0 0 8px }
+    .wide-table table { width:100% }
+    .model-sub { display:block; font:400 11px/1.3 var(--f-body); color:var(--muted) }
+
+    .split-strip { display:grid; grid-template-columns:120fr 50fr 70fr; gap:4px; margin:16px 0 8px }
+    .split-strip span { height:18px; border-radius:4px }
+    .split-train { background:var(--accent) }
+    .split-val { background:var(--ok) }
+    .split-test { background:var(--ink); opacity:.72 }
+    .ok-key { background:var(--ok) }
+    .bad-key { background:var(--bad) }
+    .test-key { background:var(--ink); opacity:.72 }
+    .muted-key { background:var(--idle) }
+    .dash-key { background:repeating-linear-gradient(to right,var(--ink) 0 5px,transparent 5px 8px) }
+    .ring-key { width:10px; height:10px; display:inline-block; border:2px solid var(--ok); border-radius:50%; background:var(--surface) }
+    .best-ring-key { width:10px; height:10px; display:inline-block; border:2px solid var(--bad); border-radius:50%; background:var(--surface) }
+
+    /* Interactive 7x7 tuning heatmap */
+    .heat-frame { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 10px; align-items:center; margin-top:10px }
+    .heat-y-axis { display:grid; grid-template-rows:repeat(7,1fr); gap:4px; text-align:right; font:11px var(--f-mono); color:var(--muted); height:100% }
+    .heat-y-axis span { display:flex; align-items:center; justify-content:flex-end }
+    .heat-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
+    .heat-cell { min-height:44px; padding:2px; border:1px dashed var(--line); border-radius:7px; background:var(--surface-2); color:var(--ink); font:600 11px/1.1 var(--f-mono); font-variant-numeric:tabular-nums; display:grid; place-items:center; transition:border-color .12s ease }
+    .heat-row { display:contents }
+    .heat-cell.tried { border-style:solid }
+    .heat-cell.active { outline:2.5px solid var(--ink); outline-offset:1px; z-index:1 }
+    .heat-cell.best { box-shadow:inset 0 0 0 2px var(--ok) }
+    .heat-x-axis { grid-column:2; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; font:11px var(--f-mono); color:var(--muted) }
+    .heat-axis-cap { text-align:center; font:12px var(--f-body); color:var(--ink); margin-top:4px }
+    .heat-y-title { font:12px var(--f-body); color:var(--ink); margin:8px 0 0 }
+    .heat-ramp { display:inline-block; width:84px; height:9px; background:linear-gradient(to right,color-mix(in srgb,var(--ok) 48%,var(--surface)),color-mix(in srgb,var(--accent) 42%,var(--surface)),color-mix(in srgb,var(--bad) 45%,var(--surface))); border:1px solid var(--line); border-radius:2px; vertical-align:middle; margin-right:6px }
+
+    /* Bar comparisons & correlation matrix */
+    .compare-bars { display:grid; gap:11px; margin-top:12px }
+    .bar-row { display:grid; grid-template-columns:155px minmax(0,1fr) 74px; gap:10px; align-items:center; font-size:13px }
+    .bar-track { height:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:999px; overflow:hidden }
+    .bar-fill { height:100%; border-radius:999px; background:var(--accent) }
+    .bar-val { text-align:right; font:600 12px var(--f-mono); font-variant-numeric:tabular-nums; white-space:nowrap }
+
+    .corr-matrix { width:100%; border-collapse:separate; border-spacing:4px; font:600 12px var(--f-mono) }
+    .corr-matrix th { border:0; font:500 12px var(--f-body); color:var(--muted); padding:6px 4px; text-align:center }
+    .corr-matrix th:first-child { text-align:right }
+    .corr-matrix td { border:1px solid var(--line); border-radius:8px; padding:12px 6px; text-align:center; color:var(--ink) }
+
+    .sliders-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 20px; margin:16px 0 }
+    .fold-strip { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:12px 0 }
+    .fold-pill { padding:8px 6px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); font:600 11px var(--f-mono); text-align:center }
+    .fold-pill.oof { background:var(--accent-soft); border-color:var(--accent); color:var(--accent) }
+    .fold-pill.leak { background:color-mix(in srgb,var(--bad) 13%,var(--surface)); border-color:var(--bad); color:var(--bad) }
+
+    .checklist { list-style:none; padding:0; margin:16px 0 0; display:grid; gap:12px }
+    .checklist li { display:flex; align-items:flex-start; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); font-size:14px; line-height:1.5 }
+    .check-badge { flex-shrink:0; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; background:var(--ok); color:var(--on-accent); font:700 13px var(--f-mono); margin-top:1px }
+    .result-card { border-color:var(--accent) }
+    .next-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+    .table-wrap:focus-visible { outline:3px solid var(--accent) }
+
+    @media (max-width:1050px) {
+      .grid-3, .sliders-3 { grid-template-columns:1fr }
+    }
+    @media (max-width:720px) {
+      .scroll-table { max-height:260px }
+      .bar-row { grid-template-columns:110px minmax(0,1fr) 64px; gap:8px; font-size:12px }
+      .heat-cell { min-height:36px; font-size:10px }
+      .heat-y-axis, .heat-x-axis { font-size:10px }
+      .fold-strip { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px }
+      .fold-pill { font-size:10px; padding:6px 2px }
+      .compact-table table { font-size:10.5px }
+      .compact-table th, .compact-table td { padding:6px 3px }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      html { scroll-behavior:auto }
+      *,*::before,*::after { animation:none !important; transition:none !important }
+    }
+  </style>
+</head>
+<body>
+<a class="skip" href="#data">Skip to the lesson</a>
+<div class="shell">
+  <header class="masthead">
+    <span class="series">ML Scratchpad / Classical ML</span>
+    <label class="theme-control"><span>Theme</span><select id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  </header>
+
+  <div class="lesson-layout">
+    <nav class="rail" aria-label="Lesson steps">
+      <p>In this lesson</p>
+      <ol>
+        <li><a href="#data" aria-current="step"><b>01</b> Data</a></li>
+        <li><a href="#model"><b>02</b> Tuning</a></li>
+        <li><a href="#loss"><b>03</b> Search</a></li>
+        <li><a href="#training"><b>04</b> Ensembling</a></li>
+        <li><a href="#result"><b>05</b> Result</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <div class="hero">
+        <p class="eyebrow">Tuning &amp; ensembles · Lesson 11</p>
+        <h1>Tune carefully.<br>Combine wisely.</h1>
+        <p>Search settings without chasing noise, blend models that disagree, and trust only an untouched test set.</p>
+      </div>
+      <noscript><p>Enable JavaScript to run hyperparameter searches, build ensembles, and view the live results.</p></noscript>
+
+      <!-- 01 DATA -->
+      <section id="data" aria-labelledby="data-title">
+        <div class="section-heading"><span class="number">01</span><h2 id="data-title">Split the data and meet three base models.</h2></div>
+        <p class="intro" id="data-intro"></p>
+
+        <div class="card">
+          <div class="control-bar" style="margin-bottom:8px">
+            <h3 style="margin:0">Three-way split: train, validation, and an untouched test vault</h3>
+            <label class="control-label">Table filter
+              <select id="data-filter">
+                <option value="all">All 240 rows</option>
+                <option value="train">Training (120)</option>
+                <option value="val">Validation (50)</option>
+                <option value="test">Test vault (70)</option>
+              </select>
+            </label>
+          </div>
+          <div class="split-strip" aria-hidden="true">
+            <span class="split-train"></span>
+            <span class="split-val"></span>
+            <span class="split-test"></span>
+          </div>
+          <div class="legend">
+            <span><i class="dot"></i><span id="split-train-label"></span></span>
+            <span><i class="dot ok-key"></i><span id="split-val-label"></span></span>
+            <span><i class="dot test-key"></i><span id="split-test-label"></span></span>
+          </div>
+          <div class="grid plot-table" style="margin-top:14px">
+            <figure>
+              <h3>Output against daily sunlight</h3>
+              <div id="data-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="dot"></i>Training days</span>
+                <span><i class="dot ok-key"></i>Validation days</span>
+              </figcaption>
+              <p class="small compact-note">The 70 test rows stay sealed until Section 05. Error throughout this lesson is root mean squared error in kilowatt-hours: smaller is better.</p>
+            </figure>
+            <div>
+              <p class="small table-caption" id="data-table-caption"></p>
+              <div class="table-wrap scroll-table compact-table" id="data-table" tabindex="0" role="region" aria-label="Solar panel daily observations"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card spaced">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Three simple models make different mistakes</h3>
+              <p class="small" style="margin:4px 0 0">Each model learns from the same 120 training days and is checked on the same 50 validation days.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Base model error plot view" id="base-view-group">
+              <button type="button" data-bview="residual" aria-pressed="true">Errors by sunlight</button>
+              <button type="button" data-bview="pred" aria-pressed="false">Predicted vs actual</button>
+            </div>
+          </div>
+          <div class="legend" id="base-stem-legend" style="margin-top:0;margin-bottom:14px">
+            <span><i class="dot"></i>Validation observation</span>
+            <span><i class="line-key" style="background:var(--muted)"></i>Error within 0.7 kWh</span>
+            <span><i class="line-key bad-key"></i>Error larger than 0.7 kWh</span>
+          </div>
+          <div class="grid-3">
+            <div class="mini-card">
+              <h4>Linear model</h4>
+              <div id="base-plot-0" class="plot"></div>
+              <p class="small" id="base-stat-0"></p>
+              <p class="small compact-note">Fits one flat plane: misses the curved wave and sudden hot-weather drop.</p>
+            </div>
+            <div class="mini-card">
+              <h4>Decision tree</h4>
+              <div id="base-plot-1" class="plot"></div>
+              <p class="small" id="base-stat-1"></p>
+              <p class="small compact-note">Axis-aligned boxes: catches sharp thresholds, leaves stair-step errors on smooth slopes.</p>
+            </div>
+            <div class="mini-card">
+              <h4>Nearest neighbours</h4>
+              <div id="base-plot-2" class="plot"></div>
+              <p class="small" id="base-stat-2"></p>
+              <p class="small compact-note">Averages 6 nearby days: bends smoothly, wobbles around noisy neighbours.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 WHAT TUNING CHANGES -->
+      <section id="model" aria-labelledby="model-title">
+        <div class="section-heading"><span class="number">02</span><h2 id="model-title">What tuning changes.</h2></div>
+        <p class="intro">Now take boosted trees (30 shallow trees). Tune two settings — <strong>learning rate</strong> and <strong>leaf penalty</strong> — and watch the validation score heat map fill in as points are tried.</p>
+
+        <div class="card">
+          <div class="control-bar">
+            <div class="controls">
+              <div id="tune-controls" class="controls"></div>
+              <button type="button" id="tune-fill">Fill whole map</button>
+              <button type="button" id="tune-best">Jump to best tried</button>
+            </div>
+            <dl class="metric-row" style="margin:0">
+              <div class="metric"><dt>Tried</dt><dd id="tune-tried-count"></dd></div>
+              <div class="metric"><dt>Current validation error</dt><dd id="tune-cur-err"></dd></div>
+              <div class="metric"><dt>Best validation error</dt><dd id="tune-best-err"></dd></div>
+            </dl>
+          </div>
+
+          <div class="sliders">
+            <div id="tune-lr-host"></div>
+            <div id="tune-lam-host"></div>
+          </div>
+
+          <div class="grid">
+            <div>
+              <h3 style="margin-top:0">Validation score heat map (click any cell to try it)</h3>
+              <p class="heat-y-title">Leaf penalty (leaf shrinkage)</p>
+              <div class="heat-frame">
+                <div class="heat-y-axis" id="heat-y-axis"></div>
+                <div class="heat-grid" id="tune-heatmap" role="grid" aria-label="Validation error heat map over learning rate and leaf penalty"></div>
+                <div class="heat-x-axis" id="heat-x-axis"></div>
+              </div>
+              <p class="heat-axis-cap">Learning rate (step size per tree)</p>
+              <div class="legend" style="margin-bottom:0">
+                <span><i class="heat-ramp"></i>Lower error (green) → higher error (red)</span>
+                <span><i class="ring-key"></i>Best tried</span>
+              </div>
+            </div>
+
+            <div>
+              <h3 style="margin-top:0">What these settings change during boosting</h3>
+              <div id="tune-curve-plot" class="plot"></div>
+              <div class="legend">
+                <span><i class="line-key" style="background:var(--accent)"></i>Training error</span>
+                <span><i class="line-key"></i>Validation error</span>
+              </div>
+              <p class="status" id="tune-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 SEARCH METHODS -->
+      <section id="loss" aria-labelledby="loss-title">
+        <div class="section-heading"><span class="number">03</span><h2 id="loss-title">Search smarter, and stop bad trials early.</h2></div>
+        <p class="intro">Instead of testing every corner by hand, compare grid search, random search, and live Gaussian-process Bayesian optimisation on the same 25-trial budget.</p>
+
+        <!-- Search race -->
+        <div class="card">
+          <div class="control-bar">
+            <div class="controls">
+              <div id="search-controls" class="controls"></div>
+              <button type="button" id="search-finish">Run to trial 25</button>
+              <button type="button" id="search-reseed">New random draw</button>
+            </div>
+            <div class="live-step">
+              <span>Trial <strong id="search-trial-num"></strong></span>
+              <span>Grid <strong id="search-best-grid"></strong></span>
+              <span>Random <strong id="search-best-rand"></strong></span>
+              <span>Bayesian <strong id="search-best-gp"></strong></span>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <figure class="mini-card">
+              <h4>Grid search (5 × 5)</h4>
+              <div id="search-map-grid" class="plot"></div>
+              <figcaption>Walks column by column through fixed grid coordinates.</figcaption>
+            </figure>
+            <figure class="mini-card">
+              <h4>Random search</h4>
+              <div id="search-map-rand" class="plot"></div>
+              <figcaption>Draws independent pairs across the square.</figcaption>
+            </figure>
+            <figure class="mini-card">
+              <h4>Bayesian (Gaussian process)</h4>
+              <div id="search-map-gp" class="plot"></div>
+              <figcaption>Shading = expected improvement; picks the top score live.</figcaption>
+            </figure>
+          </div>
+          <div class="legend" style="margin-top:10px;margin-bottom:0">
+            <span><i class="dot"></i>Tried setting</span>
+            <span><i class="ring-key" style="border-color:var(--ink)"></i>Latest trial</span>
+            <span><i class="ring-key"></i>Best tried so far</span>
+          </div>
+
+          <div class="grid spaced">
+            <figure>
+              <h3>Best validation error against number of trials</h3>
+              <div id="search-curve-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="line-key" style="background:var(--muted)"></i>Grid</span>
+                <span><i class="line-key" style="background:var(--accent)"></i>Random</span>
+                <span><i class="line-key"></i>Bayesian (Gaussian process)</span>
+              </figcaption>
+            </figure>
+            <div>
+              <h3 style="margin-top:0">How the expected-improvement rule picks the next point</h3>
+              <p class="small">After 3 starting points, the Gaussian process estimates both predicted error and uncertainty across a 21 × 21 candidate grid, then evaluates the point with the highest expected improvement below the current best.</p>
+              <div class="formula" id="gp-formula"></div>
+              <p class="status" id="search-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Important vs unimportant parameter -->
+        <div class="card spaced">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Important vs unimportant settings: why random usually beats grid</h3>
+              <p class="small" style="margin:4px 0 0">Varying <strong>learning rate</strong> changes validation error sharply; varying <strong>minimum split gain</strong> in this range barely moves it. Random search always probes more distinct learning rates.</p>
+            </div>
+            <button type="button" id="imp-reseed">Try another random draw</button>
+          </div>
+          <div class="grid">
+            <figure>
+              <h4>4 × 4 Grid (16 trials → 4 distinct learning rates)</h4>
+              <div id="imp-grid-top" class="plot"></div>
+              <div id="imp-grid-plot" class="plot"></div>
+              <figcaption id="imp-grid-cap"></figcaption>
+            </figure>
+            <figure>
+              <h4>Random (16 trials → 16 distinct learning rates)</h4>
+              <div id="imp-rand-top" class="plot"></div>
+              <div id="imp-rand-plot" class="plot"></div>
+              <figcaption id="imp-rand-cap"></figcaption>
+            </figure>
+          </div>
+          <div class="legend" style="margin-bottom:6px">
+            <span><i class="heat-ramp"></i>Lower error (green) → higher error (red)</span>
+            <span><i class="dot" style="background:var(--muted)"></i>Grid trials</span>
+            <span><i class="dot"></i>Random trials</span>
+            <span><i class="ring-key"></i>Best on this draw</span>
+          </div>
+          <p class="small compact-note" id="imp-note"></p>
+        </div>
+
+        <!-- Successive halving -->
+        <div class="card spaced">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Early stopping of bad trials: successive halving</h3>
+              <p class="small" style="margin:4px 0 0">Start 12 trials with a small budget of 4 trees. Drop the worst half at each checkpoint so compute concentrates on the winners.</p>
+            </div>
+            <div class="controls" id="sh-controls"></div>
+          </div>
+          <div class="grid">
+            <figure>
+              <div id="sh-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="line-key"></i>Surviving trials</span>
+                <span><i class="line-key" style="background:var(--muted)"></i>Stopped early</span>
+                <span><i class="dot bad-key"></i>Eliminated checkpoint</span>
+              </figcaption>
+            </figure>
+            <div>
+              <h3 style="margin-top:0">Tree fits used</h3>
+              <div id="sh-bars" class="compare-bars"></div>
+              <div class="formula" id="sh-summary"></div>
+              <p class="status" id="sh-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 ENSEMBLING -->
+      <section id="training" aria-labelledby="training-title">
+        <div class="section-heading"><span class="number">04</span><h2 id="training-title">Combine models that make different mistakes.</h2></div>
+        <p class="intro">Averaging reduces error when models disagree, bagging shrinks variance as trees are added, and out-of-fold stacking avoids memorizing training mistakes.</p>
+
+        <!-- Error correlation -->
+        <div class="card">
+          <h3>Why low error correlation helps</h3>
+          <div class="grid">
+            <div>
+              <p class="small">Correlation between validation errors of our three base models (1.0 means identical mistakes; lower means independent mistakes that cancel when averaged):</p>
+              <div id="corr-table-wrap"></div>
+              <div class="formula" id="corr-formula"></div>
+            </div>
+            <div>
+              <h4 style="margin:0 0 6px;font:700 16px/1.2 var(--f-display)">Similar pair vs diverse pair (validation error)</h4>
+              <div id="corr-pair-bars" class="compare-bars"></div>
+              <p class="small" id="corr-note" style="margin-top:12px;margin-bottom:0"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Averaging and weighted averaging -->
+        <div class="card spaced">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Simple and weighted averaging</h3>
+              <p class="small" style="margin:4px 0 0">Blend the three base models. Weights normalize automatically to sum to 100%.</p>
+            </div>
+            <div class="segmented" id="blend-presets">
+              <button type="button" data-preset="equal" aria-pressed="true">Equal average</button>
+              <button type="button" data-preset="best" aria-pressed="false">Best validation weights</button>
+              <button type="button" data-preset="lin" aria-pressed="false">Linear only</button>
+              <button type="button" data-preset="tree" aria-pressed="false">Tree only</button>
+              <button type="button" data-preset="knn" aria-pressed="false">Nearest neighbour only</button>
+            </div>
+          </div>
+          <div class="sliders-3">
+            <div id="w-lin-host"></div>
+            <div id="w-tree-host"></div>
+            <div id="w-knn-host"></div>
+          </div>
+          <div class="grid">
+            <figure>
+              <div id="blend-plot" class="plot"></div>
+              <figcaption>Validation days: actual energy output vs your weighted blend. Closer to the dashed diagonal means smaller mistakes.</figcaption>
+            </figure>
+            <div>
+              <dl class="metric-row" style="margin-top:0">
+                <div class="metric"><dt>Active shares</dt><dd id="blend-shares" style="font-size:17px"></dd></div>
+                <div class="metric"><dt>Blend validation error</dt><dd id="blend-val-err"></dd></div>
+              </dl>
+              <div id="blend-bars" class="compare-bars"></div>
+              <p class="status" id="blend-status" role="status"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bagging -->
+        <div class="card spaced">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Bagging: prediction variance falls as trees are added</h3>
+              <p class="small" style="margin:4px 0 0">Train each tree on a random bootstrap draw (with replacement) of the 120 training days, then average their predictions.</p>
+            </div>
+            <div class="controls">
+              <div id="bag-controls" class="controls"></div>
+              <button type="button" id="bag-finish">Jump to 40 trees</button>
+            </div>
+          </div>
+          <div class="grid">
+            <figure>
+              <h4>Error and variance vs number of bagged trees</h4>
+              <div id="bag-curve-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="line-key"></i>Bagged validation error</span>
+                <span><i class="line-key" style="background:var(--accent)"></i>Bootstrap resampling variance (same 120 rows)</span>
+                <span><i class="line-key dash-key"></i>Average single tree error</span>
+              </figcaption>
+            </figure>
+            <figure>
+              <h4>Individual bootstrap trees vs bagged average</h4>
+              <div id="bag-slice-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="line-key" style="background:var(--muted)"></i>Single bootstrap trees</span>
+                <span><i class="line-key"></i>Bagged average (<span id="bag-count-label"></span>)</span>
+              </figcaption>
+            </figure>
+          </div>
+          <p class="status" id="bag-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <!-- Stacking -->
+        <div class="card spaced">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Stacking: out-of-fold predictions vs in-sample leak</h3>
+              <p class="small" style="margin:4px 0 0">A meta-model learns how to combine three base models: Linear, Nearest neighbours, and an overfit Deep tree (depth 7).</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Stacking training predictions mode" id="stack-mode-group">
+              <button type="button" data-smode="oof" aria-pressed="true">Out-of-fold (honest)</button>
+              <button type="button" data-smode="insample" aria-pressed="false">In-sample (leaked)</button>
+            </div>
+          </div>
+
+          <div class="fold-strip" id="stack-fold-strip"></div>
+
+          <div class="grid">
+            <div>
+              <h4>Weights learned by the meta-model</h4>
+              <div id="stack-weight-bars" class="compare-bars"></div>
+              <div class="formula" id="stack-formula"></div>
+              <p class="status" id="stack-status" role="status"></p>
+            </div>
+            <div>
+              <h4>Train vs validation error</h4>
+              <div id="stack-score-bars" class="compare-bars"></div>
+              <div id="stack-scatter-plot" class="plot" style="margin-top:14px"></div>
+              <p class="small compact-note" id="stack-caption"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 05 RESULT -->
+      <section id="result" aria-labelledby="result-title">
+        <div class="section-heading"><span class="number">05</span><h2 id="result-title">Check the untouched test set—and beware selection optimism.</h2></div>
+        <p class="intro">Now open the sealed 70-row test set. Picking the lowest validation score out of many trials picks up luck along with skill.</p>
+
+        <div class="card">
+          <div class="control-bar">
+            <div>
+              <h3 style="margin:0">Validation score vs test score across 48 hyperparameter trials</h3>
+              <p class="small" style="margin:4px 0 0">Each dot is one boosted-tree configuration. Notice where the validation winner lands relative to the diagonal.</p>
+            </div>
+            <div id="opt-trials-host" style="min-width:220px;flex:1;max-width:340px"></div>
+          </div>
+          <div class="grid">
+            <figure>
+              <div id="opt-plot" class="plot"></div>
+              <figcaption class="legend">
+                <span><i class="dot" style="background:var(--muted)"></i>Not yet searched</span>
+                <span><i class="dot"></i>Searched trials</span>
+                <span><i class="best-ring-key"></i>Validation winner</span>
+                <span><i class="line-key dash-key"></i>Test = validation</span>
+              </figcaption>
+            </figure>
+            <div>
+              <dl class="metric-row" style="margin-top:0">
+                <div class="metric"><dt>Winner validation error</dt><dd id="opt-win-val"></dd></div>
+                <div class="metric"><dt>Winner test error</dt><dd id="opt-win-test"></dd></div>
+                <div class="metric"><dt>Optimism gap</dt><dd id="opt-gap"></dd></div>
+              </dl>
+              <div class="formula" id="opt-summary"></div>
+              <p class="small compact-note" id="opt-noise-note"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card spaced result-card">
+          <h3>Final comparison across single, tuned, and ensembled models</h3>
+          <p class="small table-caption" id="result-table-caption"></p>
+          <div class="table-wrap wide-table compact-table" id="result-table" tabindex="0" role="region" aria-label="Validation and untouched test error across all models"></div>
+          <p class="small" id="result-note" style="margin-top:12px;margin-bottom:0"></p>
+          <ul class="checklist" aria-label="Three rules before shipping">
+            <li><span class="check-badge" aria-hidden="true">1</span><span><strong>Keep a test set untouched.</strong> Never use the final test split to pick hyperparameters, blend weights, or stacking models.</span></li>
+            <li><span class="check-badge" aria-hidden="true">2</span><span><strong>Stop when the gain is smaller than the noise.</strong> Small validation edges below the sampling uncertainty rarely hold up on new data.</span></li>
+            <li><span class="check-badge" aria-hidden="true">3</span><span><strong>Prefer the simpler model when close.</strong> A clean three-model average or single tuned model beats a brittle stack that gains almost nothing.</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <footer class="next">
+        <a href="../ranking/">← Learning to rank</a>
+        <div class="next-right">Explainability <span>coming next →</span></div>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  'use strict';
+  const { fmt, ticks, plot, slider, runner, table, colors, theme, rail } = MLLesson;
+  const $ = id => document.getElementById(id);
+  const text = (id, value) => { $(id).textContent = value; };
+  const fixed = (v, d = 3) => (Number.isFinite(v) ? v.toFixed(d) : '—');
+  const NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag, attrs = {}, content) => {
+    const n = document.createElementNS(NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+    if (content !== undefined) n.textContent = content;
+    return n;
+  };
+  const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+  const rmse = (ys, preds) => {
+    let s = 0;
+    for (let i = 0; i < ys.length; i++) s += (ys[i] - preds[i]) ** 2;
+    return Math.sqrt(s / ys.length);
+  };
+  const rmseSd = (ys, preds) => {
+    const n = ys.length;
+    const sq = ys.map((y, i) => (y - preds[i]) ** 2);
+    const m = mean(sq);
+    const v = sq.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, n - 1);
+    const seMse = Math.sqrt(v / n);
+    return seMse / (2 * Math.max(1e-6, Math.sqrt(m)));
+  };
+  const pairedRmseDiffSe = (ys, pa, pb) => {
+    const n = ys.length;
+    const da = ys.map((y, i) => (y - pa[i]) ** 2);
+    const db = ys.map((y, i) => (y - pb[i]) ** 2);
+    const ra = Math.sqrt(mean(da)), rb = Math.sqrt(mean(db));
+    const diffs = da.map((a, i) => a - db[i]);
+    const md = mean(diffs);
+    const vd = diffs.reduce((acc, d) => acc + (d - md) ** 2, 0) / Math.max(1, n - 1);
+    return Math.sqrt(vd / n) / Math.max(1e-6, ra + rb);
+  };
+  const drawRing = (p, xVal, yVal, color, radius = 6.5, label = '') => {
+    const marks = p.svg.lastElementChild;
+    const c = svgEl('circle', {
+      cx: p.X(xVal), cy: p.Y(yVal), r: radius,
+      fill: 'none', stroke: color, 'stroke-width': 2.2
+    });
+    if (label) c.append(svgEl('title', {}, label));
+    marks.append(c);
+  };
+  const pearson = (a, b) => {
+    const ma = mean(a), mb = mean(b);
+    let num = 0, da = 0, db = 0;
+    for (let i = 0; i < a.length; i++) {
+      const xa = a[i] - ma, xb = b[i] - mb;
+      num += xa * xb; da += xa * xa; db += xb * xb;
+    }
+    return num / (Math.sqrt(da * db) || 1);
+  };
+
+  function parseRgb(str) {
+    const s = (str || '').trim();
+    if (s.startsWith('#')) {
+      const h = s.slice(1);
+      const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+      return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+    }
+    const m = s.match(/\d+/g);
+    return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
+  }
+  function mixRgb(a, b, t) {
+    const u = Math.max(0, Math.min(1, t));
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)}, ${Math.round(a[1] + (b[1] - a[1]) * u)}, ${Math.round(a[2] + (b[2] - a[2]) * u)})`;
+  }
+
+  theme($('theme'));
+  rail(document.querySelector('.rail'));
+
+  // ---------------- Deterministic RNG & Dataset (240 rows) ----------------
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function randNormal(rng) {
+    const u1 = Math.max(1e-9, rng()), u2 = rng();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+
+  const rng = makeRng(1103);
+  const N = 240;
+  const allRows = Array.from({ length: N }, (_, i) => {
+    const sun = +(1.0 + 9.0 * rng()).toFixed(2);
+    const temp = +(10.0 + 32.0 * rng()).toFixed(1);
+    const humid = +(20.0 + 70.0 * rng()).toFixed(1);
+    const heatDrop = temp > 31.0 ? -1.05 : 0.0;
+    const trueY = 5.8 + 0.45 * sun - 0.025 * temp - 0.014 * humid + heatDrop
+      + 0.75 * Math.sin((sun - 1.0) / 1.7) * Math.cos((temp - 22.0) / 7.5)
+      + (sun > 5.5 && humid < 55.0 ? 0.55 : 0.0);
+    const y = +(trueY + 0.36 * randNormal(rng)).toFixed(2);
+    return { id: i + 1, x: [sun, temp, humid], y, split: 'train' };
+  });
+
+  const shuffled = Array.from({ length: N }, (_, i) => i);
+  for (let i = N - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const trainRows = shuffled.slice(0, 120).map(i => { allRows[i].split = 'train'; return allRows[i]; });
+  const valRows = shuffled.slice(120, 170).map(i => { allRows[i].split = 'val'; return allRows[i]; });
+  const testRows = shuffled.slice(170).map(i => { allRows[i].split = 'test'; return allRows[i]; });
+  const yTrain = trainRows.map(r => r.y);
+  const yVal = valRows.map(r => r.y);
+  const yTest = testRows.map(r => r.y);
+
+  // ---------------- Core Learners ----------------
+  function solveLinearSystem(X, y, ridge = 1e-4, penalizeFrom = 1) {
+    const n = X.length, p = X[0].length;
+    const A = Array.from({ length: p }, () => new Float64Array(p + 1));
+    for (let i = 0; i < n; i++) {
+      const xi = X[i], yi = y[i];
+      for (let a = 0; a < p; a++) {
+        A[a][p] += xi[a] * yi;
+        for (let b = 0; b < p; b++) A[a][b] += xi[a] * xi[b];
+      }
+    }
+    for (let a = penalizeFrom; a < p; a++) A[a][a] += ridge;
+    for (let col = 0; col < p; col++) {
+      let piv = col;
+      for (let r = col + 1; r < p; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+      if (piv !== col) [A[col], A[piv]] = [A[piv], A[col]];
+      const diag = Math.abs(A[col][col]) > 1e-12 ? A[col][col] : 1e-12;
+      for (let r = col + 1; r < p; r++) {
+        const f = A[r][col] / diag;
+        for (let c = col; c <= p; c++) A[r][c] -= f * A[col][c];
+      }
+    }
+    const w = new Array(p).fill(0);
+    for (let r = p - 1; r >= 0; r--) {
+      let s = A[r][p];
+      for (let c = r + 1; c < p; c++) s -= A[r][c] * w[c];
+      w[r] = s / (Math.abs(A[r][r]) > 1e-12 ? A[r][r] : 1e-12);
+    }
+    return w;
+  }
+
+  function fitLinear(sub) {
+    const w = solveLinearSystem(sub.map(r => [1, r.x[0], r.x[1], r.x[2]]), sub.map(r => r.y), 1e-4);
+    return x => w[0] + w[1] * x[0] + w[2] * x[1] + w[3] * x[2];
+  }
+
+  function fitKnn(sub, k = 6) {
+    const ms = [0, 1, 2].map(f => mean(sub.map(r => r.x[f])));
+    const ss = [0, 1, 2].map(f => Math.sqrt(mean(sub.map(r => (r.x[f] - ms[f]) ** 2))) || 1);
+    const pts = sub.map(r => ({ z: [0, 1, 2].map(f => (r.x[f] - ms[f]) / ss[f]), y: r.y }));
+    return x => {
+      const zx = [0, 1, 2].map(f => (x[f] - ms[f]) / ss[f]);
+      const dists = pts.map(p => ({ d: (zx[0] - p.z[0]) ** 2 + (zx[1] - p.z[1]) ** 2 + (zx[2] - p.z[2]) ** 2, y: p.y }));
+      dists.sort((a, b) => a.d - b.d);
+      let s = 0;
+      for (let i = 0; i < k; i++) s += dists[i].y;
+      return s / k;
+    };
+  }
+
+  function makeOrders(sub) {
+    const n = sub.length;
+    const base = Array.from({ length: n }, (_, i) => i);
+    return [0, 1, 2].map(f => Int32Array.from(base.slice().sort((a, b) => sub[a].x[f] - sub[b].x[f])));
+  }
+  const trainOrders = makeOrders(trainRows);
+  const splitSide = new Uint8Array(trainRows.length);
+
+  function fitTreeFast(sub, orders, ys, { maxDepth = 4, minLeaf = 5, lam = 0, minGain = 0 } = {}) {
+    function build(ord, depth, tot) {
+      const n = ord[0].length;
+      const val = tot / (n + lam);
+      if (depth >= maxDepth || n < 2 * minLeaf) return { leaf: true, val };
+      const base = (tot * tot) / (n + lam);
+      let bestGain = minGain + 1e-9, bestF = -1, bestPos = -1, bestTh = 0, bestLs = 0;
+      for (let f = 0; f < 3; f++) {
+        const of = ord[f];
+        let ls = 0;
+        for (let i = 0; i < n - 1; i++) {
+          const a = of[i], b = of[i + 1];
+          ls += ys[a];
+          const nl = i + 1, nr = n - nl;
+          if (nl < minLeaf || nr < minLeaf) continue;
+          const xa = sub[a].x[f], xb = sub[b].x[f];
+          if (xa === xb) continue;
+          const rs = tot - ls;
+          const g = 0.5 * ((ls * ls) / (nl + lam) + (rs * rs) / (nr + lam) - base);
+          if (g > bestGain) { bestGain = g; bestF = f; bestPos = nl; bestTh = 0.5 * (xa + xb); bestLs = ls; }
+        }
+      }
+      if (bestF < 0) return { leaf: true, val };
+      const splitOrd = ord[bestF];
+      for (let i = 0; i < bestPos; i++) splitSide[splitOrd[i]] = 0;
+      for (let i = bestPos; i < n; i++) splitSide[splitOrd[i]] = 1;
+      const ordL = [0, 1, 2].map(() => new Int32Array(bestPos));
+      const ordR = [0, 1, 2].map(() => new Int32Array(n - bestPos));
+      for (let f = 0; f < 3; f++) {
+        const src = ord[f], dl = ordL[f], dr = ordR[f];
+        let pl = 0, pr = 0;
+        for (let i = 0; i < n; i++) {
+          const id = src[i];
+          if (splitSide[id] === 0) dl[pl++] = id;
+          else dr[pr++] = id;
+        }
+      }
+      return { leaf: false, f: bestF, th: bestTh, left: build(ordL, depth + 1, bestLs), right: build(ordR, depth + 1, tot - bestLs) };
+    }
+    let rootTot = 0;
+    const n0 = orders[0].length;
+    for (let i = 0; i < n0; i++) rootTot += ys[orders[0][i]];
+    const root = build(orders, 0, rootTot);
+    return x => {
+      let c = root;
+      while (!c.leaf) c = x[c.f] <= c.th ? c.left : c.right;
+      return c.val;
+    };
+  }
+
+  function fitTree(sub, opts) {
+    return fitTreeFast(sub, sub === trainRows ? trainOrders : makeOrders(sub), sub.map(r => r.y), opts);
+  }
+
+  const BOOST_ROUNDS = 30;
+  function fitBoost(lr, lam, { rounds = BOOST_ROUNDS, maxDepth = 2, minLeaf = 4, minGain = 0 } = {}) {
+    const f0 = mean(yTrain);
+    const pTr = new Float64Array(trainRows.length).fill(f0);
+    const pVa = new Float64Array(valRows.length).fill(f0);
+    const pTe = new Float64Array(testRows.length).fill(f0);
+    const res = new Float64Array(trainRows.length);
+    const histTr = new Array(rounds), histVa = new Array(rounds), histTe = new Array(rounds);
+    for (let m = 0; m < rounds; m++) {
+      for (let i = 0; i < trainRows.length; i++) res[i] = yTrain[i] - pTr[i];
+      const t = fitTreeFast(trainRows, trainOrders, res, { maxDepth, minLeaf, lam, minGain });
+      for (let i = 0; i < trainRows.length; i++) pTr[i] += lr * t(trainRows[i].x);
+      for (let i = 0; i < valRows.length; i++) pVa[i] += lr * t(valRows[i].x);
+      for (let i = 0; i < testRows.length; i++) pTe[i] += lr * t(testRows[i].x);
+      histTr[m] = rmse(yTrain, pTr);
+      histVa[m] = rmse(yVal, pVa);
+      histTe[m] = rmse(yTest, pTe);
+    }
+    return { histTr, histVa, histTe, trainErr: histTr[rounds - 1], valErr: histVa[rounds - 1], testErr: histTe[rounds - 1], vaPred: Array.from(pVa) };
+  }
+
+  // ---------------- Base models & Section 01 ----------------
+  const linModel = fitLinear(trainRows);
+  const treeModel = fitTree(trainRows, { maxDepth: 4, minLeaf: 5 });
+  const knnModel = fitKnn(trainRows, 6);
+  const knn7Model = fitKnn(trainRows, 7);
+  const deepTreeModel = fitTree(trainRows, { maxDepth: 7, minLeaf: 2 });
+
+  const baseModels = [
+    { name: 'Linear model', fn: linModel },
+    { name: 'Decision tree', fn: treeModel },
+    { name: 'Nearest neighbours', fn: knnModel }
+  ].map(m => ({
+    ...m,
+    trPred: trainRows.map(r => m.fn(r.x)),
+    vaPred: valRows.map(r => m.fn(r.x)),
+    tePred: testRows.map(r => m.fn(r.x)),
+  })).map(m => ({
+    ...m,
+    trErr: rmse(yTrain, m.trPred),
+    vaErr: rmse(yVal, m.vaPred),
+    teErr: rmse(yTest, m.tePred),
+    vaRes: m.vaPred.map((p, i) => p - yVal[i])
+  }));
+
+  let dataFilter = 'all';
+  let baseView = 'residual';
+
+  function renderDataSection() {
+    const pal = colors();
+    text('data-intro', `${N} invented solar-panel days: sunlight (hours), temperature (°C), and humidity (%). Predict daily energy output in kilowatt-hours (kWh).`);
+    text('split-train-label', `Training (${trainRows.length} rows)`);
+    text('split-val-label', `Validation (${valRows.length} rows)`);
+    text('split-test-label', `Untouched test (${testRows.length} rows)`);
+
+    const yAll = allRows.map(r => r.y);
+    const yMin = Math.min(...yAll), yMax = Math.max(...yAll), yPad = (yMax - yMin) * 0.09;
+    const p = plot($('data-plot'), {
+      x: [1, 10], y: [Math.floor((yMin - yPad) * 2) / 2, Math.ceil((yMax + yPad) * 2) / 2],
+      xLabel: 'Sunlight · hours', yLabel: 'Output · kilowatt-hours',
+      title: 'Energy output vs sunlight for training and validation splits', height: 280
+    });
+    p.points(trainRows.map(r => [r.x[0], r.y]), {
+      color: pal.accent, radius: 3.4,
+      labels: trainRows.map(r => `Day #${r.id} (train): ${r.x[0]} h, ${r.x[1]}°C, ${r.x[2]}% → ${r.y} kWh`)
+    });
+    p.points(valRows.map(r => [r.x[0], r.y]), {
+      color: pal.ok, radius: 4.1, hollow: true,
+      labels: valRows.map(r => `Day #${r.id} (val): ${r.x[0]} h, ${r.x[1]}°C, ${r.x[2]}% → ${r.y} kWh`)
+    });
+
+    const filtered = dataFilter === 'all' ? allRows : allRows.filter(r => r.split === dataFilter);
+    const splitName = s => s === 'train' ? 'Train' : s === 'val' ? 'Validation' : 'Test vault';
+    text('data-table-caption', `${filtered.length} rows shown · sunlight (hours), temperature (°C), humidity (%), output (kWh) · test outputs stay sealed until Section 05`);
+    table($('data-table'), {
+      columns: ['#', 'Split', 'Sun', 'Temp', 'Humid', 'Output'],
+      rows: filtered.map(r => [r.id, splitName(r.split), fixed(r.x[0], 2), fixed(r.x[1], 1), fixed(r.x[2], 1), r.split === 'test' ? 'Sealed' : fixed(r.y, 2)])
+    });
+
+    $('base-stem-legend').hidden = baseView !== 'residual';
+
+    const resMax = Math.max(1.4, ...baseModels.flatMap(m => m.vaRes.map(Math.abs))) * 1.15;
+    const outMin = Math.floor(Math.min(...yVal) * 0.92);
+    const outMax = Math.ceil(Math.max(...yVal) * 1.05);
+    baseModels.forEach((m, idx) => {
+      const host = $(`base-plot-${idx}`);
+      if (baseView === 'residual') {
+        const mp = plot(host, {
+          x: [1, 10], y: [-resMax, resMax],
+          xLabel: 'Sunlight · hours', yLabel: 'Error (predicted − actual)',
+          title: `${m.name} validation errors`, height: 215
+        });
+        mp.line([[1, 0], [10, 0]], { color: pal.ink, width: 1.3, dash: '4 3' });
+        m.vaRes.forEach((e, i) => {
+          const sx = valRows[i].x[0];
+          mp.line([[sx, 0], [sx, e]], { color: Math.abs(e) > 0.7 ? pal.bad : pal.muted, width: 1.2 });
+        });
+        mp.points(valRows.map((r, i) => [r.x[0], m.vaRes[i]]), {
+          color: pal.accent, radius: 3.3,
+          labels: valRows.map((r, i) => `Day #${r.id}: error ${m.vaRes[i] >= 0 ? '+' : ''}${fmt(m.vaRes[i], 2)} kWh`)
+        });
+      } else {
+        const mp = plot(host, {
+          x: [outMin, outMax], y: [outMin, outMax],
+          xLabel: 'Actual · kWh', yLabel: 'Predicted · kWh',
+          title: `${m.name} predicted vs actual`, height: 215
+        });
+        mp.line([[outMin, outMin], [outMax, outMax]], { color: pal.ink, width: 1.3, dash: '5 4' });
+        mp.points(valRows.map((r, i) => [r.y, m.vaPred[i]]), {
+          color: pal.accent, radius: 3.4,
+          labels: valRows.map((r, i) => `Day #${r.id}: actual ${fmt(r.y, 2)}, pred ${fmt(m.vaPred[i], 2)}`)
+        });
+      }
+      text(`base-stat-${idx}`, `Train error: ${fixed(m.trErr, 3)} · Validation error: ${fixed(m.vaErr, 3)} kWh`);
+    });
+  }
+
+  $('data-filter').addEventListener('change', e => { dataFilter = e.target.value; renderDataSection(); });
+  $('base-view-group').addEventListener('click', e => {
+    const b = e.target.closest('button[data-bview]');
+    if (!b) return;
+    baseView = b.dataset.bview;
+    $('base-view-group').querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn === b)));
+    renderDataSection();
+  });
+
+  // ---------------- Section 02: Tuning heat map (7x7) ----------------
+  const LR_VALS = Array.from({ length: 7 }, (_, i) => +(0.02 * (47.5 ** (i / 6))).toFixed(3));
+  const LAM_VALS = Array.from({ length: 7 }, (_, j) => +(0.05 * (800 ** (j / 6))).toFixed(2));
+  const hpCache = new Map();
+  function evalGridPoint(i, j) {
+    const key = `${i},${j}`;
+    if (!hpCache.has(key)) hpCache.set(key, fitBoost(LR_VALS[i], LAM_VALS[j]));
+    return hpCache.get(key);
+  }
+  const uToHp = (u1, u2) => ({ lr: 0.02 * (47.5 ** u1), lam: 0.05 * (800 ** u2) });
+
+  // Exploration order covering corners, middle, and refinement across all 49 cells
+  const exploreOrder = [];
+  {
+    const seen = new Set();
+    const push = (i, j) => { const k = `${i},${j}`; if (!seen.has(k)) { seen.add(k); exploreOrder.push([i, j]); } };
+    [[0, 3], [6, 0], [6, 6], [0, 6], [3, 3], [5, 4], [4, 2], [2, 4], [5, 5], [4, 4], [5, 3], [4, 5], [2, 1], [1, 5], [3, 1], [5, 1]].forEach(([i, j]) => push(i, j));
+    for (let j = 6; j >= 0; j--) for (let i = 0; i < 7; i++) push(i, j);
+  }
+
+  let tuneIdx = [0, 3];
+  let tuneSweepCount = 1;
+  evalGridPoint(tuneIdx[0], tuneIdx[1]);
+
+  const lrSlider = slider($('tune-lr-host'), {
+    id: 'tune-lr', label: 'Learning rate', min: 0, max: 6, step: 1, value: tuneIdx[0],
+    format: v => fmt(LR_VALS[v], 3),
+    onInput: v => { tuneIdx[0] = v; evalGridPoint(tuneIdx[0], tuneIdx[1]); renderTuningSection(); }
+  });
+  const lamSlider = slider($('tune-lam-host'), {
+    id: 'tune-lam', label: 'Leaf penalty (shrinkage)', min: 0, max: 6, step: 1, value: tuneIdx[1],
+    format: v => fixed(LAM_VALS[v], 2),
+    onInput: v => { tuneIdx[1] = v; evalGridPoint(tuneIdx[0], tuneIdx[1]); renderTuningSection(); }
+  });
+
+  // Build static axis labels & grid buttons once
+  $('heat-y-axis').replaceChildren(...LAM_VALS.slice().reverse().map(v => {
+    const s = document.createElement('span'); s.textContent = fmt(v, v < 1 ? 2 : 1); return s;
+  }));
+  $('heat-x-axis').replaceChildren(...LR_VALS.map(v => {
+    const s = document.createElement('span'); s.textContent = fmt(v, v < 0.1 ? 3 : 2); return s;
+  }));
+  const heatButtons = [];
+  const heatMatrix = Array.from({ length: 7 }, () => new Array(7));
+  for (let row = 6; row >= 0; row--) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'heat-row';
+    rowEl.setAttribute('role', 'row');
+    for (let col = 0; col < 7; col++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'heat-cell';
+      btn.setAttribute('role', 'gridcell');
+      btn.dataset.i = col;
+      btn.dataset.j = row;
+      btn.tabIndex = (col === tuneIdx[0] && row === tuneIdx[1]) ? 0 : -1;
+      btn.addEventListener('click', () => {
+        tuneRunner.pause();
+        tuneIdx = [col, row];
+        lrSlider.set(col); lamSlider.set(row);
+        evalGridPoint(col, row);
+        renderTuningSection();
+      });
+      rowEl.append(btn);
+      heatButtons.push(btn);
+      heatMatrix[col][row] = btn;
+    }
+    $('tune-heatmap').append(rowEl);
+  }
+  $('tune-heatmap').addEventListener('keydown', e => {
+    const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], Home: [-tuneIdx[0], 0], End: [6 - tuneIdx[0], 0] }[e.key];
+    if (!move) return;
+    e.preventDefault();
+    const ni = Math.max(0, Math.min(6, tuneIdx[0] + move[0]));
+    const nj = Math.max(0, Math.min(6, tuneIdx[1] + move[1]));
+    tuneRunner.pause();
+    tuneIdx = [ni, nj];
+    lrSlider.set(ni); lamSlider.set(nj);
+    evalGridPoint(ni, nj);
+    renderTuningSection();
+    heatMatrix[ni][nj].focus();
+  });
+
+  function renderTuningSection() {
+    const pal = colors();
+    const cOk = parseRgb(pal.ok), cAcc = parseRgb(pal.accent), cBad = parseRgb(pal.bad), cSur = parseRgb(pal.surface);
+    const triedEntries = [...hpCache.entries()];
+    let bestKey = '', bestErr = Infinity;
+    triedEntries.forEach(([k, v]) => { if (v.valErr < bestErr) { bestErr = v.valErr; bestKey = k; } });
+
+    const lo = 0.45, hi = 1.15;
+    heatButtons.forEach(btn => {
+      const i = Number(btn.dataset.i), j = Number(btn.dataset.j), key = `${i},${j}`;
+      const res = hpCache.get(key);
+      const isCur = i === tuneIdx[0] && j === tuneIdx[1];
+      const isBest = key === bestKey;
+      btn.tabIndex = isCur ? 0 : -1;
+      btn.classList.toggle('tried', Boolean(res));
+      btn.classList.toggle('active', isCur);
+      btn.classList.toggle('best', isBest);
+      btn.setAttribute('aria-pressed', String(isCur));
+      if (res) {
+        const t = Math.max(0, Math.min(1, (res.valErr - lo) / (hi - lo)));
+        const tint = t < 0.45 ? mixRgb(cOk, cAcc, t / 0.45) : mixRgb(cAcc, cBad, (t - 0.45) / 0.55);
+        btn.style.background = mixRgb(cSur, parseRgb(tint), 0.48);
+        btn.textContent = fixed(res.valErr, 2);
+        btn.setAttribute('aria-label', `Learning rate ${fixed(LR_VALS[i], 3)}, leaf penalty ${fixed(LAM_VALS[j], 2)}: validation error ${fixed(res.valErr, 3)}${isBest ? ', best tried' : ''}`);
+      } else {
+        btn.style.background = '';
+        btn.textContent = '·';
+        btn.setAttribute('aria-label', `Learning rate ${fixed(LR_VALS[i], 3)}, leaf penalty ${fixed(LAM_VALS[j], 2)}: not yet tried`);
+      }
+    });
+
+    const cur = evalGridPoint(tuneIdx[0], tuneIdx[1]);
+    text('tune-tried-count', `${hpCache.size} / 49`);
+    text('tune-cur-err', fixed(cur.valErr, 3));
+    text('tune-best-err', fixed(bestErr, 3));
+
+    const maxY = Math.max(1.2, ...cur.histTr, ...cur.histVa) * 1.08;
+    const p = plot($('tune-curve-plot'), {
+      x: [1, BOOST_ROUNDS], y: [0, maxY],
+      xLabel: 'Boosting trees added', yLabel: 'Error · kilowatt-hours',
+      title: `Train and validation error across 30 trees (rate ${fixed(LR_VALS[tuneIdx[0]], 3)}, penalty ${fixed(LAM_VALS[tuneIdx[1]], 2)})`,
+      height: 270
+    });
+    p.line(cur.histTr.map((v, k) => [k + 1, v]), { color: pal.accent, width: 2.2 });
+    p.line(cur.histVa.map((v, k) => [k + 1, v]), { color: pal.ok, width: 2.5 });
+
+    const gap = cur.valErr - cur.trainErr;
+    const dist = cur.valErr - bestErr;
+    const triedCount = hpCache.size;
+    const cmpNote = triedCount === 1
+      ? 'only 1 cell tried so far'
+      : dist < 5e-4
+        ? `best tried across ${triedCount} cells`
+        : `+${fixed(dist, 3)} above the best tried, ${fixed(bestErr, 3)}`;
+    let regime;
+    if (cur.trainErr >= 0.45) {
+      regime = `Underfitting: training error stays high (${fixed(cur.trainErr, 3)}), leaving validation at ${fixed(cur.valErr, 3)} kWh (${cmpNote}).`;
+    } else if (gap >= 0.24) {
+      regime = `Overfitting / overshooting: training error falls to ${fixed(cur.trainErr, 3)} while validation rises to ${fixed(cur.valErr, 3)} (gap +${fixed(gap, 3)}, ${cmpNote}).`;
+    } else if (dist <= 0.025) {
+      if (triedCount === 1) {
+        regime = `Initial setting: training error is ${fixed(cur.trainErr, 3)} and validation error is ${fixed(cur.valErr, 3)} kWh.`;
+      } else if (triedCount < 16) {
+        regime = dist < 5e-4
+          ? `Best so far across ${triedCount} cells: training error is ${fixed(cur.trainErr, 3)} and validation error is ${fixed(cur.valErr, 3)} kWh.`
+          : `Close to best so far across ${triedCount} cells: training error is ${fixed(cur.trainErr, 3)}, and validation (${fixed(cur.valErr, 3)}) is within ${fixed(dist, 3)} of the best tried (${fixed(bestErr, 3)}).`;
+      } else {
+        regime = dist < 5e-4
+          ? `Near the valley floor: training error is ${fixed(cur.trainErr, 3)}, and validation (${fixed(cur.valErr, 3)}) is the best tried.`
+          : `Near the valley floor: training error is ${fixed(cur.trainErr, 3)}, and validation (${fixed(cur.valErr, 3)}) is within ${fixed(dist, 3)} of the best tried (${fixed(bestErr, 3)}).`;
+      }
+    } else {
+      regime = `Moderate fit: training error is ${fixed(cur.trainErr, 3)}, while validation (${fixed(cur.valErr, 3)}) sits ${cmpNote}.`;
+    }
+    text('tune-status', regime);
+  }
+
+  const tuneRunner = runner($('tune-controls'), {
+    delay: 140,
+    onStep: () => {
+      while (tuneSweepCount < exploreOrder.length) {
+        const [ni, nj] = exploreOrder[tuneSweepCount++];
+        if (!hpCache.has(`${ni},${nj}`)) {
+          tuneIdx = [ni, nj];
+          lrSlider.set(ni); lamSlider.set(nj);
+          evalGridPoint(ni, nj);
+          renderTuningSection();
+          return hpCache.size < 49;
+        }
+      }
+      return false;
+    },
+    onReset: () => {
+      hpCache.clear();
+      tuneSweepCount = 1;
+      tuneIdx = [0, 3];
+      lrSlider.set(0); lamSlider.set(3);
+      evalGridPoint(0, 3);
+      renderTuningSection();
+    }
+  });
+  $('tune-fill').addEventListener('click', () => {
+    tuneRunner.pause();
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) evalGridPoint(i, j);
+    tuneSweepCount = exploreOrder.length;
+    renderTuningSection();
+  });
+  $('tune-best').addEventListener('click', () => {
+    tuneRunner.pause();
+    let bk = '0,3', be = Infinity;
+    hpCache.forEach((v, k) => { if (v.valErr < be) { be = v.valErr; bk = k; } });
+    const [bi, bj] = bk.split(',').map(Number);
+    tuneIdx = [bi, bj];
+    lrSlider.set(bi); lamSlider.set(bj);
+    renderTuningSection();
+  });
+
+  // ---------------- Section 03: Search methods & Successive Halving ----------------
+  const SEARCH_BUDGET = 25;
+  const evalCont = (u1, u2) => {
+    const { lr, lam } = uToHp(u1, u2);
+    const res = fitBoost(lr, lam);
+    return { u1, u2, lr, lam, valErr: res.valErr, testErr: res.testErr, vaPred: res.vaPred };
+  };
+
+  function normCdf(x) {
+    const sign = x < 0 ? -1 : 1;
+    const z = Math.abs(x) / Math.SQRT2;
+    const t = 1 / (1 + 0.3275911 * z);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-z * z);
+    return 0.5 * (1 + sign * y);
+  }
+  const normPdf = x => Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+
+  const gpCandidates = [];
+  for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) gpCandidates.push([i / 20, j / 20]);
+
+  function gpNextPick(obs, ell = 0.22, noise = 2e-3, xi = 0.01) {
+    const n = obs.length;
+    const ys = obs.map(o => o.valErr);
+    const my = mean(ys);
+    const sy = Math.sqrt(mean(ys.map(y => (y - my) ** 2))) || 1;
+    const z = ys.map(y => (y - my) / sy);
+    const zBest = Math.min(...z);
+    const kern = (a, b) => Math.exp(-((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) / (2 * ell * ell));
+    const L = Array.from({ length: n }, () => new Float64Array(n));
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j <= i; j++) {
+        let s = 0;
+        for (let k = 0; k < j; k++) s += L[i][k] * L[j][k];
+        const kij = kern([obs[i].u1, obs[i].u2], [obs[j].u1, obs[j].u2]) + (i === j ? noise : 0);
+        L[i][j] = i === j ? Math.sqrt(Math.max(1e-12, kij - s)) : (kij - s) / L[j][j];
+      }
+    }
+    const tmp = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let s = 0; for (let k = 0; k < i; k++) s += L[i][k] * tmp[k];
+      tmp[i] = (z[i] - s) / L[i][i];
+    }
+    const alpha = new Float64Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      let s = 0; for (let k = i + 1; k < n; k++) s += L[k][i] * alpha[k];
+      alpha[i] = (tmp[i] - s) / L[i][i];
+    }
+    let bestEi = -1, bestCand = [0.5, 0.5], bestMu = 0, bestSd = 0;
+    const eiField = new Float64Array(gpCandidates.length);
+    const w = new Float64Array(n);
+    for (let c = 0; c < gpCandidates.length; c++) {
+      const cand = gpCandidates[c];
+      let skip = false;
+      for (let o = 0; o < n; o++) {
+        if ((cand[0] - obs[o].u1) ** 2 + (cand[1] - obs[o].u2) ** 2 < 2e-4) { skip = true; break; }
+      }
+      let mu = 0, norm2 = 0;
+      for (let i = 0; i < n; i++) {
+        const kv = kern([obs[i].u1, obs[i].u2], cand);
+        mu += kv * alpha[i];
+        let s = 0; for (let k = 0; k < i; k++) s += L[i][k] * w[k];
+        w[i] = (kv - s) / L[i][i];
+        norm2 += w[i] * w[i];
+      }
+      const sd = Math.sqrt(Math.max(1e-9, 1 - norm2));
+      const imp = zBest - mu - xi;
+      const gam = imp / sd;
+      const ei = Math.max(0, imp * normCdf(gam) + sd * normPdf(gam));
+      eiField[c] = ei;
+      if (!skip && ei > bestEi) {
+        bestEi = ei; bestCand = cand;
+        bestMu = my + mu * sy; bestSd = sd * sy;
+      }
+    }
+    return { next: bestCand, bestEi, bestMu, bestSd, eiField };
+  }
+
+  // Lazy sequences for Grid, Random, and Bayesian GP+EI
+  const gridCoords = [];
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) gridCoords.push([(i + 0.5) / 5, (j + 0.5) / 5]);
+  const gridTrials = [];
+  let randSeed = 991;
+  let randTrials = [];
+  let randCoords = [];
+  function resetRandCoords(seedVal) {
+    const rr = makeRng(seedVal);
+    randCoords = Array.from({ length: SEARCH_BUDGET }, () => [rr(), rr()]);
+    randTrials = [];
+  }
+  resetRandCoords(randSeed);
+
+  const gpSeeds = [[0.10, 0.15], [0.90, 0.15], [0.10, 0.85]];
+  const gpTrials = [];
+  const gpMeta = []; // stores EI field & pick explanation for each step
+
+  function ensureSearchStep(target) {
+    while (gridTrials.length < target) {
+      const [u1, u2] = gridCoords[gridTrials.length];
+      gridTrials.push(evalCont(u1, u2));
+    }
+    while (randTrials.length < target) {
+      const [u1, u2] = randCoords[randTrials.length];
+      randTrials.push(evalCont(u1, u2));
+    }
+    while (gpTrials.length < target) {
+      const idx = gpTrials.length;
+      if (idx < gpSeeds.length) {
+        gpTrials.push(evalCont(gpSeeds[idx][0], gpSeeds[idx][1]));
+        gpMeta.push({ isSeed: true, eiField: null, bestMu: null, bestSd: null, bestEi: null });
+      } else {
+        const pick = gpNextPick(gpTrials);
+        gpTrials.push(evalCont(pick.next[0], pick.next[1]));
+        gpMeta.push({ isSeed: false, ...pick });
+      }
+    }
+  }
+  let searchStep = 1;
+  ensureSearchStep(1);
+
+  const runningBest = seq => {
+    let best = Infinity;
+    return seq.map(item => (best = Math.min(best, item.valErr)));
+  };
+
+  function drawSearchMap(host, trials, title, eiField = null) {
+    const pal = colors();
+    const p = plot(host, {
+      x: [-0.06, 1.06], y: [-0.06, 1.06],
+      xLabel: 'Learning rate (log)', yLabel: 'Leaf penalty (log)',
+      title, height: 225,
+      xTicks: [0, 0.5, 1], xFormat: u => fixed(0.02 * (47.5 ** u), 2),
+      yTicks: [0, 0.5, 1], yFormat: u => fixed(0.05 * (800 ** u), u < 0.2 ? 2 : 1)
+    });
+    if (eiField) {
+      const heat = p.svg.querySelector('g[clip-path]');
+      const maxEi = Math.max(1e-9, ...eiField);
+      const pw = p.X(1) - p.X(0), ph = p.Y(0) - p.Y(1);
+      for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+        const v = eiField[i * 21 + j] / maxEi;
+        if (v < 0.04) continue;
+        heat.append(svgEl('rect', {
+          x: p.X(i / 20) - pw / 40, y: p.Y(j / 20) - ph / 40,
+          width: pw / 20 + 0.5, height: ph / 20 + 0.5,
+          fill: pal.ok, opacity: 0.06 + 0.38 * v
+        }));
+      }
+    }
+    let bestIdx = 0;
+    trials.forEach((t, i) => { if (t.valErr < trials[bestIdx].valErr) bestIdx = i; });
+    p.points(trials.map(t => [t.u1, t.u2]), {
+      color: pal.accent, radius: 3.6,
+      labels: trials.map((t, i) => `Trial ${i + 1}: rate ${fixed(t.lr, 3)}, penalty ${fixed(t.lam, 2)} → validation error ${fixed(t.valErr, 3)}`)
+    });
+    const latest = trials[trials.length - 1];
+    const best = trials[bestIdx];
+    drawRing(p, latest.u1, latest.u2, pal.ink, 6.2, `Latest trial #${trials.length}: ${fixed(latest.valErr, 3)}`);
+    drawRing(p, best.u1, best.u2, pal.ok, 8.2, `Best so far: ${fixed(best.valErr, 3)}`);
+  }
+
+  function renderSearchRace() {
+    ensureSearchStep(searchStep);
+    const pal = colors();
+    const gSub = gridTrials.slice(0, searchStep);
+    const rSub = randTrials.slice(0, searchStep);
+    const bSub = gpTrials.slice(0, searchStep);
+    const gBestTrial = gSub.reduce((a, b) => b.valErr < a.valErr ? b : a, gSub[0]);
+    const rBestTrial = rSub.reduce((a, b) => b.valErr < a.valErr ? b : a, rSub[0]);
+    const bBestTrial = bSub.reduce((a, b) => b.valErr < a.valErr ? b : a, bSub[0]);
+    const gBest = gBestTrial.valErr;
+    const rBest = rBestTrial.valErr;
+    const bBest = bBestTrial.valErr;
+
+    text('search-trial-num', `${searchStep} / ${SEARCH_BUDGET}`);
+    text('search-best-grid', fixed(gBest, 3));
+    text('search-best-rand', fixed(rBest, 3));
+    text('search-best-gp', fixed(bBest, 3));
+
+    const meta = gpMeta[searchStep - 1];
+    drawSearchMap($('search-map-grid'), gSub, 'Grid search points tried');
+    drawSearchMap($('search-map-rand'), rSub, 'Random search points tried');
+    drawSearchMap($('search-map-gp'), bSub, 'Bayesian Gaussian process points tried', meta.eiField);
+
+    const gCurve = runningBest(gSub), rCurve = runningBest(rSub), bCurve = runningBest(bSub);
+    const maxCurve = Math.max(1.1, ...gCurve, ...rCurve, ...bCurve) * 1.04;
+    const minCurve = Math.min(0.44, gBest, rBest, bBest) * 0.96;
+    const cp = plot($('search-curve-plot'), {
+      x: [1, SEARCH_BUDGET], y: [minCurve, maxCurve],
+      xLabel: 'Trials evaluated', yLabel: 'Best validation error · kWh',
+      title: 'Best validation error found vs trials evaluated', height: 265,
+      xTicks: [1, 5, 10, 15, 20, 25], xFormat: v => fmt(v, 0)
+    });
+    cp.line(gCurve.map((v, i) => [i + 1, v]), { color: pal.muted, width: 2.2 });
+    cp.line(rCurve.map((v, i) => [i + 1, v]), { color: pal.accent, width: 2.3 });
+    cp.line(bCurve.map((v, i) => [i + 1, v]), { color: pal.ok, width: 2.8 });
+    cp.points([[searchStep, gBest]], { color: pal.muted, radius: 4 });
+    cp.points([[searchStep, rBest]], { color: pal.accent, radius: 4 });
+    cp.points([[searchStep, bBest]], { color: pal.ok, radius: 4.5 });
+
+    const latestGp = bSub[bSub.length - 1];
+    text('gp-formula', meta.isSeed
+      ? `Trial ${searchStep} (starting corner ${searchStep} of 3): rate ${fixed(latestGp.lr, 3)}, penalty ${fixed(latestGp.lam, 2)} → observed error ${fixed(latestGp.valErr, 3)}. Step past trial 3 to watch live Bayesian picking.`
+      : `Trial ${searchStep} picked by expected improvement: predicted error ${fixed(meta.bestMu, 3)} ± ${fixed(meta.bestSd, 3)} (expected improvement ${fixed(meta.bestEi, 3)}) → actual validation error ${fixed(latestGp.valErr, 3)}.`);
+    const ranked = [
+      { name: 'Bayesian', item: bBestTrial },
+      { name: 'Random', item: rBestTrial },
+      { name: 'Grid', item: gBestTrial }
+    ].sort((a, b) => a.item.valErr - b.item.valErr);
+    const leadGap = ranked[1].item.valErr - ranked[0].item.valErr;
+    const pairSe = pairedRmseDiffSe(yVal, ranked[0].item.vaPred, ranked[1].item.vaPred);
+    const compareText = leadGap < 1e-6
+      ? `tied for first at ${fixed(ranked[0].item.valErr, 3)} kWh`
+      : `${ranked[0].name} leads ${ranked[1].name} by ${fixed(leadGap, 3)} kWh (paired validation standard error for those two is ±${fixed(pairSe, 3)} kWh${leadGap < pairSe ? ', so this gap is within the noise' : ''})`;
+    text('search-status', searchStep < 4
+      ? `Initial trials (${searchStep}/25): Bayesian search is seeding three starting corners before fitting the Gaussian process.`
+      : `After ${searchStep} trials: Bayesian ${fixed(bBest, 3)} · Random ${fixed(rBest, 3)} · Grid ${fixed(gBest, 3)} kWh (${compareText}).`);
+  }
+
+  const searchRunner = runner($('search-controls'), {
+    delay: 240,
+    onStep: () => {
+      if (searchStep >= SEARCH_BUDGET) return false;
+      searchStep++;
+      renderSearchRace();
+      return searchStep < SEARCH_BUDGET;
+    },
+    onReset: () => {
+      randSeed = 991;
+      resetRandCoords(randSeed);
+      searchStep = 1;
+      renderSearchRace();
+    }
+  });
+  $('search-finish').addEventListener('click', () => { searchRunner.pause(); searchStep = SEARCH_BUDGET; renderSearchRace(); });
+  $('search-reseed').addEventListener('click', () => {
+    searchRunner.pause();
+    randSeed = (randSeed + 137) % 100000;
+    resetRandCoords(randSeed);
+    renderSearchRace();
+  });
+
+  // ---------------- Important vs Unimportant picture ----------------
+  const IMP_U = Array.from({ length: 16 }, (_, i) => i / 15);
+  const IMP_NX = 16, IMP_NY = 6;
+  let impCurve = null;
+  let impField = null;
+  let impDrawSeed = 404;
+
+  function ensureImportantReady() {
+    if (!impCurve) {
+      impCurve = IMP_U.map(u => {
+        const lr = 0.02 * (47.5 ** u);
+        return { u, lr, valErr: fitBoost(lr, 2.0).valErr };
+      });
+    }
+    if (!impField) {
+      impField = [];
+      for (let i = 0; i < IMP_NX; i++) {
+        for (let j = 0; j < IMP_NY; j++) {
+          const u1 = (i + 0.5) / IMP_NX, u2 = (j + 0.5) / IMP_NY;
+          const lr = 0.02 * (47.5 ** u1), mg = 0.04 * u2;
+          impField.push({ i, j, valErr: fitBoost(lr, 2.0, { minGain: mg }).valErr });
+        }
+      }
+    }
+  }
+
+  function evalImpPoint(u1, u2) {
+    const res = fitBoost(0.02 * (47.5 ** u1), 2.0, { minGain: 0.04 * u2 });
+    return { valErr: res.valErr, vaPred: res.vaPred };
+  }
+
+  function renderImportantVsUnimportant() {
+    ensureImportantReady();
+    const pal = colors();
+    const cOk = parseRgb(pal.ok), cAcc = parseRgb(pal.accent), cBad = parseRgb(pal.bad), cSur = parseRgb(pal.surface);
+    const grid16 = [];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const u1 = (i + 0.5) / 4, u2 = (j + 0.5) / 4;
+      grid16.push({ u1, u2, ...evalImpPoint(u1, u2) });
+    }
+    const ir = makeRng(impDrawSeed);
+    const rand16 = Array.from({ length: 16 }, () => {
+      const u1 = ir(), u2 = ir();
+      return { u1, u2, ...evalImpPoint(u1, u2) };
+    });
+
+    const drawSide = (topHost, botHost, pts, color) => {
+      const loM = Math.min(...impCurve.map(c => c.valErr), ...pts.map(p => p.valErr)) * 0.94;
+      const hiM = Math.max(...impCurve.map(c => c.valErr), ...pts.map(p => p.valErr)) * 1.04;
+      const tp = plot(topHost, {
+        x: [-0.04, 1.04], y: [loM, hiM],
+        xLabel: '', yLabel: 'Validation error · kWh',
+        title: '1D slice along the important learning-rate setting', height: 155,
+        xTicks: [0, 0.5, 1], xFormat: u => fixed(0.02 * (47.5 ** u), 2)
+      });
+      tp.line(impCurve.map(c => [c.u, c.valErr]), { color: pal.ink, width: 1.8 });
+      pts.forEach(pt => {
+        tp.line([[pt.u1, loM], [pt.u1, pt.valErr]], { color, width: 1, dash: '2 2' });
+      });
+      tp.points(pts.map(pt => [pt.u1, pt.valErr]), {
+        color, radius: 3.4,
+        labels: pts.map(pt => `Learning rate ${fixed(0.02 * (47.5 ** pt.u1), 3)} → ${fixed(pt.valErr, 3)} kWh`)
+      });
+      const best = pts.reduce((a, b) => b.valErr < a.valErr ? b : a, pts[0]);
+      drawRing(tp, best.u1, best.valErr, pal.ok, 6.2, `Best on this draw: ${fixed(best.valErr, 3)} kWh`);
+
+      const p = plot(botHost, {
+        x: [-0.04, 1.04], y: [-0.04, 1.04],
+        xLabel: 'Important: learning rate (log)', yLabel: 'Unimportant: minimum split gain',
+        title: '2D settings square (vertical bands show flat gain axis)', height: 220,
+        xTicks: [0, 0.5, 1], xFormat: u => fixed(0.02 * (47.5 ** u), 2),
+        yTicks: [0, 0.5, 1], yFormat: u => fixed(0.04 * u, 2)
+      });
+      const heat = p.svg.querySelector('g[clip-path]');
+      const xLeft = p.X(0), xRight = p.X(1), yTop = p.Y(1), yBot = p.Y(0);
+      const cw = (xRight - xLeft) / IMP_NX, ch = (yBot - yTop) / IMP_NY;
+      impField.forEach(c => {
+        const t = Math.max(0, Math.min(1, (c.valErr - 0.48) / 0.62));
+        const tint = t < 0.45 ? mixRgb(cOk, cAcc, t / 0.45) : mixRgb(cAcc, cBad, (t - 0.45) / 0.55);
+        heat.append(svgEl('rect', {
+          x: xLeft + c.i * cw, y: yBot - (c.j + 1) * ch,
+          width: cw + 0.8, height: ch + 0.8,
+          fill: mixRgb(cSur, parseRgb(tint), 0.40)
+        }));
+      });
+      pts.forEach(pt => {
+        p.line([[pt.u1, pt.u2], [pt.u1, 1.04]], { color, width: 1, dash: '2 2' });
+      });
+      p.points(pts.map(pt => [pt.u1, pt.u2]), {
+        color, radius: 3.8,
+        labels: pts.map(pt => `Rate ${fixed(0.02 * (47.5 ** pt.u1), 3)}, gain ${fixed(0.04 * pt.u2, 3)} → ${fixed(pt.valErr, 3)} kWh`)
+      });
+      drawRing(p, best.u1, best.u2, pal.ok, 6.5, `Best on this draw: ${fixed(best.valErr, 3)} kWh`);
+      return best;
+    };
+
+    const gBest = drawSide($('imp-grid-top'), $('imp-grid-plot'), grid16, pal.muted);
+    const rBest = drawSide($('imp-rand-top'), $('imp-rand-plot'), rand16, pal.accent);
+    text('imp-grid-cap', `4 distinct learning rates tested; best validation error = ${fixed(gBest.valErr, 3)} kWh.`);
+    text('imp-rand-cap', `16 distinct learning rates tested; best validation error = ${fixed(rBest.valErr, 3)} kWh.`);
+    const diff = gBest.valErr - rBest.valErr;
+    const impPairSe = pairedRmseDiffSe(yVal, gBest.vaPred, rBest.vaPred);
+    const impNoiseNote = Math.abs(diff) < impPairSe ? ', so this gap is within the noise' : '';
+    text('imp-note', diff > 1e-4
+      ? `On this draw random finds a lower score (${fixed(rBest.valErr, 3)} vs ${fixed(gBest.valErr, 3)} kWh; paired validation standard error for these two is ±${fixed(impPairSe, 3)} kWh${impNoiseNote}) by sampling 16 distinct learning rates instead of repeating 4.`
+      : diff < -1e-4
+        ? `Even though random probed 16 distinct learning rates to grid’s 4, this particular random draw landed behind grid (${fixed(rBest.valErr, 3)} vs ${fixed(gBest.valErr, 3)} kWh; paired validation standard error for these two is ±${fixed(impPairSe, 3)} kWh${impNoiseNote}). Try another draw to compare.`
+        : `On this draw both reach ${fixed(rBest.valErr, 3)} kWh, though random still tested 4× as many distinct learning rates.`);
+  }
+  $('imp-reseed').addEventListener('click', () => { impDrawSeed = (impDrawSeed + 79) % 10000; renderImportantVsUnimportant(); });
+
+  // ---------------- Successive Halving ----------------
+  const SH_RUNGS = [4, 12, 30];
+  let shConfigs = null;
+  function ensureShReady() {
+    if (shConfigs) return;
+    const sr = makeRng(707);
+    shConfigs = Array.from({ length: 12 }, (_, idx) => {
+      const u1 = sr(), u2 = sr();
+      const { lr, lam } = uToHp(u1, u2);
+      const res = fitBoost(lr, lam, { rounds: 30 });
+      return { id: idx + 1, lr, lam, curve: res.histVa, stopAt: 30 };
+    });
+    const byR4 = shConfigs.slice().sort((a, b) => a.curve[3] - b.curve[3]);
+    byR4.slice(6).forEach(c => { c.stopAt = 4; });
+    const byR12 = byR4.slice(0, 6).sort((a, b) => a.curve[11] - b.curve[11]);
+    byR12.slice(3).forEach(c => { c.stopAt = 12; });
+  }
+
+  let shStage = 0; // 0 = start (rung 0 -> 4 trees), 1 = rung 1 (12 trees), 2 = rung 2 (30 trees)
+  function renderSuccessiveHalving() {
+    ensureShReady();
+    const pal = colors();
+    const curBudget = SH_RUNGS[shStage];
+    const maxErr = Math.max(1.2, ...shConfigs.map(c => c.curve[0])) * 1.05;
+    const minErr = Math.min(0.45, ...shConfigs.map(c => c.curve[29])) * 0.95;
+
+    const p = plot($('sh-plot'), {
+      x: [1, 30], y: [minErr, maxErr],
+      xLabel: 'Trees trained (budget per trial)', yLabel: 'Validation error · kWh',
+      title: `Successive halving at ${curBudget}-tree checkpoint`, height: 265,
+      xTicks: [1, 4, 12, 20, 30], xFormat: v => fmt(v, 0)
+    });
+    SH_RUNGS.forEach(r => p.line([[r, minErr], [r, maxErr]], { color: pal.line, width: 1.2, dash: '3 3' }));
+
+    shConfigs.forEach(c => {
+      const endRound = Math.min(curBudget, c.stopAt);
+      const alive = shStage === 0 ? c.stopAt > 4 : shStage === 1 ? c.stopAt > 12 : c.stopAt === 30;
+      const pts = [];
+      for (let r = 1; r <= endRound; r++) pts.push([r, c.curve[r - 1]]);
+      p.line(pts, { color: alive ? pal.ok : pal.muted, width: alive ? 2.2 : 1.3, dash: alive ? '' : '4 3' });
+      if (!alive) {
+        p.points([[endRound, c.curve[endRound - 1]]], { color: pal.bad, radius: 4 });
+      } else {
+        p.points([[endRound, c.curve[endRound - 1]]], { color: pal.ok, radius: 3.5 });
+      }
+    });
+
+    const treesUsedSoFar = shStage === 0 ? 12 * 4 : shStage === 1 ? 12 * 4 + 6 * 8 : 12 * 4 + 6 * 8 + 3 * 18;
+    const fullTrees = 12 * 30;
+    const savedPct = Math.round(100 * (1 - treesUsedSoFar / fullTrees));
+
+    const bars = [
+      { label: 'Full 12 × 30 search', val: fullTrees, color: pal.muted },
+      { label: 'Successive halving', val: treesUsedSoFar, color: pal.ok }
+    ];
+    $('sh-bars').replaceChildren(...bars.map(item => {
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const l = document.createElement('span'); l.textContent = item.label;
+      const tr = document.createElement('div'); tr.className = 'bar-track';
+      const fl = document.createElement('div'); fl.className = 'bar-fill';
+      fl.style.width = `${100 * item.val / fullTrees}%`; fl.style.background = item.color;
+      tr.append(fl);
+      const v = document.createElement('span'); v.className = 'bar-val'; v.textContent = `${item.val} trees`;
+      row.append(l, tr, v); return row;
+    }));
+
+    const fullWinner = shConfigs.reduce((a, b) => b.curve[29] < a.curve[29] ? b : a, shConfigs[0]);
+    const surviving = shConfigs.filter(c => (shStage === 0 ? c.stopAt > 4 : shStage === 1 ? c.stopAt > 12 : c.stopAt === 30));
+    const curBest = surviving.reduce((a, b) => b.curve[curBudget - 1] < a.curve[curBudget - 1] ? b : a, surviving[0]);
+    if (shStage === 2) drawRing(p, 30, curBest.curve[29], pal.ink, 6.5, `Winning setting #${curBest.id}: ${fixed(curBest.curve[29], 3)} kWh`);
+    text('sh-summary', shStage < 2
+      ? `Checkpoint ${shStage + 1} of 3 (${curBudget} trees): ${surviving.length} of 12 settings survive (${shStage === 0 ? 6 : 3} stopped at ${curBudget} trees). ${treesUsedSoFar} trees trained vs ${fullTrees} for brute force (${savedPct}% saved).`
+      : `Checkpoint 3 of 3 (30 trees): 3 finalists finished (1 winner). ${treesUsedSoFar} trees trained vs ${fullTrees} for brute force (${savedPct}% saved).`);
+    text('sh-status', shStage === 2
+      ? `Halving winner (#${curBest.id}, rate ${fixed(curBest.lr, 3)}, penalty ${fixed(curBest.lam, 2)}) reaches validation error ${fixed(curBest.curve[29], 3)} vs ${fixed(fullWinner.curve[29], 3)} for full search.`
+      : `Step to the next checkpoint to train the ${surviving.length} surviving settings further.`);
+  }
+
+  const shRunner = runner($('sh-controls'), {
+    delay: 900,
+    onStep: () => {
+      if (shStage >= 2) return false;
+      shStage++;
+      renderSuccessiveHalving();
+      return shStage < 2;
+    },
+    onReset: () => { shStage = 0; renderSuccessiveHalving(); }
+  });
+
+  // ---------------- Section 04: Ensembling ----------------
+  const simPairPreds = valRows.map(r => 0.5 * (baseModels[2].fn(r.x) + knn7Model(r.x)));
+  const divPairPreds = valRows.map(r => 0.5 * (baseModels[0].fn(r.x) + baseModels[1].fn(r.x)));
+  const knn7Res = valRows.map((r, i) => knn7Model(r.x) - yVal[i]);
+  const corrK6K7 = pearson(baseModels[2].vaRes, knn7Res);
+  const corrLinTree = pearson(baseModels[0].vaRes, baseModels[1].vaRes);
+  const corrLinKnn = pearson(baseModels[0].vaRes, baseModels[2].vaRes);
+  const corrTreeKnn = pearson(baseModels[1].vaRes, baseModels[2].vaRes);
+
+  // Simplex grid search for optimal validation weights over (Linear, Tree, KNN)
+  let bestWeights = [1 / 3, 1 / 3, 1 / 3], bestBlendVal = Infinity;
+  for (let i = 0; i <= 20; i++) {
+    for (let j = 0; j <= 20 - i; j++) {
+      const k = 20 - i - j;
+      const w = [i / 20, j / 20, k / 20];
+      const preds = valRows.map((_, m) => w[0] * baseModels[0].vaPred[m] + w[1] * baseModels[1].vaPred[m] + w[2] * baseModels[2].vaPred[m]);
+      const err = rmse(yVal, preds);
+      if (err < bestBlendVal) { bestBlendVal = err; bestWeights = w; }
+    }
+  }
+  let blendRaw = [33, 33, 33];
+
+  const wLinS = slider($('w-lin-host'), { id: 'w-lin', label: 'Linear weight', min: 0, max: 100, step: 1, value: 33, format: v => fmt(v, 0), onInput: v => { blendRaw[0] = v; syncBlendPreset(''); renderBlend(); } });
+  const wTreeS = slider($('w-tree-host'), { id: 'w-tree', label: 'Decision tree weight', min: 0, max: 100, step: 1, value: 33, format: v => fmt(v, 0), onInput: v => { blendRaw[1] = v; syncBlendPreset(''); renderBlend(); } });
+  const wKnnS = slider($('w-knn-host'), { id: 'w-knn', label: 'Nearest-neighbour weight', min: 0, max: 100, step: 1, value: 33, format: v => fmt(v, 0), onInput: v => { blendRaw[2] = v; syncBlendPreset(''); renderBlend(); } });
+
+  function syncBlendPreset(active) {
+    $('blend-presets').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.preset === active)));
+  }
+
+  function normBlendShares() {
+    const tot = blendRaw[0] + blendRaw[1] + blendRaw[2];
+    return tot > 0 ? blendRaw.map(v => v / tot) : [1 / 3, 1 / 3, 1 / 3];
+  }
+
+  function renderCorrelation() {
+    const pal = colors();
+    const cAcc = parseRgb(pal.accent), cSur = parseRgb(pal.surface), cOk = parseRgb(pal.ok);
+    const mat = [
+      [1, corrLinTree, corrLinKnn],
+      [corrLinTree, 1, corrTreeKnn],
+      [corrLinKnn, corrTreeKnn, 1]
+    ];
+    const names = ['Linear', 'Tree', 'Neighbours'];
+    const tbl = document.createElement('table');
+    tbl.className = 'corr-matrix';
+    const cap = tbl.createCaption(); cap.textContent = 'Pairwise correlation of validation residuals';
+    const thead = tbl.createTHead().insertRow();
+    ['', ...names].forEach(h => { const th = document.createElement('th'); th.scope = 'col'; th.textContent = h; thead.append(th); });
+    const tbody = tbl.createTBody();
+    mat.forEach((row, i) => {
+      const tr = tbody.insertRow();
+      const th = document.createElement('th'); th.scope = 'row'; th.textContent = names[i]; tr.append(th);
+      row.forEach((val, j) => {
+        const td = tr.insertCell();
+        td.textContent = fmt(val, 2);
+        const col = i === j ? mixRgb(cSur, cAcc, 0.25) : mixRgb(cSur, cOk, 0.45 * (1 - Math.max(0, val)));
+        td.style.background = col;
+      });
+    });
+    $('corr-table-wrap').replaceChildren(tbl);
+    text('corr-formula', 'Average variance = (single variance ÷ count) + ((count − 1) ÷ count) × average error covariance');
+
+    const knn7Err = rmse(yVal, valRows.map(r => knn7Model(r.x)));
+    const simAvgErr = rmse(yVal, simPairPreds);
+    const divAvgErr = rmse(yVal, divPairPreds);
+    const pairItems = [
+      { label: '6-Neighbours alone', val: baseModels[2].vaErr, color: pal.muted },
+      { label: '7-Neighbours alone', val: knn7Err, color: pal.muted },
+      { label: '6 + 7-Neighbours avg', val: simAvgErr, color: pal.bad },
+      { label: 'Linear alone', val: baseModels[0].vaErr, color: pal.muted },
+      { label: 'Decision tree alone', val: baseModels[1].vaErr, color: pal.muted },
+      { label: 'Linear + Tree avg', val: divAvgErr, color: pal.ok }
+    ];
+    const pMax = Math.max(...pairItems.map(x => x.val)) * 1.12;
+    $('corr-pair-bars').replaceChildren(...pairItems.map(it => {
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const l = document.createElement('span'); l.textContent = it.label;
+      const tr = document.createElement('div'); tr.className = 'bar-track';
+      const fl = document.createElement('div'); fl.className = 'bar-fill';
+      fl.style.width = `${100 * it.val / pMax}%`; fl.style.background = it.color;
+      tr.append(fl);
+      const v = document.createElement('span'); v.className = 'bar-val'; v.textContent = fixed(it.val, 3);
+      row.append(l, tr, v); return row;
+    }));
+    const betterSim = Math.min(baseModels[2].vaErr, knn7Err);
+    const betterDiv = Math.min(baseModels[0].vaErr, baseModels[1].vaErr);
+    const simDiff = betterSim - simAvgErr;
+    const divDiff = betterDiv - divAvgErr;
+    text('corr-note', `6- and 7-nearest neighbours have error correlation ${fixed(corrK6K7, 2)}: averaging them gives ${fixed(simAvgErr, 3)}, which is ${simDiff >= 0 ? `${fixed(simDiff, 3)} better` : `${fixed(-simDiff, 3)} worse`} than 7-neighbours alone (${fixed(knn7Err, 3)}). Linear and Tree have correlation ${fixed(corrLinTree, 2)}, so averaging cuts error to ${fixed(divAvgErr, 3)} — beating the better member (${fixed(betterDiv, 3)}) by ${fixed(divDiff, 3)} kWh.`);
+  }
+
+  function renderBlend() {
+    const pal = colors();
+    const allZero = blendRaw[0] === 0 && blendRaw[1] === 0 && blendRaw[2] === 0;
+    const w = normBlendShares();
+    const preds = valRows.map((_, i) => w[0] * baseModels[0].vaPred[i] + w[1] * baseModels[1].vaPred[i] + w[2] * baseModels[2].vaPred[i]);
+    const eqPreds = valRows.map((_, i) => (baseModels[0].vaPred[i] + baseModels[1].vaPred[i] + baseModels[2].vaPred[i]) / 3);
+    const curErr = rmse(yVal, preds);
+    const eqErr = rmse(yVal, eqPreds);
+    const bestSingle = Math.min(...baseModels.map(m => m.vaErr));
+
+    text('blend-shares', `Linear ${Math.round(w[0] * 100)}% · Tree ${Math.round(w[1] * 100)}% · Neighbours ${Math.round(w[2] * 100)}%`);
+    text('blend-val-err', `${fixed(curErr, 3)} kWh`);
+
+    const minY = Math.floor(Math.min(...yVal) * 0.92), maxY = Math.ceil(Math.max(...yVal) * 1.05);
+    const bp = plot($('blend-plot'), {
+      x: [minY, maxY], y: [minY, maxY],
+      xLabel: 'Actual output · kWh', yLabel: 'Blended prediction · kWh',
+      title: 'Actual vs blended validation predictions', height: 255
+    });
+    bp.line([[minY, minY], [maxY, maxY]], { color: pal.ink, width: 1.4, dash: '5 4' });
+    bp.points(valRows.map((r, i) => [r.y, preds[i]]), {
+      color: pal.ok, radius: 4,
+      labels: valRows.map((r, i) => `Day #${r.id}: actual ${fixed(r.y, 2)}, blend ${fixed(preds[i], 2)}`)
+    });
+
+    const items = [
+      { label: 'Linear model', val: baseModels[0].vaErr, color: pal.muted },
+      { label: 'Decision tree', val: baseModels[1].vaErr, color: pal.muted },
+      { label: 'Nearest neighbours', val: baseModels[2].vaErr, color: pal.muted },
+      { label: 'Equal average', val: eqErr, color: pal.accent },
+      { label: 'Your weighted blend', val: curErr, color: curErr <= bestSingle ? pal.ok : pal.bad }
+    ];
+    const bMax = Math.max(...items.map(x => x.val)) * 1.1;
+    $('blend-bars').replaceChildren(...items.map(it => {
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const l = document.createElement('span'); l.textContent = it.label;
+      const tr = document.createElement('div'); tr.className = 'bar-track';
+      const fl = document.createElement('div'); fl.className = 'bar-fill';
+      fl.style.width = `${100 * it.val / bMax}%`; fl.style.background = it.color;
+      tr.append(fl);
+      const v = document.createElement('span'); v.className = 'bar-val'; v.textContent = fixed(it.val, 3);
+      row.append(l, tr, v); return row;
+    }));
+
+    const diff = bestSingle - curErr;
+    const zeroNote = allZero ? 'All sliders are zero, so the blend falls back to an equal 1/3 share for each model. ' : '';
+    text('blend-status', zeroNote + (diff > 0
+      ? `Your blend (${fixed(curErr, 3)}) beats the best single base model (${fixed(bestSingle, 3)}) by ${fixed(diff, 3)} kWh.`
+      : `At this weighting (${fixed(curErr, 3)}), one model dominates; mix diverse models to push below ${fixed(bestSingle, 3)} kWh.`));
+  }
+
+  $('blend-presets').addEventListener('click', e => {
+    const b = e.target.closest('button[data-preset]');
+    if (!b) return;
+    const p = b.dataset.preset;
+    if (p === 'equal') blendRaw = [33, 33, 33];
+    else if (p === 'best') blendRaw = bestWeights.map(w => Math.round(w * 100));
+    else if (p === 'lin') blendRaw = [100, 0, 0];
+    else if (p === 'tree') blendRaw = [0, 100, 0];
+    else if (p === 'knn') blendRaw = [0, 0, 100];
+    wLinS.set(blendRaw[0]); wTreeS.set(blendRaw[1]); wKnnS.set(blendRaw[2]);
+    syncBlendPreset(p);
+    renderBlend();
+  });
+
+  // ---------------- Bagging (40 bootstrap trees) ----------------
+  const BAG_MAX = 40;
+  const bagRng = makeRng(551);
+  const bagTrees = [];
+  const bagSliceX = Array.from({ length: 37 }, (_, i) => 1 + 9 * (i / 36));
+  const bagValPreds = [];
+  const bagTestPreds = [];
+  const bagSlicePreds = [];
+
+  for (let b = 0; b < BAG_MAX; b++) {
+    const boot = Array.from({ length: trainRows.length }, () => trainRows[Math.floor(bagRng() * trainRows.length)]);
+    const bt = fitTree(boot, { maxDepth: 5, minLeaf: 3 });
+    bagTrees.push(bt);
+    bagValPreds.push(valRows.map(r => bt(r.x)));
+    bagTestPreds.push(testRows.map(r => bt(r.x)));
+    bagSlicePreds.push(bagSliceX.map(s => bt([s, 25, 50])));
+  }
+
+  // Average single-tree RMSE and single-tree variance around the 40-tree mean
+  const meanTreeVaPred = valRows.map((_, i) => mean(bagValPreds.map(p => p[i])));
+  const singleTreeMeanVar = mean(valRows.map((_, i) => {
+    const m = meanTreeVaPred[i];
+    return bagValPreds.reduce((a, p) => a + (p[i] - m) ** 2, 0) / (BAG_MAX - 1);
+  }));
+  const meanSingleTreeErr = mean(bagValPreds.map(p => rmse(yVal, p)));
+
+  const bagHistory = [];
+  {
+    const sumVa = new Float64Array(valRows.length);
+    const sumTe = new Float64Array(testRows.length);
+    for (let b = 0; b < BAG_MAX; b++) {
+      for (let i = 0; i < valRows.length; i++) sumVa[i] += bagValPreds[b][i];
+      for (let i = 0; i < testRows.length; i++) sumTe[i] += bagTestPreds[b][i];
+      const curVa = Array.from(sumVa, v => v / (b + 1));
+      const curTe = Array.from(sumTe, v => v / (b + 1));
+      bagHistory.push({
+        B: b + 1,
+        valErr: rmse(yVal, curVa),
+        testErr: rmse(yTest, curTe),
+        bootVar: singleTreeMeanVar / (b + 1)
+      });
+    }
+  }
+
+  let bagCount = 1;
+  function renderBagging() {
+    const pal = colors();
+    const sub = bagHistory.slice(0, bagCount);
+    const cur = sub[sub.length - 1];
+    text('bag-count-label', `${bagCount} ${bagCount === 1 ? 'tree' : 'trees'}`);
+
+    const maxBagY = Math.max(0.82, meanSingleTreeErr, ...bagHistory.map(h => h.valErr), ...bagHistory.map(h => h.bootVar)) * 1.06;
+    const cp = plot($('bag-curve-plot'), {
+      x: [1, BAG_MAX], y: [0, maxBagY],
+      xLabel: 'Bootstrap trees averaged', yLabel: 'Error (kWh) · variance (kWh²)',
+      title: `Bagged error and bootstrap variance up to ${bagCount} trees`, height: 245,
+      xTicks: [1, 10, 20, 30, 40], xFormat: v => fmt(v, 0)
+    });
+    cp.line([[1, meanSingleTreeErr], [BAG_MAX, meanSingleTreeErr]], { color: pal.ink, width: 1.3, dash: '5 4' });
+    cp.line(sub.map(h => [h.B, h.bootVar]), { color: pal.accent, width: 2.2 });
+    cp.line(sub.map(h => [h.B, h.valErr]), { color: pal.ok, width: 2.6 });
+    cp.points([[cur.B, cur.bootVar]], { color: pal.accent, radius: 4 });
+    cp.points([[cur.B, cur.valErr]], { color: pal.ok, radius: 4.5 });
+
+    // Slice across sunlight at 25°C, 50% humidity
+    const avgSlice = bagSliceX.map((_, xi) => mean(bagSlicePreds.slice(0, bagCount).map(s => s[xi])));
+    const allSliceVals = bagSlicePreds.flat();
+    const sMin = Math.floor((Math.min(...allSliceVals) - 0.35) * 2) / 2;
+    const sMax = Math.ceil((Math.max(...allSliceVals) + 0.35) * 2) / 2;
+    const sp = plot($('bag-slice-plot'), {
+      x: [1, 10], y: [sMin, sMax],
+      xLabel: 'Sunlight · hours (at 25°C, 50% humidity)', yLabel: 'Predicted output · kWh',
+      title: 'Individual bootstrap trees smooth out when averaged', height: 245
+    });
+    const showMax = Math.min(bagCount, 12);
+    for (let b = 0; b < showMax; b++) {
+      sp.line(bagSliceX.map((x, xi) => [x, bagSlicePreds[b][xi]]), { color: pal.muted, width: 1 });
+    }
+    sp.line(bagSliceX.map((x, xi) => [x, avgSlice[xi]]), { color: pal.ok, width: 2.8 });
+
+    text('bag-status', bagCount === 1
+      ? `With 1 tree: validation error is ${fixed(cur.valErr, 3)} kWh (single-tree average ${fixed(meanSingleTreeErr, 3)}) and bootstrap resampling variance on these 120 rows is ${fixed(singleTreeMeanVar, 3)} kWh². Step to average out resampling jitter.`
+      : `With ${bagCount} trees: validation error is ${fixed(cur.valErr, 3)} kWh (single-tree average ${fixed(meanSingleTreeErr, 3)}) and bootstrap resampling variance drops from ${fixed(singleTreeMeanVar, 3)} to ${fixed(cur.bootVar, 3)} kWh² (resampling jitter only; bias and tree correlation set the remaining floor).`);
+  }
+
+  const bagRunner = runner($('bag-controls'), {
+    delay: 140,
+    onStep: () => {
+      if (bagCount >= BAG_MAX) return false;
+      bagCount++;
+      renderBagging();
+      return bagCount < BAG_MAX;
+    },
+    onReset: () => { bagCount = 1; renderBagging(); }
+  });
+  $('bag-finish').addEventListener('click', () => { bagRunner.pause(); bagCount = BAG_MAX; renderBagging(); });
+
+  // ---------------- Stacking: Out-of-fold vs In-sample ----------------
+  const stackSpecs = [
+    { name: 'Linear', fit: s => fitLinear(s) },
+    { name: 'Neighbours', fit: s => fitKnn(s, 6) },
+    { name: 'Deep tree (depth 7)', fit: s => fitTree(s, { maxDepth: 7, minLeaf: 2 }) }
+  ];
+  const fullStackBase = stackSpecs.map(sp => sp.fit(trainRows));
+  const inSamplePreds = fullStackBase.map(fn => trainRows.map(r => fn(r.x)));
+  const oofPreds = stackSpecs.map(() => new Array(trainRows.length).fill(0));
+
+  for (let f = 0; f < 5; f++) {
+    const fTrain = trainRows.filter((_, i) => i % 5 !== f);
+    stackSpecs.forEach((sp, m) => {
+      const mod = sp.fit(fTrain);
+      trainRows.forEach((r, i) => { if (i % 5 === f) oofPreds[m][i] = mod(r.x); });
+    });
+  }
+
+  const fitMeta = matPreds => solveLinearSystem(trainRows.map((_, i) => [1, matPreds[0][i], matPreds[1][i], matPreds[2][i]]), yTrain, 1e-3);
+  const wInSample = fitMeta(inSamplePreds);
+  const wOof = fitMeta(oofPreds);
+
+  const stackEval = (w, fitPreds) => {
+    const trP = trainRows.map((_, i) => w[0] + w[1] * fitPreds[0][i] + w[2] * fitPreds[1][i] + w[3] * fitPreds[2][i]);
+    const vaP = valRows.map(r => w[0] + w[1] * fullStackBase[0](r.x) + w[2] * fullStackBase[1](r.x) + w[3] * fullStackBase[2](r.x));
+    const teP = testRows.map(r => w[0] + w[1] * fullStackBase[0](r.x) + w[2] * fullStackBase[1](r.x) + w[3] * fullStackBase[2](r.x));
+    return { w, fitErr: rmse(yTrain, trP), vaErr: rmse(yVal, vaP), teErr: rmse(yTest, teP) };
+  };
+  const stackLeaky = stackEval(wInSample, inSamplePreds);
+  const stackHonest = stackEval(wOof, oofPreds);
+
+  let stackMode = 'oof';
+  function renderStacking() {
+    const pal = colors();
+    const isOof = stackMode === 'oof';
+    const active = isOof ? stackHonest : stackLeaky;
+
+    $('stack-fold-strip').replaceChildren(...[1, 2, 3, 4, 5].map(f => {
+      const d = document.createElement('div');
+      d.className = `fold-pill ${isOof ? (f === 1 ? 'oof' : '') : 'leak'}`;
+      d.textContent = isOof ? (f === 1 ? `Fold ${f} · held out` : `Fold ${f} · fits base`) : `Fold ${f} · memorized`;
+      return d;
+    }));
+
+    const wAbsMax = Math.max(1, ...active.w.slice(1).map(Math.abs));
+    const wLabels = ['Linear model', 'Nearest neighbours', 'Deep tree (depth 7)'];
+    $('stack-weight-bars').replaceChildren(...wLabels.map((lbl, idx) => {
+      const wVal = active.w[idx + 1];
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const l = document.createElement('span'); l.textContent = lbl;
+      const tr = document.createElement('div'); tr.className = 'bar-track';
+      const fl = document.createElement('div'); fl.className = 'bar-fill';
+      fl.style.width = `${Math.max(2, 100 * Math.abs(wVal) / wAbsMax)}%`;
+      fl.style.background = idx === 2 && !isOof ? pal.bad : (isOof ? pal.ok : pal.accent);
+      tr.append(fl);
+      const v = document.createElement('span'); v.className = 'bar-val'; v.textContent = fixed(wVal, 3);
+      row.append(l, tr, v); return row;
+    }));
+
+    text('stack-formula', `Meta-prediction = ${fixed(active.w[0], 2)} + ${fixed(active.w[1], 3)}·Linear + ${fixed(active.w[2], 3)}·Neighbours + ${fixed(active.w[3], 3)}·Deep tree`);
+    text('stack-status', isOof
+      ? `Out-of-fold predictions expose the deep tree’s real error (meta fit error ${fixed(stackHonest.fitErr, 3)}), so the meta-model blends all three (validation error ${fixed(stackHonest.vaErr, 3)} kWh).`
+      : `Leak! The deep tree memorized the rows it is scored on (train error ${fixed(rmse(yTrain, inSamplePreds[2]), 3)}), fooling the meta-model into giving it ${Math.round(active.w[3] * 100)}% of the weight — validation error jumps to ${fixed(stackLeaky.vaErr, 3)} kWh.`);
+
+    const sItems = [
+      { label: isOof ? 'Meta fit (out-of-fold)' : 'Meta fit (in-sample)', val: active.fitErr, color: pal.muted },
+      { label: 'Deep tree alone (validation)', val: rmse(yVal, valRows.map(r => fullStackBase[2](r.x))), color: pal.muted },
+      { label: 'In-sample stack (validation)', val: stackLeaky.vaErr, color: pal.bad },
+      { label: 'Out-of-fold stack (validation)', val: stackHonest.vaErr, color: pal.ok }
+    ];
+    const sMax = Math.max(...sItems.map(x => x.val)) * 1.12;
+    $('stack-score-bars').replaceChildren(...sItems.map(it => {
+      const row = document.createElement('div'); row.className = 'bar-row';
+      const l = document.createElement('span'); l.textContent = it.label;
+      const tr = document.createElement('div'); tr.className = 'bar-track';
+      const fl = document.createElement('div'); fl.className = 'bar-fill';
+      fl.style.width = `${100 * it.val / sMax}%`; fl.style.background = it.color;
+      tr.append(fl);
+      const v = document.createElement('span'); v.className = 'bar-val'; v.textContent = fixed(it.val, 3);
+      row.append(l, tr, v); return row;
+    }));
+
+    // Plot Deep tree training predictions vs true target: In-sample (memorized) vs Out-of-fold (honest)
+    const minY = Math.floor(Math.min(...yTrain) * 0.92), maxY = Math.ceil(Math.max(...yTrain) * 1.05);
+    const sp = plot($('stack-scatter-plot'), {
+      x: [minY, maxY], y: [minY, maxY],
+      xLabel: 'Actual training output · kWh', yLabel: 'Deep tree prediction · kWh',
+      title: isOof ? 'Deep tree out-of-fold predictions on training rows' : 'Deep tree memorized in-sample predictions on training rows',
+      height: 205
+    });
+    sp.line([[minY, minY], [maxY, maxY]], { color: pal.ink, width: 1.3, dash: '5 4' });
+    const pts = isOof ? oofPreds[2] : inSamplePreds[2];
+    sp.points(trainRows.map((r, i) => [r.y, pts[i]]), {
+      color: isOof ? pal.ok : pal.bad, radius: 3.1
+    });
+    text('stack-caption', isOof
+      ? `Out-of-fold deep tree error on training rows = ${fixed(rmse(yTrain, oofPreds[2]), 3)} kWh — matching real validation error.`
+      : `In-sample deep tree error on training rows = ${fixed(rmse(yTrain, inSamplePreds[2]), 3)} kWh — deceptively tiny because it memorized the rows it is scored on.`);
+  }
+
+  $('stack-mode-group').addEventListener('click', e => {
+    const b = e.target.closest('button[data-smode]');
+    if (!b) return;
+    stackMode = b.dataset.smode;
+    $('stack-mode-group').querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn === b)));
+    renderStacking();
+  });
+
+  // ---------------- Section 05: Result & Winner's Optimism (48 broad trials) ----------------
+  const TOTAL_TRIALS = 48;
+  const trialRng = makeRng(31415);
+  const trialSpecs = Array.from({ length: TOTAL_TRIALS }, (_, k) => {
+    const u1 = trialRng(), u2 = trialRng();
+    const depth = 1 + Math.floor(trialRng() * 5);
+    const minLeaf = 2 + Math.floor(trialRng() * 7);
+    const lr = 0.03 * (35 ** u1);
+    const lam = 0.05 * (400 ** u2);
+    return { id: k + 1, lr, lam, depth, minLeaf };
+  });
+  const trialResults = [];
+  function ensureTrialsUpTo(count) {
+    while (trialResults.length < count) {
+      const spec = trialSpecs[trialResults.length];
+      const fit = fitBoost(spec.lr, spec.lam, { rounds: 30, maxDepth: spec.depth, minLeaf: spec.minLeaf });
+      trialResults.push({ ...spec, valErr: fit.valErr, testErr: fit.testErr });
+    }
+  }
+  const defaultBoost = fitBoost(0.1, 1.0);
+  const simpleAvgVaPred = valRows.map((_, i) => (baseModels[0].vaPred[i] + baseModels[1].vaPred[i] + baseModels[2].vaPred[i]) / 3);
+  const simpleAvgTePred = testRows.map((_, i) => (baseModels[0].tePred[i] + baseModels[1].tePred[i] + baseModels[2].tePred[i]) / 3);
+  const simpleAvgVa = rmse(yVal, simpleAvgVaPred);
+  const simpleAvgTe = rmse(yTest, simpleAvgTePred);
+  const weightedVa = rmse(yVal, valRows.map((_, i) => bestWeights[0] * baseModels[0].vaPred[i] + bestWeights[1] * baseModels[1].vaPred[i] + bestWeights[2] * baseModels[2].vaPred[i]));
+  const weightedTe = rmse(yTest, testRows.map((_, i) => bestWeights[0] * baseModels[0].tePred[i] + bestWeights[1] * baseModels[1].tePred[i] + bestWeights[2] * baseModels[2].tePred[i]));
+  const valNoiseSe = rmseSd(yVal, simpleAvgVaPred);
+  const testNoiseFloor = rmseSd(yTest, simpleAvgTePred);
+  const bagTePred40 = testRows.map((_, i) => mean(bagTestPreds.map(p => p[i])));
+  const bagVaPred40 = valRows.map((_, i) => mean(bagValPreds.map(p => p[i])));
+  const pairedTestSe = pairedRmseDiffSe(yTest, simpleAvgTePred, bagTePred40);
+  const pairedValSe = pairedRmseDiffSe(yVal, simpleAvgVaPred, bagVaPred40);
+
+  let optTrialsShown = TOTAL_TRIALS;
+  const optSlider = slider($('opt-trials-host'), {
+    id: 'opt-trials', label: 'Trials searched', min: 1, max: TOTAL_TRIALS, step: 1, value: TOTAL_TRIALS,
+    format: v => fmt(v, 0),
+    onInput: v => { optTrialsShown = v; renderResultSection(); }
+  });
+
+  function renderResultSection() {
+    ensureTrialsUpTo(TOTAL_TRIALS);
+    const pal = colors();
+    const sub = trialResults.slice(0, optTrialsShown);
+    const rest = trialResults.slice(optTrialsShown);
+    const winner = sub.reduce((a, b) => b.valErr < a.valErr ? b : a, sub[0]);
+
+    const allVals = trialResults.flatMap(t => [t.valErr, t.testErr]);
+    const lo = Math.floor(Math.min(...allVals) * 20) / 20 - 0.02;
+    const hi = Math.ceil(Math.max(...allVals) * 20) / 20 + 0.02;
+
+    const op = plot($('opt-plot'), {
+      x: [lo, hi], y: [lo, hi],
+      xLabel: 'Validation error · kWh', yLabel: 'Untouched test error · kWh',
+      title: `Validation vs untouched test error across ${optTrialsShown} ${optTrialsShown === 1 ? 'trial' : 'trials'}`, height: 280
+    });
+    op.line([[lo, lo], [hi, hi]], { color: pal.ink, width: 1.4, dash: '5 4' });
+    if (rest.length) {
+      op.points(rest.map(t => [t.valErr, t.testErr]), { color: pal.muted, radius: 3, hollow: true });
+    }
+    op.points(sub.map(t => [t.valErr, t.testErr]), {
+      color: pal.accent, radius: 4,
+      labels: sub.map(t => `Trial #${t.id} (depth ${t.depth}, rate ${fixed(t.lr, 2)}): validation ${fixed(t.valErr, 3)}, test ${fixed(t.testErr, 3)}`)
+    });
+    drawRing(op, winner.valErr, winner.testErr, pal.bad, 7.5, `Validation winner (#${winner.id}): validation ${fixed(winner.valErr, 3)}, test ${fixed(winner.testErr, 3)}`);
+
+    const gap = winner.testErr - winner.valErr;
+    text('opt-win-val', fixed(winner.valErr, 3));
+    text('opt-win-test', fixed(winner.testErr, 3));
+    text('opt-gap', `${gap >= 0 ? '+' : '−'}${fixed(Math.abs(gap), 3)}`);
+    text('opt-summary', optTrialsShown === 1
+      ? `Across all ${TOTAL_TRIALS} trials, average validation error is ${fixed(mean(trialResults.map(t => t.valErr)), 3)} and average test error is ${fixed(mean(trialResults.map(t => t.testErr)), 3)}. With 1 trial there is no selection yet: validation error is ${fixed(winner.valErr, 3)} and untouched test error is ${fixed(winner.testErr, 3)}.`
+      : `Across all ${TOTAL_TRIALS} trials, average validation error is ${fixed(mean(trialResults.map(t => t.valErr)), 3)} and average test error is ${fixed(mean(trialResults.map(t => t.testErr)), 3)}. Selecting the best of ${optTrialsShown} drops validation error to ${fixed(winner.valErr, 3)}, while untouched test error is ${fixed(winner.testErr, 3)}.`);
+    text('opt-noise-note', `Sampling standard error for the simple average is ±${fixed(valNoiseSe, 3)} kWh on the ${valRows.length} validation rows and ±${fixed(testNoiseFloor, 3)} kWh on the ${testRows.length} test rows; the paired standard error for simple average vs 40-tree bagging is ±${fixed(pairedValSe, 3)} on validation and ±${fixed(pairedTestSe, 3)} on test.`);
+
+    ensureSearchStep(SEARCH_BUDGET);
+    const fullWinner48 = trialResults.reduce((a, b) => b.valErr < a.valErr ? b : a, trialResults[0]);
+    const gpBestTrial = gpTrials.reduce((a, b) => b.valErr < a.valErr ? b : a, gpTrials[0]);
+    const finalBag = bagHistory[bagHistory.length - 1];
+    const deepVal = rmse(yVal, valRows.map(r => deepTreeModel(r.x)));
+    const deepTest = rmse(yTest, testRows.map(r => deepTreeModel(r.x)));
+
+    const rowsData = [
+      ['Linear model', 'Single', baseModels[0].vaErr, baseModels[0].teErr],
+      ['Decision tree (depth 4)', 'Single', baseModels[1].vaErr, baseModels[1].teErr],
+      ['Nearest neighbours (6)', 'Single', baseModels[2].vaErr, baseModels[2].teErr],
+      ['Deep tree (depth 7)', 'Single (overfit)', deepVal, deepTest],
+      ['Default boosted trees', 'Single', defaultBoost.valErr, defaultBoost.testErr],
+      ['Bayesian-tuned boosted trees', 'Tuned (25 trials)', gpBestTrial.valErr, gpBestTrial.testErr],
+      ['Broad-search winner (48 trials)', 'Tuned (over-searched)', fullWinner48.valErr, fullWinner48.testErr],
+      ['Simple average (3 base models)', 'Ensemble', simpleAvgVa, simpleAvgTe],
+      ['Weighted average (validation)', 'Ensemble', weightedVa, weightedTe],
+      ['Bagged trees (40 trees)', 'Ensemble', finalBag.valErr, finalBag.testErr],
+      ['Stacked (in-sample leak)', 'Ensemble (leaky)', stackLeaky.vaErr, stackLeaky.teErr],
+      ['Stacked (out-of-fold)', 'Ensemble', stackHonest.vaErr, stackHonest.teErr]
+    ];
+    let bestValIdx = 0;
+    rowsData.forEach((r, idx) => {
+      if (r[1] !== 'Ensemble (leaky)' && r[2] < rowsData[bestValIdx][2]) bestValIdx = idx;
+    });
+
+    text('result-table-caption', 'All errors in kilowatt-hours (smaller is better); highlighted row has lowest validation error (selected without peeking at test).');
+    const tbl = table($('result-table'), {
+      columns: ['Model', 'Validation', 'Test', 'Gap'],
+      rows: rowsData.map(([name, grp, v, t]) => {
+        const g = t - v;
+        return [name, fixed(v, 3), fixed(t, 3), `${g >= 0 ? '+' : '−'}${fixed(Math.abs(g), 3)}`];
+      }),
+      selected: bestValIdx
+    });
+    [...tbl.tBodies[0].rows].forEach((tr, idx) => {
+      const subSpan = document.createElement('span');
+      subSpan.className = 'model-sub';
+      subSpan.textContent = rowsData[idx][1];
+      tr.cells[0].append(subSpan);
+    });
+    const valChoice = rowsData[bestValIdx];
+    text('result-note', `Selected by validation: ${valChoice[0]} (validation ${fixed(valChoice[2], 3)}, untouched test ${fixed(valChoice[3], 3)} kWh). On untouched test, Bagged trees reach ${fixed(finalBag.testErr, 3)}, Simple average reaches ${fixed(simpleAvgTe, 3)}, and Bayesian-tuned boosting reaches ${fixed(gpBestTrial.testErr, 3)} kWh.`);
+  }
+
+  // ---------------- Initial Render, Idle Chunking, Theme, Resize & Motion ----------------
+  function renderAllImmediate() {
+    renderDataSection();
+    renderTuningSection();
+    renderSearchRace();
+    renderCorrelation();
+    renderBlend();
+    renderBagging();
+    renderStacking();
+  }
+
+  renderAllImmediate();
+
+  // Chunk remaining background work across short frames so the page never freezes
+  const workQueue = [
+    () => { ensureImportantReady(); renderImportantVsUnimportant(); },
+    () => { ensureShReady(); renderSuccessiveHalving(); },
+    () => { ensureSearchStep(8); },
+    () => { ensureSearchStep(16); },
+    () => { ensureSearchStep(25); },
+    () => { ensureTrialsUpTo(12); },
+    () => { ensureTrialsUpTo(24); },
+    () => { ensureTrialsUpTo(36); },
+    () => { ensureTrialsUpTo(48); renderResultSection(); }
+  ];
+  let queuePos = 0;
+  function stepQueue() {
+    if (queuePos >= workQueue.length) return;
+    workQueue[queuePos++]();
+    if (queuePos < workQueue.length) requestAnimationFrame(stepQueue);
+  }
+  requestAnimationFrame(stepQueue);
+
+  function rerenderVisible() {
+    renderDataSection();
+    renderTuningSection();
+    renderSearchRace();
+    renderImportantVsUnimportant();
+    renderSuccessiveHalving();
+    renderCorrelation();
+    renderBlend();
+    renderBagging();
+    renderStacking();
+    renderResultSection();
+  }
+
+  const themeObserver = new MutationObserver(() => rerenderVisible());
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rerenderVisible);
+
+  let resizeFrame;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(rerenderVisible);
+  });
+
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function syncMotion() {
+    if (reducedMotion.matches) {
+      tuneRunner.pause(); searchRunner.pause(); shRunner.pause(); bagRunner.pause();
+    }
+  }
+  reducedMotion.addEventListener('change', syncMotion);
+  syncMotion();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      tuneRunner.pause(); searchRunner.pause(); shRunner.pause(); bagRunner.pause();
+    }
+  });
+});
+</script>
+</body>
+</html>
