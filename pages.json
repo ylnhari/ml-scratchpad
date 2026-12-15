@@ -173,6 +173,44 @@
     ]
   },
   {
+    "path": "llm-serving-visualized/",
+    "title": "Real-Time LLM Serving, Visualized",
+    "kind": "interactive",
+    "date": "2026-12-15",
+    "tags": [
+      "inference",
+      "serving",
+      "distributed",
+      "kubernetes"
+    ],
+    "desc": "From one GPU to a 405B prefill and decode pool: memory math, cluster bandwidth, parallelism, prefill versus decode, disaggregated serving, KV-aware routing, the software stack, autoscaling and failures.",
+    "category": "inference",
+    "keywords": [
+      "vllm",
+      "sglang",
+      "tensorrt-llm",
+      "dynamo",
+      "grove",
+      "llm-d",
+      "nixl",
+      "kubernetes",
+      "gke",
+      "disaggregated",
+      "prefill",
+      "decode",
+      "ttft",
+      "itl",
+      "goodput",
+      "tensor parallel",
+      "pipeline parallel",
+      "expert parallel",
+      "kv cache",
+      "autoscaling",
+      "405b",
+      "b200"
+    ]
+  },
+  {
     "path": "number-formats-visualized/",
     "title": "Number Formats, Visualized",
     "kind": "interactive",
