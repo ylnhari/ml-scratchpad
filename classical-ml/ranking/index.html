@@ -163,8 +163,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Display precision never changes the values used for training or ranking.
   function f(n,d=3) {
     if(!Number.isFinite(n)) return '—';
-    if(Math.abs(n)<1e-12) return '0';
-    if(Math.abs(n)<.001) return `${n<0?'−':''}<0.001`;
+    const threshold=.5*10**(-d);
+    if(Math.abs(n)<threshold) return '0';
     return new Intl.NumberFormat('en-IN',{maximumFractionDigits:d}).format(n).replace(/^-/, '−');
   }
   function scoreExpression(weights,features) {
@@ -172,7 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return terms.map((t,i)=>`${t.value<0?(i?' − ':'−'):(i?' + ':'')}${f(Math.abs(t.value))}${t.suffix}`).join('')||'0';
   }
   const sum = xs => xs.reduce((a,b)=>a+b,0), mean = xs => sum(xs)/xs.length;
-  const names = ['Match','Authority','Freshness'], rounds = 200, cutoff = 5, penalty = 1, maxDepth = 2, minLeaf = 8, folds = 4;
+  const names = ['Match','Authority','Freshness'], rounds = 30, cutoff = 5, penalty = 1, maxDepth = 2, minLeaf = 8, folds = 4;
   // One fixed generator supplies features and noisy relevance judgements. Query ids never become features.
   let seed = 20817;
   const random = () => { seed = (Math.imul(seed,1664525)+1013904223) >>> 0; return seed / 4294967296; };
@@ -273,8 +273,8 @@ document.addEventListener('DOMContentLoaded', () => {
     return keepHistory?history:scores;
   }
   // Choose a step size by query-level validation strictly inside the training set.
-  // Small grids reflect the objectives' different gradient scales, not held-out performance.
-  const candidateRates={point:[.05,.15,.45],pair:[.15,.45,1.35,4.05],lambda:[.45,1.35,4.05,12.15],tree:[.05,.15,.3]};
+  // Grids are extended so every winner is interior, not pinned at an edge.
+  const candidateRates={point:[.05,.15,.45,1.35],pair:[.15,.45,1.35,4.05,12.15],lambda:[.45,1.35,4.05,12.15,36.45,109.35,328.05,984.15],tree:[.05,.15,.3,.6,1.2]};
   function selectRate(method) {
     const trials=candidateRates[method].map(rate=>{
       const validation=Array.from({length:folds},(_,fold)=>{
@@ -286,7 +286,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Rates are ascending; exact ties keep the smaller step.
     return {trials,...trials.reduce((best,trial)=>trial.ndcg>best.ndcg+1e-12?trial:best)};
   }
-  Object.keys(candidateRates).forEach(method=>{selections[method]=selectRate(method);histories[method]=trainMethod(method,selections[method].rate);});
+  function ensureMethod(m) {
+    if(histories[m]) return;
+    selections[m]=selectRate(m);
+    histories[m]=trainMethod(m,selections[m].rate);
+  }
   let queryIndex=0,k=cutoff,chosenK=cutoff,lossKind='point',scores=[],round=0,method='point',linearObjective='point';
   const customOrders=queries.map(q=>ordered(baseline(q)));
   const current = () => queries[queryIndex];
@@ -339,10 +343,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function lossView() {
     const q=current(),d=derivatives(q,scores,lossKind),order=ordered(scores),maxPush=Math.max(...d.push.map(Math.abs),1e-9),m=metrics(q,order);
     $('loss-list').innerHTML=order.map((id,p)=>{
-      const force=d.push[id],up=force>=0,height=5+24*Math.abs(force)/maxPush;
+      const force=d.push[id],label=f(force),zero=label==='0',up=force>=0,height=5+24*Math.abs(force)/maxPush;
       const start=up?32:4,end=up?32-height:4+height;
-      const arrow=Math.abs(force)<1e-10?'':`<svg viewBox="0 0 26 36" aria-hidden="true"><path d="M13 ${start} V${end} m-5 ${up?5:-5} l5 ${up?-5:5} l5 ${up?5:-5}" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`;
-      return `<li class="rank-row"><span class="position">${p+1}</span><div>${heading(q.docs[id])}<div class="doc-sub">Score ${f(scores[id])}</div></div><span class="loss-arrow ${up?'up':'down'}" aria-label="${force<0?'Decrease':'Increase'} score by gradient magnitude ${f(Math.abs(force))}">${arrow}${force>0?'+':''}${f(force)}</span></li>`;
+      const arrow=zero?'':`<svg viewBox="0 0 26 36" aria-hidden="true"><path d="M13 ${start} V${end} m-5 ${up?5:-5} l5 ${up?-5:5} l5 ${up?5:-5}" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`;
+      const signed=zero?'0':`${force>0?'+':''}${label}`;
+      const aria=zero?'Score push about 0':`${force<0?'Decrease':'Increase'} score by gradient magnitude ${f(Math.abs(force))}`;
+      return `<li class="rank-row"><span class="position">${p+1}</span><div>${heading(q.docs[id])}<div class="doc-sub">Score ${f(scores[id])}</div></div><span class="loss-arrow ${zero?'':up?'up':'down'}" aria-label="${aria}">${arrow}${signed}</span></li>`;
     }).join('');
     $('loss-summary').textContent=`Mean squared grade error ${f(mse(q,scores))} · NDCG at ${cutoff} ${f(m.ndcg)}. One push adds ${f(.3,1)} × the displayed negative gradient to each score.`;
     const wrong=d.pairs.filter(p=>p.margin<0).length,tied=d.pairs.filter(p=>p.margin===0).length;
@@ -374,13 +380,31 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const methodNames={point:'Linear · pointwise',pair:'Linear · pairwise',lambda:'Linear · lambda',tree:'LambdaMART'};
   function trainingView() {
-    const history=histories[method],state=history[round],q=current(),s=state.scores[q.id],order=ordered(s),previous=ordered(history[Math.max(0,round-1)].scores[q.id]);
+    const [stepButton,runButton,resetButton]=[...$('training-runner').children];
+    const finishButton=$('finish-training');
+    const history=histories[method];
+    if(!history) {
+      roundSlider.input.disabled=true;
+      [stepButton,runButton,finishButton].forEach(button=>button.disabled=true);
+      $('training-list-title').textContent='Preparing training curves…';
+      $('training-list').innerHTML='';
+      $('training-status').textContent='Preparing step-size search…';
+      $('training-chart').innerHTML='';
+      $('curve-summary').textContent='Preparing step-size search…';
+      $('training-formula').textContent='Preparing step-size search…';
+      $('training-detail').innerHTML='';
+      $('training-note').textContent='';
+      return;
+    }
+    roundSlider.input.disabled=false;
+    const state=history[round],q=current(),s=state.scores[q.id],order=ordered(s),previous=ordered(history[Math.max(0,round-1)].scores[q.id]);
     roundSlider.set(round);
     const finished=round===rounds;
     if(finished)runner.pause();
     // All arrival routes (Step, Run, slider and final-round shortcut) share this state.
-    [...$('training-runner').children].slice(0,2).forEach(button=>button.disabled=finished);
-    $('finish-training').disabled=finished;
+    const active=document.activeElement;
+    if(finished&&(active===stepButton||active===runButton||active===finishButton)) resetButton.focus({preventScroll:true});
+    stepButton.disabled=finished;runButton.disabled=finished;finishButton.disabled=finished;
     $('training-list-title').textContent=`${q.held?'Held-out':'Training'} query · round ${round}`;
     $('training-list').innerHTML=listHTML(q,order,(doc,p)=>{const was=previous.indexOf(doc.id),change=was-p,places=Math.abs(change)===1?'place':'places';return `<div class="doc-sub">Score <span class="score">${f(s[doc.id])}</span> · ${round===0?'baseline':change>0?`↑ ${change} ${places}`:change<0?`↓ ${-change} ${places}`:'same place'}</div>`;});
     $('training-status').textContent=`${methodNames[method]} · round ${round} of ${rounds} · this query’s NDCG at ${cutoff}: ${f(metrics(q,order).ndcg)}.`;
@@ -400,15 +424,16 @@ document.addEventListener('DOMContentLoaded', () => {
       $('training-detail').innerHTML=`<div class="formula">Result ${doc.label}: ${scoreExpression(w,doc.x.map(v=>f(v)))} = <strong>${f(s[a])}</strong></div>`;
       $('training-note').textContent=`Each round adds ${f(selections[method].rate)} × the average of (push × feature) to each weight. Sum pushes within a query, divide by its result count, then average over the ${train.length} training queries. The bias uses a constant feature of one. Pairwise pushes cancel in the bias: a shared score offset cannot change an order.`;
     }
-    $('training-note').textContent+=` We test ${selections[method].trials.length} step sizes on ${folds} splits within the training queries, choose the highest average NDCG at ${cutoff} (smaller step wins ties), then refit on all ${train.length}. Held-out queries never choose the step size.`;
+    const gridText=selections[method].trials.map(t=>f(t.rate,2)).join(', ');
+    $('training-note').textContent+=` We test ${selections[method].trials.length} step sizes (${gridText}) on ${folds} splits within the training queries, choose the highest average NDCG at ${cutoff} (smaller step wins ties), then refit on all ${train.length}. Held-out queries never choose the step size.`;
   }
   const roundSlider=L.slider($('round-control'),{id:'training-round',label:'Round',min:0,max:rounds,step:1,value:0,format:n=>String(n),onInput:n=>{runner.pause();round=n;trainingView();}});
-  const runner=L.runner($('training-runner'),{delay:700,onStep:()=>{if(round<rounds)round++;trainingView();},onReset:()=>{round=0;trainingView();}});
+  const runner=L.runner($('training-runner'),{delay:330,onStep:()=>{if(round<rounds)round++;trainingView();},onReset:()=>{round=0;trainingView();}});
   $('finish-training').onclick=()=>{runner.pause();round=rounds;trainingView();};
   function chooseMethod() {
     const tree=$('train-model').value==='tree';
     $('train-loss').value=tree?'lambda':linearObjective;
-    $('train-loss').disabled=tree;method=tree?'tree':linearObjective;runner.reset();
+    $('train-loss').disabled=tree;method=tree?'tree':linearObjective;ensureMethod(method);runner.reset();
   }
   $('train-model').onchange=chooseMethod;$('train-loss').onchange=()=>{linearObjective=$('train-loss').value;chooseMethod();};
   const options=queries.map(q=>`<option value="${q.id}">${q.id+1}. ${q.topic} · ${q.held?'held out':'train'}</option>`).join('');
@@ -423,9 +448,22 @@ document.addEventListener('DOMContentLoaded', () => {
   $('train-count').textContent=`${train.length} training queries`;$('held-count').textContent=`${held.length} held-out queries`;
   $('split-strip').innerHTML=queries.map(q=>`<span class="${q.held?'held':''}"></span>`).join('');
   $('result-intro').textContent=`The table scores ${held.length} held-out queries after ${rounds} rounds, with each method’s step size chosen by ${folds}-way checks using only training queries. Several methods order this easy invented dataset almost perfectly, so small gaps here do not establish a general winner.`;
-  const base=histories.point[0].held;
-  L.table($('result-table'),{columns:['Method','NDCG at 5','Mean reciprocal rank'],rows:[['Freshness baseline',f(base.ndcg),f(base.rr)],...Object.keys(methodNames).map(m=>[methodNames[m],f(histories[m][rounds].held.ndcg),f(histories[m][rounds].held.rr)])]});
+  $('result-table').innerHTML='<p class="small compact">Preparing held-out comparison…</p>';
   L.theme($('theme'));L.rail(document.querySelector('.rail'));changeQuery(0);
+  const methodOrder=['point','pair','lambda','tree'];
+  function renderResultTable() {
+    const base=histories.point[0].held;
+    L.table($('result-table'),{columns:['Method','NDCG at 5','Mean reciprocal rank'],rows:[['Freshness baseline',f(base.ndcg),f(base.rr)],...Object.keys(methodNames).map(m=>[methodNames[m],f(histories[m][rounds].held.ndcg),f(histories[m][rounds].held.rr)])]});
+  }
+  function prepareNext() {
+    const next=methodOrder.find(m=>!histories[m]);
+    if(!next){renderResultTable();return;}
+    ensureMethod(next);
+    if(next===method)trainingView();
+    if(methodOrder.every(m=>histories[m])){renderResultTable();return;}
+    setTimeout(prepareNext,0);
+  }
+  requestAnimationFrame(()=>setTimeout(prepareNext,0));
   let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(trainingView,100);});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)runner.pause();});
 });

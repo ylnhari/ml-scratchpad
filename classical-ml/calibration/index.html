@@ -148,6 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const pct=p=>`${plain(100*p,1)}%`, fixed=n=>plain(n,Math.abs(n)>0&&Math.abs(n)<.0001?10:4);
   const risk=p=>p>0&&p<.001?'<0.1%':p<1&&p>.999?'>99.9%':pct(p);
   const factor=n=>n<0?`(${fixed(n)})`:fixed(n);
+  const gradFactor=n=>Math.abs(n)<.0001?(Math.abs(n)<5e-7?'nearly zero':n<0?`(about ${plain(n,6)})`:`about ${plain(n,6)}`):factor(n);
   const tempText=n=>n.toFixed(2);
   const loss=(p,y)=>-y*Math.log(clamp(p))-(1-y)*Math.log(1-clamp(p));
   const C={raw:'var(--bad)',fit:'var(--accent)',ideal:'var(--muted)',ok:'var(--ok)'};
@@ -266,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
     mapPlot('platt-map',z=>sigmoid(platt.a*z+platt.b),'Current sigmoid map compared with raw probabilities');
     reliability('platt-reliability',scoreRows(),r=>plattPredict(r),true);
     const g=gradient(fitRows(),platt),fit=metrics(fitRows(),r=>plattPredict(r)),score=metrics(scoreRows(),r=>plattPredict(r));
-    text('platt-formula',`New probability = 1 ÷ (1 + exp(−(${factor(platt.a)} × raw log-odds ${platt.b<0?'−':'+'} ${fixed(Math.abs(platt.b))}))). Next slope change = (−0.05) × ${factor(g.a)}; offset change = (−0.05) × ${factor(g.b)}.`);
+    text('platt-formula',`New probability = 1 ÷ (1 + exp(−(${factor(platt.a)} × raw log-odds ${platt.b<0?'−':'+'} ${fixed(Math.abs(platt.b))}))). Next slope change = (−0.05) × ${gradFactor(g.a)}; offset change = (−0.05) × ${gradFactor(g.b)}.`);
     text('platt-status',`Step ${platt.step}. Fit log loss ${fixed(fit.log)}; ${reuse?'same-row':'test'} log loss ${fixed(score.log)}. ${platt.step>=1200?'Stepping complete. Reset to start again.':''}`);
     text('platt-caption',`${scoreRows().length} ${reuse?'reused fitting':'unseen test'} loans. Current calibration error: ${pct(score.ece)}; raw: ${pct(metrics(scoreRows(),raw).ece)}.`);
   }
@@ -281,7 +282,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const steps=[];indexes.forEach(i=>{const b=ranked[i],segment=[[b.first-.5,b.sum/b.n],[b.last+.5,b.sum/b.n]];steps.push(...segment);if(v>=0)p.line(segment,{color:C.fit,width:3});});
     if(v<0)p.line(steps,{color:C.fit,width:2});
     else p.points([ranked[v],ranked[v+1]].map(b=>[(b.first+b.last)/2,b.sum/b.n]),{color:C.raw,radius:6,labels:[v,v+1].map(i=>`Block ${i+1}: ${blocks[i].n} loans, ${pct(blocks[i].sum/blocks[i].n)} defaulted`)});
-    text('iso-view',v<0?`All ${fitSize} loans, in score order. Equal neighbours form one step.`:`Zoomed to ranks ${ranked[indexes[0]].first}–${ranked[indexes.at(-1)].last} of ${fitSize}; the view follows the next merge. Each segment spans the loans in its block.`);
+    text('iso-view',v<0?`All ${fitSize} loans, in score order. Equal neighbours form one step.`:`Zoomed to ranks ${ranked[indexes[0]].first}–${ranked[indexes.at(-1)].last} of ${fitSize}; the view follows the next merge. Each segment spans the loans in its block. Equal neighbours are joined only at the end.`);
     text('iso-status',`${merges} ${merges===1?'merge':'merges'}; ${blocks.length} ${v<0?'steps':'blocks'}. ${v<0?'Finished: no downward or equal neighbours remain.':`Next: merge blocks ${v+1} and ${v+2}. Their weighted mean is ${pct((blocks[v].sum+blocks[v+1].sum)/(blocks[v].n+blocks[v+1].n))}.`}`);
     table($('iso-table'),{columns:[v<0?'Step':'Block','Loans','Defaults','Prediction'],rows:indexes.map(i=>[i+1,blocks[i].n,blocks[i].sum,pct(blocks[i].sum/blocks[i].n)]),caption:v<0?'Final staircase':'Neighbourhood of the next merge',selected:v<0?-1:indexes.indexOf(v)});
   }
@@ -319,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('outcome').onchange=()=>{outcome=+$('outcome').value;renderLoss();};
   $('reuse').onchange=()=>{reuse=$('reuse').checked;renderPlatt();renderTemperature();renderHonesty();};
   $('fit-size').onchange=()=>{fitSize=+$('fit-size').value;fitCompleted();plattRunner.reset();isoRunner.reset();temperature=1;tempSlider.set(1);renderTemperature();renderHonesty();renderResult();};
-  $('fit-temp').onclick=()=>{tempSlider.set(solveTemperature(fitRows()));temperature=tempSlider.value;renderTemperature();};
+  $('fit-temp').onclick=()=>{temperature=solveTemperature(fitRows());tempSlider.set(temperature);renderTemperature();};
   $('reset-temp').onclick=()=>{temperature=1;tempSlider.set(1);renderTemperature();};
   function renderAll(){renderData();renderModel();renderLoss();renderPlatt();renderIso();renderTemperature();renderHonesty();renderResult();}
   fitCompleted();blocks=initialBlocks(fitRows());renderAll();

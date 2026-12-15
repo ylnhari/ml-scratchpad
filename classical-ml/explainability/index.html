@@ -108,7 +108,7 @@
         <p class="intro" id="population-note"></p>
         <div class="grid">
           <figure class="card"><h3>Where each feature pushes</h3><div class="plot" id="summary-plot"></div><figcaption><span class="colour-key" aria-hidden="true"></span> Low → high feature value, scaled separately per feature. Each dot is a training home; the ring marks yours. Horizontal position is its contribution, in ₹ lakh.</figcaption><details><summary>Read the plotted values</summary><div class="table-wrap scroll-table" id="summary-table" tabindex="0" role="region" aria-label="Summary dot values"></div></details></figure>
-          <figure class="card"><h3>Area depends on the garden</h3><div class="plot" id="dependence-plot"></div><figcaption><span class="dot low-key"></span> Hollow: no garden · <span class="dot high-key"></span> Filled: garden. The outer ring marks your home. Horizontal spread separates overlapping dots; each group shares its labelled area. Heights are unchanged. Other features vary too, so separation alone does not prove an interaction.</figcaption><div class="formula" id="interaction-numbers"></div><p class="small">For the check above, change only area and garden in your home. Compare the garden’s prediction lift at each area.</p></figure>
+          <figure class="card"><h3>Area depends on the garden</h3><div class="plot" id="dependence-plot"></div><figcaption><span class="dot low-key"></span> Hollow: no garden · <span class="dot high-key"></span> Filled: garden. The outer ring marks your home. Dots are nudged sideways only so they do not hide each other; every dot in a group has the same area. Other features vary too, so separation alone does not prove an interaction.</figcaption><div class="formula" id="interaction-numbers"></div><p class="small">For the check above, change only area and garden in your home. Compare the garden’s prediction lift at each area.</p></figure>
         </div>
         <div class="card spaced"><h3>Three ways to measure importance.</h3><p class="small" id="ranking-agreement"></p><div class="ranking"><div><h3>Mean absolute Shapley value</h3><p class="small">Typical prediction contribution · ₹ lakh</p><div id="shap-ranking"></div></div><div><h3>Split gain</h3><p class="small">Share of training squared-error reduction</p><div id="gain-ranking"></div></div><div><h3>Permutation importance</h3><p class="small">Extra held-out mean squared error · (₹ lakh)²</p><div id="permutation-ranking"></div></div></div><p class="small" id="importance-note"></p><p class="small">Gain rewards useful training splits. Shapley values describe predictions against a reference. Permutation asks how much held-out accuracy needs an input; shuffling can break realistic correlations.</p></div>
         <div class="card spaced"><h3>Break the link, or respect it?</h3><div class="grid"><div><div class="control-bar"><label>Treatment of absent features<select id="treatment"><option value="interventional">Interventional · borrow every row</option><option value="conditional">Conditional · matching rows only</option></select></label></div><div class="plot" id="correlated-plot"></div><p class="small">Both columns use all training homes as the reference, regardless of the reference picker above. Conditional values use the exact empirical distribution of these discrete features.</p></div><div><div class="table-wrap" id="correlated-table" tabindex="0" role="region" aria-label="Interventional and conditional feature contributions"></div><p class="status" id="conditional-note" role="status"></p><p class="small">Conditional: average predictions of homes matching every revealed value. Knowing rooms can tell us about area, even before area is revealed. Rare combinations may leave only your own home; these small-sample values are fragile.</p></div></div></div>
@@ -130,7 +130,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   'use strict';
-  const {fmt,plot,table,theme,rail}=MLLesson;
+  const {fmt,plot,table,theme}=MLLesson;
   const $=id=>document.getElementById(id), text=(id,s)=>{$(id).textContent=s;};
   const sum=a=>a.reduce((s,x)=>s+x,0), mean=a=>sum(a)/a.length;
   const signed=(x,d=2)=>{const magnitude=fmt(Math.abs(x),d);return Math.abs(x)<1e-10||magnitude==='0'?'0':(x>0?'+':'−')+magnitude;};
@@ -140,7 +140,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const extent=a=>{const lo=Math.min(...a),hi=Math.max(...a),p=(hi-lo||1)*.12;return [lo-p,hi+p];};
   const svgEl=(tag,attrs={},value)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));if(value!==undefined)e.textContent=value;return e;};
   const rng=initial=>{let s=initial;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};};
-  const random=rng(1212);
+  const random=rng(1003);
   const truth=x=>22+.32*x[0]-.2*x[3]+x[2]*(5+.18*x[0]);
   const rows=Array.from({length:64},(_,i)=>{
     const area=60+40*Math.floor(random()*4),rooms=Math.max(1,Math.min(6,Math.round(area/40)+(random()<.22?(random()<.5?-1:1):0)));
@@ -223,7 +223,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let selected=train.reduce((best,r,i)=>model.predict(r.x)>model.predict(train[best].x)?i:best,0),background='all',orderIndex=0,reveal=0;
   const addOptions=(id,options)=>options.forEach(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;$(id).append(o);});
-  theme($('theme'));rail(document.querySelector('.rail'));
+  theme($('theme'));
+  const railLinks=[...document.querySelectorAll('.rail a[href^="#"]')];
+  function syncRail(){
+    const mark=Math.min(180,innerHeight*.22),atBottom=scrollY+innerHeight>=document.documentElement.scrollHeight-2;
+    let active=railLinks[0];
+    if(atBottom)active=railLinks[railLinks.length-1];
+    else for(const a of railLinks){const s=document.querySelector(a.hash);if(s&&s.getBoundingClientRect().top<=mark)active=a;}
+    railLinks.forEach(a=>{if(a===active)a.setAttribute('aria-current','step');else a.removeAttribute('aria-current');});
+  }
+  addEventListener('scroll',syncRail,{passive:true});addEventListener('resize',syncRail,{passive:true});addEventListener('hashchange',syncRail);
   addOptions('home',train.map((r,i)=>[i,`Home ${r.id} · ${r.x[0]} m²${r.x[2]?' · garden':''}`]));$('home').value=selected;
   addOptions('ordering',orders.map((order,i)=>[i,order.map(j=>names[miniFeatures[j]]).join(' → ')]));
   addOptions('subset-feature',names.map((name,j)=>[j,name]));
@@ -338,7 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const shapMagnitudes=names.map((_,j)=>mean(es.map(e=>Math.abs(e.phi[j]))));
     const rank=values=>values.map((v,j)=>j).sort((a,b)=>values[b]-values[a]);
     const ranks=[shapMagnitudes,model.gain,permutation].map(rank),agree=ranks.every(r=>r.join()===ranks[0].join());
-    text('ranking-agreement',agree?`Here all three rank the features in the same order: ${ranks[0].map(j=>names[j].toLowerCase()).join(' → ')}. They measure different quantities, in different units; matching ranks do not make their scores interchangeable.`:'With this reference, the feature rankings differ. Each score measures a different quantity, in different units.');
+    text('ranking-agreement',agree?`Here all three rank the features in the same order: ${ranks[0].map(j=>names[j].toLowerCase()).join(' → ')}. They measure different quantities, in different units; matching ranks do not make their scores interchangeable.`:`With this reference, the feature rankings differ across the ${train.length} training homes (independent of the selected home). Each score measures a different quantity, in different units.`);
     ranking('shap-ranking',shapMagnitudes);
     ranking('gain-ranking',model.gain.map(v=>100*v/sum(model.gain)),names,v=>fmt(v,1)+'%');ranking('permutation-ranking',permutation);
     renderConditional();
@@ -366,9 +375,9 @@ document.addEventListener('DOMContentLoaded', () => {
   $('previous').addEventListener('click',()=>{reveal=Math.max(0,reveal-1);renderMini();});
   $('reset').addEventListener('click',()=>{reveal=0;renderMini();});
   $('subset-feature').addEventListener('change',renderSubset);$('treatment').addEventListener('change',renderConditional);
-  $('learning-plot').closest('details').addEventListener('toggle',()=>{if($('learning-plot').closest('details').open){drawLearning();showSelectedRow();}});
+  $('learning-plot').closest('details').addEventListener('toggle',()=>{if($('learning-plot').closest('details').open){drawLearning();showSelectedRow();}syncRail();});
   let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(render,100);});
-  render();
+  render();syncRail();
 });
 </script>
 </body>
