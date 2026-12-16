@@ -48,6 +48,7 @@
       .prob-stage .surface-stage { height:320px }
       .bar-row { grid-template-columns:72px minmax(0,1fr) 64px; gap:8px; font-size:12px }
     }
+    .status[data-state="stalled"] { border-color:var(--bad); background:var(--surface-2); color:var(--bad) }
   </style>
 </head>
 <body>
@@ -303,6 +304,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const node = document.createElementNS(NS, tag);
     Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
     return node;
+  };
+  const unclippedPoints = (p, pts, { color = 'var(--accent)', radius = 4, labels = [] } = {}) => {
+    pts.forEach((pt, i) => {
+      if (!pt.every(Number.isFinite)) return;
+      const dot = svgEl('circle', { cx: p.X(pt[0]), cy: p.Y(pt[1]), r: radius, fill: color, stroke: 'var(--surface)', 'stroke-width': 1.5 });
+      dot.append(svgEl('title', {}, labels[i] || `${fmt(pt[0])}, ${fmt(pt[1])}`));
+      p.svg.append(dot);
+    });
   };
   const sum = arr => arr.reduce((a, b) => a + b, 0);
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -899,14 +908,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (y === 1) { passPts.push([zs[i], ps[i]]); passLabs.push(lab); }
       else { failPts.push([zs[i], ps[i]]); failLabs.push(lab); }
     });
-    const sigMarks = sigPlot.svg.lastElementChild;
     failPts.forEach(([z, p], i) => {
       const cx = sigPlot.X(z), cy = sigPlot.Y(p);
       const sq = svgEl('rect', { x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 1.5, fill: 'var(--bad)', stroke: 'var(--surface)', 'stroke-width': 1.5 });
       sq.append(svgEl('title', {}, failLabs[i]));
-      sigMarks.append(sq);
+      sigPlot.svg.append(sq);
     });
-    sigPlot.points(passPts, { color: 'var(--ok)', radius: 4, labels: passLabs });
+    unclippedPoints(sigPlot, passPts, { color: 'var(--ok)', radius: 4, labels: passLabs });
 
     const exPred = exP >= tau ? 'Pass (1)' : 'Fail (0)';
     text('model-example',
@@ -946,11 +954,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const pt = [ps[i], Math.min(4.45, losses[i])];
       if (y === 1) lPass.push(pt); else lFail.push(pt);
     });
-    const lossMarks = lossPlot.svg.lastElementChild;
     lFail.forEach(([p, l]) => {
-      lossMarks.append(svgEl('rect', { x: lossPlot.X(p) - 4, y: lossPlot.Y(l) - 4, width: 8, height: 8, rx: 1.5, fill: 'var(--bad)', stroke: 'var(--surface)', 'stroke-width': 1.5 }));
+      lossPlot.svg.append(svgEl('rect', { x: lossPlot.X(p) - 4, y: lossPlot.Y(l) - 4, width: 8, height: 8, rx: 1.5, fill: 'var(--bad)', stroke: 'var(--surface)', 'stroke-width': 1.5 }));
     });
-    lossPlot.points(lPass, { color: 'var(--ok)', radius: 4 });
+    unclippedPoints(lossPlot, lPass, { color: 'var(--ok)', radius: 4 });
 
     text('manual-logloss', fmt(meanLL, 4));
     const likExp = totalLogLik / Math.LN10;
@@ -974,13 +981,19 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Section 04: Training (gradient descent + ridge + feature scaling).
+  const MAX_STEPS = 600;
   let scaled = true, ridgeLam = 0, w1 = 0, w2 = 0, bias = 0, history = [], phase = 'ready';
   const initialLoss = objective(0, 0, 0, true, 0);
   const stopLoss = initialLoss * 25;
+  let bestLoss = initialLoss, noImprove = 0, bounces = [];
+  const resetRunMonitor = loss => { bestLoss = loss; noImprove = 0; bounces = []; };
   const rateSlider = slider($('rate-control'), {
     id: 'learning-rate', label: 'Learning rate η · log slider',
-    min: -4, max: 1.0, step: 0.05, value: 0.5, format: v => fmt(10 ** v, 4),
-    onInput: () => renderTraining()
+    min: -4, max: 1.0, step: 0.05, value: 0.3, format: v => fmt(10 ** v, 4),
+    onInput: () => {
+      if (history.length) resetRunMonitor(history[history.length - 1].loss);
+      renderTraining();
+    }
   });
   const ridgeSlider = slider($('ridge-control'), {
     id: 'ridge-lam', label: 'Ridge penalty λ',
@@ -1000,12 +1013,15 @@ document.addEventListener('DOMContentLoaded', () => {
     normLam = Math.hypot(optCurrScaled.w1, optCurrScaled.w2);
     currentLimit = stableLimit(scaled, ridgeLam);
     w1 = 0; w2 = 0; bias = 0; phase = 'ready';
-    history = [{ w1: 0, w2: 0, b: 0, loss: objective(0, 0, 0, scaled, ridgeLam) }];
+    const startLoss = objective(0, 0, 0, scaled, ridgeLam);
+    history = [{ w1: 0, w2: 0, b: 0, loss: startLoss }];
+    resetRunMonitor(startLoss);
     renderTraining();
     renderResult();
   }
   function step() {
-    if (phase === 'converged' || phase === 'diverged') return false;
+    if (phase === 'converged' || phase === 'diverged' || phase === 'stalled') return false;
+    const prevLoss = history.length ? history[history.length - 1].loss : objective(w1, w2, bias, scaled, ridgeLam);
     const [g1, g2, gb] = gradientsFor(w1, w2, bias, scaled, ridgeLam);
     const eta = rate();
     const nw1 = w1 - eta * g1, nw2 = w2 - eta * g2, nb = bias - eta * gb;
@@ -1014,10 +1030,17 @@ document.addEventListener('DOMContentLoaded', () => {
     w1 = nw1; w2 = nw2; bias = nb;
     history.push({ w1, w2, b: bias, loss });
     phase = 'running';
+    bounces.push(loss > prevLoss + 1e-8 ? 1 : 0);
+    if (bounces.length > 20) bounces.shift();
+    if (loss < bestLoss - 1e-8) { bestLoss = loss; noImprove = 0; }
+    else noImprove++;
     const dist = Math.hypot(w1 - currentOpt.w1, w2 - currentOpt.w2, bias - currentOpt.b);
     const gradNorm = Math.hypot(...gradientsFor(w1, w2, bias, scaled, ridgeLam));
+    const bounceCount = bounces.reduce((a, b) => a + b, 0);
     if (loss > stopLoss) phase = 'diverged';
     else if (gradNorm < 3e-3 && (ridgeLam > 0 ? dist < 0.05 : Math.abs(loss - currentOpt.loss) < 6e-4)) phase = 'converged';
+    else if (noImprove >= 24 || (bounceCount >= 10 && loss > bestLoss + 0.05)) phase = 'diverged';
+    else if (history.length - 1 >= MAX_STEPS) phase = bounceCount >= 4 ? 'diverged' : 'stalled';
     renderTraining();
     renderResult(true);
     return phase === 'running';
@@ -1075,7 +1098,10 @@ document.addEventListener('DOMContentLoaded', () => {
       ready: 'Ready. Step once to see the first update, or Run to fit the boundary.',
       running: 'Follow the path: each step uses (pᵢ − yᵢ) to tilt the boundary.',
       converged: 'Converged. Your weights match the exact Newton optimum.',
-      diverged: 'Overshot: the step jumped across the valley and loss climbed steeply. Reset, lower η, or turn scaling on.'
+      diverged: 'Overshot: steps jumped across the valley instead of converging. Reset, lower η, or turn scaling on.',
+      stalled: scaled
+        ? `Stopped after ${fmt(MAX_STEPS, 0)} updates before converging — this rate moves too slowly. Reset and raise η.`
+        : `Stopped after ${fmt(MAX_STEPS, 0)} updates before converging — raw features move too slowly here. Reset and turn scaling on.`
     };
     text('training-status', messages[phase]);
     $('training-status').dataset.state = phase;
@@ -1120,7 +1146,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     histPlot.line([[0, Math.log10(optLoss)], [Math.max(1, iterations), Math.log10(optLoss)]], { color: 'var(--ok)', dash: '5 4', width: 1.5 });
     histPlot.line(history.map((h, i) => [i, Math.log10(Math.max(1e-4, h.loss))]), { color: phase === 'diverged' ? 'var(--bad)' : 'var(--accent)' });
-    histPlot.points([[iterations, Math.log10(Math.max(1e-4, loss))]], { color: phase === 'diverged' ? 'var(--bad)' : 'var(--accent)', radius: 4 });
+    unclippedPoints(histPlot, [[iterations, Math.log10(Math.max(1e-4, loss))]], { color: phase === 'diverged' ? 'var(--bad)' : 'var(--accent)', radius: 4 });
   }
 
   // Section 05: Result + 3D probability surface.
@@ -1177,7 +1203,8 @@ document.addEventListener('DOMContentLoaded', () => {
     text('result-state',
       phase === 'converged' ? `Converged after ${iterations} updates.`
         : phase === 'diverged' ? 'Training overshot; showing the last finite step.'
-          : `After ${iterations} updates; still approaching the optimum.`
+          : phase === 'stalled' ? `Stopped after ${iterations} updates before converging.`
+            : `After ${iterations} updates; still approaching the optimum.`
     );
     const trainedLL = logLossRaw(trainedOrig.w1, trainedOrig.w2, trainedOrig.b);
     const trainedM = metricsFor(trainedOrig.w1, trainedOrig.w2, trainedOrig.b, resultTau);

@@ -12,7 +12,8 @@
   function fmt(value, digits = 2) {
     if (!Number.isFinite(value)) return '—';
     if (value !== 0 && (Math.abs(value) >= 1e6 || Math.abs(value) < 0.001)) return value.toExponential(2);
-    return new Intl.NumberFormat('en-IN', { maximumFractionDigits: digits }).format(Object.is(value, -0) ? 0 : value);
+    const out = new Intl.NumberFormat('en-IN', { maximumFractionDigits: digits }).format(Object.is(value, -0) ? 0 : value);
+    return out === '-0' ? '0' : out;
   }
   function ticks(min, max, count = 4) {
     const raw = (max - min) / count;
