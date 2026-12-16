@@ -2291,7 +2291,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (sqNeg) {
       msgParts.push(`Linear squared error predicts down to ${fmt(scores[0].minPred, 2)} ${ds.unit} (so log-based deviances are undefined), while ${bestPois.name} (${fmt(bestPois.vals[4], 3)}) and ${bestTw.name} (${fmt(bestTw.vals[5], 3)}) keep every prediction positive and achieve the lowest Poisson and Tweedie deviances.`);
     } else {
-      msgParts.push(`Lowest Poisson deviance is ${bestPois.name} (${fmt(bestPois.vals[4], 3)}) and lowest Tweedie deviance is ${bestTw.name} (${fmt(bestTw.vals[5], 3)}), because a straight line matches this linear trend better than an exponential curve.`);
+      const linearDeviances = bestPois.link === 'linear' && bestTw.link === 'linear';
+      const linearAll = linearDeviances && bestRmse.link === 'linear' && bestMae.link === 'linear';
+      const devText = bestPois.name === bestTw.name
+        ? `Lowest Poisson deviance (${fmt(bestPois.vals[4], 3)}) and Tweedie deviance (${fmt(bestTw.vals[5], 3)}) both go to ${bestPois.name}`
+        : `Lowest Poisson deviance is ${bestPois.name} (${fmt(bestPois.vals[4], 3)}) and lowest Tweedie deviance is ${bestTw.name} (${fmt(bestTw.vals[5], 3)})`;
+      if (linearAll) {
+        msgParts.push(`${devText}, because a straight line has lower error than an exponential curve on all of these measures.`);
+      } else if (linearDeviances) {
+        msgParts.push(`${devText}, so a straight line beats the exponential curves on deviance.`);
+      } else {
+        msgParts.push(`${devText}.`);
+      }
     }
     text('result-takeaway', msgParts.join(' '));
   }
