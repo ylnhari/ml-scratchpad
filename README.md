@@ -1,5 +1,7 @@
 # Learning
 
+> **Moved:** the published pages now live in the [learning portal](https://ylnhari.github.io/learn/) ([repository](https://github.com/ylnhari/learn)). The old page addresses redirect there. Notebooks and code stay here; publish new or re-exported pages to the portal, not to this repository.
+
 Personal learning lab — deep dives into algorithms, papers, and ML concepts.
 Each subfolder is one topic: notebook-first, visual, step-by-step.
 
