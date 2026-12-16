@@ -56,7 +56,7 @@
     .tree { padding:0; list-style:none; font-size:12px }.tree ul { list-style:none; padding-left:16px; border-left:1px solid var(--line); margin:8px 0 }
     .tree li { margin:8px 0 }.tree-node { display:inline-block; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2) }
     .tree-node.leaf { border-color:var(--accent) }.tree-node small { display:block; color:var(--muted) }
-    .checklist { padding-left:22px; display:grid; gap:10px; font-size:14px }.next-right { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+    .checklist { padding-left:22px; display:grid; gap:10px; font-size:14px }
     .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
     #round-control { flex:1 1 180px; max-width:400px }.formula { font-variant-numeric:tabular-nums }
     @media (max-width:1200px) { .metric-cards { grid-template-columns:repeat(2,minmax(0,1fr)) } }
@@ -151,7 +151,7 @@
           <div class="card"><h3>Before you trust a ranker</h3><ul class="checklist"><li>Split by query, not by result row.</li><li>Optimise for the positions people actually see.</li><li>Check against online behaviour: clicks, useful answers and successful searches.</li></ul><p class="small compact">These are invented searches. Better offline ordering is a reason to test with readers, not proof of a better search experience.</p></div>
         </div>
       </section>
-      <footer class="next"><a href="../calibration/">← Calibration</a><div class="next-right">Tuning &amp; ensembles <span>coming next →</span></div></footer>
+      <footer class="next"><a href="../calibration/">← Calibration</a><a href="../tuning-ensembles/">Tuning &amp; ensembles →</a></footer>
     </main>
   </div>
 </div>
@@ -408,7 +408,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('training-list-title').textContent=`${q.held?'Held-out':'Training'} query · round ${round}`;
     $('training-list').innerHTML=listHTML(q,order,(doc,p)=>{const was=previous.indexOf(doc.id),change=was-p,places=Math.abs(change)===1?'place':'places';return `<div class="doc-sub">Score <span class="score">${f(s[doc.id])}</span> · ${round===0?'baseline':change>0?`↑ ${change} ${places}`:change<0?`↓ ${-change} ${places}`:'same place'}</div>`;});
     $('training-status').textContent=`${methodNames[method]} · round ${round} of ${rounds} · this query’s NDCG at ${cutoff}: ${f(metrics(q,order).ndcg)}.`;
-    const plot=L.plot($('training-chart'),{x:[0,rounds],y:[0,1.04],xLabel:'Training round',yLabel:'Mean NDCG at 5',title:'Mean NDCG at 5 by training round, training and held-out queries',height:320,yTicks:[0,.25,.5,.75,1]});
+    const plot=L.plot($('training-chart'),{x:[-1,rounds+1],y:[0,1.04],xTicks:[0,10,20,30],xLabel:'Training round',yLabel:'Mean NDCG at 5',title:'Mean NDCG at 5 by training round, training and held-out queries',height:320,yTicks:[0,.25,.5,.75,1]});
     plot.line(history.slice(0,round+1).map((v,i)=>[i,v.train.ndcg]),{color:'var(--accent)'});
     plot.line(history.slice(0,round+1).map((v,i)=>[i,v.held.ndcg]),{color:'var(--ink)',dash:'6 4'});
     plot.points([[round,state.train.ndcg]],{color:'var(--accent)'});plot.points([[round,state.held.ndcg]],{color:'var(--ink)',hollow:true});
@@ -421,7 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const w=state.weights;
       $('training-formula').textContent=`Score = ${scoreExpression(w,['match','authority','freshness'])}.`;
       const a=order[0],doc=q.docs[a];
-      $('training-detail').innerHTML=`<div class="formula">Result ${doc.label}: ${scoreExpression(w,doc.x.map(v=>f(v)))} = <strong>${f(s[a])}</strong></div>`;
+      $('training-detail').innerHTML=`<div class="formula">Result ${doc.label}: ${scoreExpression(w,doc.x.map(v=>f(v)))} ≈ <strong>${f(s[a])}</strong></div>`;
       $('training-note').textContent=`Each round adds ${f(selections[method].rate)} × the average of (push × feature) to each weight. Sum pushes within a query, divide by its result count, then average over the ${train.length} training queries. The bias uses a constant feature of one. Pairwise pushes cancel in the bias: a shared score offset cannot change an order.`;
     }
     const gridText=selections[method].trials.map(t=>f(t.rate,2)).join(', ');
@@ -465,6 +465,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   requestAnimationFrame(()=>setTimeout(prepareNext,0));
   let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(trainingView,100);});
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function motion(){runner.pause();$('training-runner').children[1].hidden=reduced.matches;}
+  reduced.addEventListener('change',motion);motion();
   document.addEventListener('visibilitychange',()=>{if(document.hidden)runner.pause();});
 });
 </script>

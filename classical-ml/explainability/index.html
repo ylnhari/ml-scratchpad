@@ -8,7 +8,6 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../shared.css">
   <script src="../shared.js" defer></script>
-  <script src="../shared3d.js" defer></script>
   <style>
     .spaced { margin-top:18px }
     .control-bar { display:flex; flex-wrap:wrap; align-items:end; gap:14px 24px; margin:16px 0 }
@@ -38,7 +37,6 @@
     .result-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px }
     .result-grid .metric { min-width:0 }
     .result-grid dd { font-size:21px }
-    .next-right { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
     .donor { background:var(--surface); color:var(--muted) }
     .known { background:var(--accent); color:var(--on-accent); font-weight:700 }
     .cell-key { display:inline-block; padding:2px 6px; border:1px solid var(--line); border-radius:4px }
@@ -98,9 +96,9 @@
         <p class="intro">Now include rooms. Each step starts where the last one ended. Positive contributions raise the prediction; negative ones lower it.</p>
         <div class="grid">
           <figure class="card"><h3>From average to this home</h3><div class="plot" id="waterfall"></div><figcaption>Green adds; red subtracts. The final bar is the model prediction, not the observed sale price. All amounts are in ₹ lakh.</figcaption><div class="formula" id="additivity" role="status"></div></figure>
-          <div class="card"><h3>Same prediction, different reference</h3><div class="table-wrap" id="background-table" tabindex="0" role="region" aria-label="Explanations for different background groups"></div><p class="small" id="background-note"></p><p class="small">These are interventional explanations: copy the revealed features into each reference home, even when that creates unusual area–room combinations. “Interventional” here does not establish cause and effect.</p></div>
+          <div class="card"><h3>Same prediction, different reference</h3><div class="table-wrap" id="background-table" tabindex="0" role="region" aria-label="Explanations for different background groups"></div><p class="table-hint">Scroll sideways inside the table to see all columns.</p><p class="small" id="background-note"></p><p class="small">These are interventional explanations: copy the revealed features into each reference home, even when that creates unusual area–room combinations. “Interventional” here does not establish cause and effect.</p></div>
         </div>
-        <details class="card spaced"><summary>Inspect the exact subset calculation</summary><div class="control-bar"><label>Feature receiving credit<select id="subset-feature"></select></label></div><div class="formula" id="subset-rule"></div><div class="table-wrap" id="subset-table" tabindex="0" role="region" aria-label="Subset weights and marginal contributions"></div><p class="small">A subset is a group of features already revealed. Its weight is the fraction of orderings where exactly that group comes before the chosen feature. Multiply each change by its weight, then add.</p></details>
+        <details class="card spaced"><summary>Inspect the exact subset calculation</summary><div class="control-bar"><label>Feature receiving credit<select id="subset-feature"></select></label></div><div class="formula" id="subset-rule"></div><div class="table-wrap" id="subset-table" tabindex="0" role="region" aria-label="Subset weights and marginal contributions"></div><p class="table-hint">Scroll sideways inside the table to see all columns.</p><p class="small">A subset is a group of features already revealed. Its weight is the fraction of orderings where exactly that group comes before the chosen feature. Multiply each change by its weight, then add.</p></details>
       </section>
 
       <section id="training" aria-labelledby="training-title">
@@ -123,7 +121,7 @@
         </div>
         <ol class="checklist"><li>Choose reference homes that match your question.</li><li>Check correlation, interactions and unavailable inputs.</li><li>Validate the model; treat its explanation as a claim to investigate.</li></ol>
       </section>
-      <footer class="next"><a href="../tuning-ensembles/">← Tuning &amp; ensembles</a><div class="next-right">Losses → <span>coming next</span></div></footer>
+      <footer class="next"><a href="../tuning-ensembles/">← Tuning &amp; ensembles</a><a href="../losses/">Losses →</a></footer>
     </main>
   </div>
 </div>
@@ -276,7 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function renderData() {
     const row=train[selected],e=allExplanations[background][selected],bg=backgrounds[background];
-    text('home-title',`Home ${row.id}`);text('home-features',row.x.map((v,j)=>`${names[j]}: ${display(v,j)} ${units[j]}`).join(' · '));
+    text('home-title',`Home ${row.id}`);text('home-features',row.x.map((v,j)=>`${names[j]}: ${display(v,j)}${units[j]?' '+units[j]:''}`).join(' · '));
     text('baseline',money(e.base));text('prediction',money(e.end));text('difference',signed(e.end-e.base));
     text('reference-note',`${bg.length} reference homes · average of model predictions, not average sale price. This home sold for ${money(row.y)} lakh.`);
     const range=extent(rows.flatMap(r=>[r.y,model.predict(r.x)]));

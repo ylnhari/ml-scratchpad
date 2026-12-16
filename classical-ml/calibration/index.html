@@ -19,7 +19,7 @@
     .loan-dot{width:17px;height:17px;border-radius:50%;border:2px solid var(--accent);background:var(--surface)}
     .loan-dot.positive{background:var(--bad);border-color:var(--bad);border-radius:4px}
     .positive-key{background:var(--bad);border-radius:2px}.negative-key{background:var(--surface);border:2px solid var(--accent)}
-    .raw-key{background:var(--bad)}.fit-key{background:var(--accent)}.ideal-key{background:var(--muted)}
+    .raw-key{background:var(--bad)}.raw-dash-key{background:repeating-linear-gradient(to right,var(--bad) 0 5px,transparent 5px 8px)}.fit-key{background:var(--accent)}.ideal-key{background:var(--muted)}.ideal-dash-key{background:repeating-linear-gradient(to right,var(--muted) 0 5px,transparent 5px 8px)}
     .bar-track{height:20px;display:flex;border-radius:6px;overflow:hidden;background:var(--surface-2);margin:10px 0}
     .bar-track span{min-width:0}.cal-part{background:var(--bad)}.ref-part{background:var(--accent)}
     .checklist{padding-left:22px;line-height:1.9}.training-card{border-color:var(--accent)}
@@ -108,17 +108,17 @@
           <h3 class="space">Platt scaling · learn a sigmoid</h3>
           <div class="controls" id="platt-controls" role="group" aria-label="Platt scaling controls"></div>
           <div class="grid space"><figure><div class="plot" id="platt-map"></div><figcaption>The input is the raw log-odds: log(probability ÷ its complement). A slope changes confidence; an offset corrects an overall bias.</figcaption></figure><figure><div class="plot" id="platt-reliability"></div><figcaption id="platt-caption"></figcaption></figure></div>
-          <div class="legend"><span><i class="line-key raw-key"></i>Raw</span><span><i class="line-key fit-key"></i>Current map</span><span><i class="line-key ideal-key"></i>Ideal reliability</span></div>
+          <div class="legend"><span><i class="line-key raw-dash-key"></i>Raw</span><span><i class="line-key fit-key"></i>Current map</span><span><i class="line-key ideal-dash-key"></i>Ideal reliability</span></div>
           <div class="formula" id="platt-formula"></div><p class="status" id="platt-status" role="status" aria-live="polite"></p>
           <p class="caption">Each step reduces average log loss on calibration rows. The slope gradient averages (prediction − outcome) × raw log-odds; the offset gradient averages prediction − outcome.</p>
         </div>
         <div class="grid space">
-          <div class="card"><h3>Isotonic · merge downward steps</h3><div class="controls" id="iso-controls" role="group" aria-label="Isotonic regression controls"></div><div class="plot" id="iso-map"></div><div class="legend"><span><i class="line-key fit-key"></i>Block predictions</span><span><i class="dot raw-key"></i>Next pair to merge</span></div><p class="caption" id="iso-view"></p><p class="status" id="iso-status" role="status" aria-live="polite"></p>
+          <div class="card"><h3>Isotonic · merge downward steps</h3><div class="controls" id="iso-controls" role="group" aria-label="Isotonic regression controls"></div><div class="plot" id="iso-map"></div><div class="legend"><span><i class="line-key fit-key"></i>Block predictions</span><span id="iso-merge-key"><i class="dot raw-key"></i>Next pair to merge</span></div><p class="caption" id="iso-view"></p><p class="status" id="iso-status" role="status" aria-live="polite"></p>
             <div class="table-wrap scroll-table" id="iso-table" tabindex="0" role="region" aria-label="Isotonic blocks"></div>
             <p class="caption">Sort by score. Start with one block per distinct score. Pool adjacent violators: whenever a left block predicts more than its right neighbour, merge them and use their combined default fraction. Each click makes one weighted merge. At the end, join equal neighbouring predictions into one step.</p>
             <p class="caption">The resulting staircase minimizes calibration-set squared error under that ordering constraint. Between blocks, use the nearest score boundary; beyond the observed scores, keep the end prediction. Flat steps create ranking ties.</p>
           </div>
-          <div class="card"><h3>Temperature · soften every log-odds</h3><div id="temp-slider" class="space"></div><div class="controls space"><button id="fit-temp" type="button" class="primary">Fit temperature</button><button id="reset-temp" type="button">Reset temperature</button></div><div class="plot" id="temp-map"></div><div class="legend"><span><i class="line-key raw-key"></i>Raw · dashed</span><span><i class="line-key fit-key"></i>Temperature map · solid</span></div><div class="formula" id="temp-formula"></div><p class="status" id="temp-status" role="status" aria-live="polite"></p>
+          <div class="card"><h3>Temperature · soften every log-odds</h3><div id="temp-slider" class="space"></div><div class="controls space"><button id="fit-temp" type="button" class="primary">Fit temperature</button><button id="reset-temp" type="button">Reset temperature</button></div><div class="plot" id="temp-map"></div><div class="legend"><span><i class="line-key raw-dash-key"></i>Raw · dashed</span><span><i class="line-key fit-key"></i>Temperature map · solid</span></div><div class="formula" id="temp-formula"></div><p class="status" id="temp-status" role="status" aria-live="polite"></p>
             <p class="caption">A temperature above one softens probabilities; below one sharpens them. Fitting chooses the temperature with the lowest calibration log loss. There is no offset, so the probability at zero log-odds stays one half: temperature cannot fix a bias by itself.</p>
           </div>
         </div>
@@ -131,7 +131,7 @@
         <div class="card space"><h3>Same cost rule. Different decisions.</h3><div class="sliders" id="cost-sliders"></div><div class="grid"><figure><div class="plot" id="cost-plot"></div><figcaption>Flagging a repaid loan incurs the false-alarm cost. Missing a default incurs the missed-default cost. Correct decisions cost nothing in this simplified example.</figcaption></figure><div><div class="formula" id="cost-formula"></div><div class="table-wrap" id="cost-table" tabindex="0" role="region" aria-label="Test decision costs"></div><p class="caption" id="cost-note"></p></div></div></div>
         <ul class="checklist"><li>Calibrate on held-out rows; reserve separate rows for the final check.</li><li>Recheck probabilities after resampling or changing class weights.</li><li>Monitor drift: compare predicted risks with fresh outcomes.</li></ul>
       </section>
-      <footer class="next"><a href="../forecasting/">← Forecasting</a><span>Ranking → coming next</span></footer>
+      <footer class="next"><a href="../forecasting/">← Forecasting</a><a href="../ranking/">Ranking →</a></footer>
     </main>
   </div>
 </div>
@@ -162,6 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const calibration=makeRows(360,'C'), test=makeRows(600,'T');
   let binCount=10,binMode='width',example='over',groupCenter=.9;
   let prediction=.9,outcome=1,truthIndex=180,fitSize=calibration.length,reuse=false;
+  const plattSteps=2400;
   let platt={a:1,b:0,step:0}, blocks=[],merges=0,temperature=1;
   let falseCost=1,missCost=5,completed;
   const fitRows=()=>calibration.slice(0,fitSize), scoreRows=()=>reuse?fitRows():test;
@@ -192,8 +193,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function reliability(id,rows,predict,withRaw=false){
     const p=plot($(id),{x:[-.06,1.06],y:[-.06,1.06],xTicks:[0,.25,.5,.75,1],yTicks:[0,.25,.5,.75,1],xLabel:'Mean predicted risk',yLabel:'Fraction defaulted',title:'Predicted risk versus observed default rate',height:300,xFormat:pct,yFormat:pct});
     p.line([[0,0],[1,1]],{color:C.ideal,dash:'5 4',width:1.5});
-    const draw=(fn,color)=>{const gs=bins(rows,fn).filter(g=>g.n);p.line(gs.map(g=>[g.p,g.y]),{color,width:2});gs.forEach(g=>p.points([[g.p,g.y]],{color,radius:3+7*Math.sqrt(g.n/rows.length),labels:[`${g.n} loans; predicted ${risk(g.p)}, defaulted ${pct(g.y)}`]}));};
-    if(withRaw)draw(raw,C.raw);draw(predict,C.fit);
+    const drawLine=(gs,color,dash='')=>p.line(gs.map(g=>[g.p,g.y]),{color,width:2,dash});
+    const drawPoints=(gs,color,pad=0)=>gs.forEach(g=>p.points([[g.p,g.y]],{color,radius:pad+3+7*Math.sqrt(g.n/rows.length),labels:[`${g.n} loans; predicted ${risk(g.p)}, defaulted ${pct(g.y)}`]}));
+    const mainGs=bins(rows,predict).filter(g=>g.n);
+    if(withRaw){const rawGs=bins(rows,raw).filter(g=>g.n);drawPoints(rawGs,C.raw,2);drawLine(mainGs,C.fit);drawLine(rawGs,C.raw,'5 5');drawPoints(mainGs,C.fit);}
+    else{drawLine(mainGs,C.fit);drawPoints(mainGs,C.fit);}
   }
   function dots(id,ys){const host=$(id);host.replaceChildren();ys.forEach(y=>{const d=document.createElement('span');d.className=`loan-dot${y?' positive':''}`;d.setAttribute('aria-hidden','true');host.append(d);});host.setAttribute('aria-label',`${ys.filter(Boolean).length} defaults out of ${ys.length} loans`);}
   function renderData(){
@@ -253,27 +257,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   function mergeOne(bs){const i=violation(bs);if(i<0){poolEqual(bs);return false;}const a=bs[i],b=bs[i+1];bs.splice(i,2,{lo:a.lo,hi:b.hi,n:a.n+b.n,sum:a.sum+b.sum});if(violation(bs)<0)poolEqual(bs);return true;}
-  function isoPredict(r,bs){let i=0;while(i<bs.length-1&&r.z>(bs[i].hi+bs[i+1].lo)/2)i++;return bs[i].sum/bs[i].n;}
+  function isoPredict(r,bs){let i=0;while(i<bs.length-1&&r.p>(sigmoid(bs[i].hi)+sigmoid(bs[i+1].lo))/2)i++;return bs[i].sum/bs[i].n;}
   function solveTemperature(rows){
     // Convex in inverse temperature. Ternary search on a positive bounded interval.
     let lo=.01,hi=5;const objective=s=>mean(rows.map(r=>loss(sigmoid(r.z*s),r.y)));
     for(let i=0;i<90;i++){const a=lo+(hi-lo)/3,b=hi-(hi-lo)/3;if(objective(a)<objective(b))hi=b;else lo=a;}
     return 1/((lo+hi)/2);
   }
-  function fitCompleted(){const rows=fitRows(),m={a:1,b:0,step:0},bs=initialBlocks(rows);for(let i=0;i<2400;i++)advancePlatt(m,rows);while(mergeOne(bs)){}completed={platt:m,blocks:bs,temp:solveTemperature(rows)};}
+  function fitCompleted(){const rows=fitRows(),m={a:1,b:0,step:0},bs=initialBlocks(rows);for(let i=0;i<plattSteps;i++)advancePlatt(m,rows);while(mergeOne(bs)){}completed={platt:m,blocks:bs,temp:solveTemperature(rows)};}
   const methods=()=>[['Raw',raw],['Platt',r=>plattPredict(r,completed.platt)],['Isotonic',r=>isoPredict(r,completed.blocks)],['Temperature',r=>sigmoid(r.z/completed.temp)]];
-  function mapPlot(id,fn,title){const p=plot($(id),{x:[-10,12],y:[0,1],xLabel:'Raw log-odds',yLabel:'Mapped default probability',title,height:290,xFormat:n=>plain(n,2),yFormat:pct});const grid=Array.from({length:221},(_,i)=>-10+i*.1);p.line(grid.map(z=>[z,sigmoid(z)]),{color:C.raw,dash:'4 4'});p.line(grid.map(z=>[z,fn(z)]),{color:C.fit});return p;}
+  function mapPlot(id,fn,title){const p=plot($(id),{x:[-10,12],y:[0,1],xLabel:'Raw log-odds',yLabel:'Mapped default probability',title,height:290,xFormat:n=>plain(n,2),yFormat:pct});const grid=Array.from({length:221},(_,i)=>-10+i*.1);p.line(grid.map(z=>[z,fn(z)]),{color:C.fit,width:2.5});p.line(grid.map(z=>[z,sigmoid(z)]),{color:C.raw,width:2,dash:'5 5'});return p;}
   function renderPlatt(){
     mapPlot('platt-map',z=>sigmoid(platt.a*z+platt.b),'Current sigmoid map compared with raw probabilities');
     reliability('platt-reliability',scoreRows(),r=>plattPredict(r),true);
     const g=gradient(fitRows(),platt),fit=metrics(fitRows(),r=>plattPredict(r)),score=metrics(scoreRows(),r=>plattPredict(r));
     text('platt-formula',`New probability = 1 ÷ (1 + exp(−(${factor(platt.a)} × raw log-odds ${platt.b<0?'−':'+'} ${fixed(Math.abs(platt.b))}))). Next slope change = (−0.05) × ${gradFactor(g.a)}; offset change = (−0.05) × ${gradFactor(g.b)}.`);
-    text('platt-status',`Step ${platt.step}. Fit log loss ${fixed(fit.log)}; ${reuse?'same-row':'test'} log loss ${fixed(score.log)}. ${platt.step>=1200?'Stepping complete. Reset to start again.':''}`);
+    text('platt-status',`Step ${platt.step}. Fit log loss ${fixed(fit.log)}; ${reuse?'same-row':'test'} log loss ${fixed(score.log)}. ${platt.step>=plattSteps?'Stepping complete. Reset to start again.':''}`);
     text('platt-caption',`${scoreRows().length} ${reuse?'reused fitting':'unseen test'} loans. Current calibration error: ${pct(score.ece)}; raw: ${pct(metrics(scoreRows(),raw).ece)}.`);
   }
   function renderIso(){
     if(violation(blocks)<0)poolEqual(blocks);
     const v=violation(blocks),start=v<0?0:Math.max(0,Math.min(v-2,blocks.length-6));
+    $('iso-merge-key').hidden=v<0;
     const indexes=v<0?blocks.map((_,i)=>i):Array.from({length:Math.min(6,blocks.length)},(_,j)=>start+j);
     let rank=1;const ranked=blocks.map(b=>{const r={...b,first:rank,last:rank+b.n-1};rank+=b.n;return r;});
     const lo=ranked[indexes[0]].first-.5,hi=ranked[indexes.at(-1)].last+.5,pad=Math.max(.5,(hi-lo)*.05);
@@ -313,7 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const tempSlider=slider($('temp-slider'),{id:'temperature',label:'Temperature',min:.2,max:10,step:.01,value:temperature,format:tempText,onInput:v=>{temperature=v;renderTemperature();}});
   slider($('cost-sliders'),{id:'false-cost',label:'Cost of a false alarm',min:1,max:10,step:1,value:falseCost,onInput:v=>{falseCost=v;renderCost();}});
   slider($('cost-sliders'),{id:'miss-cost',label:'Cost of a missed default',min:1,max:20,step:1,value:missCost,onInput:v=>{missCost=v;renderCost();}});
-  const plattRunner=runner($('platt-controls'),{onStep:()=>{advancePlatt(platt,fitRows());renderPlatt();return platt.step<1200;},onReset:()=>{platt={a:1,b:0,step:0};renderPlatt();},delay:75});
+  const plattRunner=runner($('platt-controls'),{onStep:()=>{advancePlatt(platt,fitRows());renderPlatt();return platt.step<plattSteps;},onReset:()=>{platt={a:1,b:0,step:0};renderPlatt();},delay:75});
   const isoRunner=runner($('iso-controls'),{onStep:()=>{if(mergeOne(blocks))merges++;renderIso();return violation(blocks)>=0;},onReset:()=>{blocks=initialBlocks(fitRows());merges=0;renderIso();},delay:120});
   $('example').onchange=()=>{example=$('example').value;renderModel();};
   $('bin-mode').onchange=()=>{binMode=$('bin-mode').value;renderModel();renderPlatt();renderResult();};

@@ -65,8 +65,11 @@
     /* Bar comparisons & correlation matrix */
     .compare-bars { display:grid; gap:11px; margin-top:12px }
     .bar-row { display:grid; grid-template-columns:155px minmax(0,1fr) 74px; gap:10px; align-items:center; font-size:13px }
-    .bar-track { height:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:999px; overflow:hidden }
+    .bar-track { position:relative; height:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:999px; overflow:hidden }
+    .bar-track.signed::after { content:""; position:absolute; left:50%; top:0; bottom:0; width:1px; background:var(--muted); opacity:.6; z-index:1 }
     .bar-fill { height:100%; border-radius:999px; background:var(--accent) }
+    .bar-track.signed .bar-fill { position:absolute; top:0; border-radius:0 999px 999px 0 }
+    .bar-track.signed .bar-fill.neg { left:auto; right:50%; border-radius:999px 0 0 999px }
     .bar-val { text-align:right; font:600 12px var(--f-mono); font-variant-numeric:tabular-nums; white-space:nowrap }
 
     .corr-matrix { width:100%; border-collapse:separate; border-spacing:4px; font:600 12px var(--f-mono) }
@@ -84,7 +87,6 @@
     .checklist li { display:flex; align-items:flex-start; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); font-size:14px; line-height:1.5 }
     .check-badge { flex-shrink:0; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; background:var(--ok); color:var(--on-accent); font:700 13px var(--f-mono); margin-top:1px }
     .result-card { border-color:var(--accent) }
-    .next-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
     .table-wrap:focus-visible { outline:3px solid var(--accent) }
 
     @media (max-width:1050px) {
@@ -567,7 +569,7 @@
 
       <footer class="next">
         <a href="../ranking/">← Learning to rank</a>
-        <div class="next-right">Explainability <span>coming next →</span></div>
+        <a href="../explainability/">Explaining predictions →</a>
       </footer>
     </main>
   </div>
@@ -1027,7 +1029,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.classList.toggle('tried', Boolean(res));
       btn.classList.toggle('active', isCur);
       btn.classList.toggle('best', isBest);
-      btn.setAttribute('aria-pressed', String(isCur));
+      btn.setAttribute('aria-selected', String(isCur));
       if (res) {
         const t = Math.max(0, Math.min(1, (res.valErr - lo) / (hi - lo)));
         const tint = t < 0.45 ? mixRgb(cOk, cAcc, t / 0.45) : mixRgb(cAcc, cBad, (t - 0.45) / 0.55);
@@ -1112,10 +1114,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   $('tune-fill').addEventListener('click', () => {
-    tuneRunner.pause();
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) evalGridPoint(i, j);
-    tuneSweepCount = exploreOrder.length;
-    renderTuningSection();
+      tuneRunner.pause();
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) evalGridPoint(i, j);
+      tuneSweepCount = exploreOrder.length;
+      renderTuningSection();
+      $('tune-controls').querySelector('button').click();
   });
   $('tune-best').addEventListener('click', () => {
     tuneRunner.pause();
@@ -1174,7 +1177,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let s = 0; for (let k = i + 1; k < n; k++) s += L[k][i] * alpha[k];
       alpha[i] = (tmp[i] - s) / L[i][i];
     }
-    let bestEi = -1, bestCand = [0.5, 0.5], bestMu = 0, bestSd = 0;
+    let bestEiRaw = -1, bestCand = [0.5, 0.5], bestMu = 0, bestSd = 0;
     const eiField = new Float64Array(gpCandidates.length);
     const w = new Float64Array(n);
     for (let c = 0; c < gpCandidates.length; c++) {
@@ -1196,12 +1199,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const gam = imp / sd;
       const ei = Math.max(0, imp * normCdf(gam) + sd * normPdf(gam));
       eiField[c] = ei;
-      if (!skip && ei > bestEi) {
-        bestEi = ei; bestCand = cand;
+      if (!skip && ei > bestEiRaw) {
+        bestEiRaw = ei; bestCand = cand;
         bestMu = my + mu * sy; bestSd = sd * sy;
       }
     }
-    return { next: bestCand, bestEi, bestMu, bestSd, eiField };
+    return { next: bestCand, bestEi: bestEiRaw * sy, bestMu, bestSd, eiField };
   }
 
   // Lazy sequences for Grid, Random, and Bayesian GP+EI
@@ -1313,7 +1316,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxCurve = Math.max(1.1, ...gCurve, ...rCurve, ...bCurve) * 1.04;
     const minCurve = Math.min(0.44, gBest, rBest, bBest) * 0.96;
     const cp = plot($('search-curve-plot'), {
-      x: [1, SEARCH_BUDGET], y: [minCurve, maxCurve],
+      x: [0.2, SEARCH_BUDGET + 0.8], y: [minCurve, maxCurve],
       xLabel: 'Trials evaluated', yLabel: 'Best validation error · kWh',
       title: 'Best validation error found vs trials evaluated', height: 265,
       xTicks: [1, 5, 10, 15, 20, 25], xFormat: v => fmt(v, 0)
@@ -1327,8 +1330,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const latestGp = bSub[bSub.length - 1];
     text('gp-formula', meta.isSeed
-      ? `Trial ${searchStep} (starting corner ${searchStep} of 3): rate ${fixed(latestGp.lr, 3)}, penalty ${fixed(latestGp.lam, 2)} → observed error ${fixed(latestGp.valErr, 3)}. Step past trial 3 to watch live Bayesian picking.`
-      : `Trial ${searchStep} picked by expected improvement: predicted error ${fixed(meta.bestMu, 3)} ± ${fixed(meta.bestSd, 3)} (expected improvement ${fixed(meta.bestEi, 3)}) → actual validation error ${fixed(latestGp.valErr, 3)}.`);
+      ? `Trial ${searchStep} (starting corner ${searchStep} of 3): rate ${fixed(latestGp.lr, 3)}, penalty ${fixed(latestGp.lam, 2)} → observed error ${fixed(latestGp.valErr, 3)} kWh. Step past trial 3 to watch live Bayesian picking.`
+      : `Trial ${searchStep} picked by expected improvement: predicted error ${fixed(meta.bestMu, 3)} ± ${fixed(meta.bestSd, 3)} kWh (expected improvement ${fixed(meta.bestEi, 3)} kWh) → actual validation error ${fixed(latestGp.valErr, 3)} kWh.`);
     const ranked = [
       { name: 'Bayesian', item: bBestTrial },
       { name: 'Random', item: rBestTrial },
@@ -1359,7 +1362,12 @@ document.addEventListener('DOMContentLoaded', () => {
       renderSearchRace();
     }
   });
-  $('search-finish').addEventListener('click', () => { searchRunner.pause(); searchStep = SEARCH_BUDGET; renderSearchRace(); });
+  $('search-finish').addEventListener('click', () => {
+    searchRunner.pause();
+    searchStep = SEARCH_BUDGET;
+    renderSearchRace();
+    $('search-controls').querySelector('button').click();
+  });
   $('search-reseed').addEventListener('click', () => {
     searchRunner.pause();
     randSeed = (randSeed + 137) % 100000;
@@ -1505,7 +1513,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const minErr = Math.min(0.45, ...shConfigs.map(c => c.curve[29])) * 0.95;
 
     const p = plot($('sh-plot'), {
-      x: [1, 30], y: [minErr, maxErr],
+      x: [0, 31], y: [minErr, maxErr],
       xLabel: 'Trees trained (budget per trial)', yLabel: 'Validation error · kWh',
       title: `Successive halving at ${curBudget}-tree checkpoint`, height: 265,
       xTicks: [1, 4, 12, 20, 30], xFormat: v => fmt(v, 0)
@@ -1777,10 +1785,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const maxBagY = Math.max(0.82, meanSingleTreeErr, ...bagHistory.map(h => h.valErr), ...bagHistory.map(h => h.bootVar)) * 1.06;
     const cp = plot($('bag-curve-plot'), {
-      x: [1, BAG_MAX], y: [0, maxBagY],
+      x: [-0.4, BAG_MAX + 1.4], y: [-0.05 * maxBagY, maxBagY],
       xLabel: 'Bootstrap trees averaged', yLabel: 'Error (kWh) · variance (kWh²)',
       title: `Bagged error and bootstrap variance up to ${bagCount} trees`, height: 245,
-      xTicks: [1, 10, 20, 30, 40], xFormat: v => fmt(v, 0)
+      xTicks: [1, 10, 20, 30, 40], xFormat: v => fmt(v, 0),
+      yTicks: ticks(0, maxBagY)
     });
     cp.line([[1, meanSingleTreeErr], [BAG_MAX, meanSingleTreeErr]], { color: pal.ink, width: 1.3, dash: '5 4' });
     cp.line(sub.map(h => [h.B, h.bootVar]), { color: pal.accent, width: 2.2 });
@@ -1819,7 +1828,12 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     onReset: () => { bagCount = 1; renderBagging(); }
   });
-  $('bag-finish').addEventListener('click', () => { bagRunner.pause(); bagCount = BAG_MAX; renderBagging(); });
+  $('bag-finish').addEventListener('click', () => {
+    bagRunner.pause();
+    bagCount = BAG_MAX;
+    renderBagging();
+    $('bag-controls').querySelector('button').click();
+  });
 
   // ---------------- Stacking: Out-of-fold vs In-sample ----------------
   const stackSpecs = [
@@ -1869,18 +1883,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const wLabels = ['Linear model', 'Nearest neighbours', 'Deep tree (depth 7)'];
     $('stack-weight-bars').replaceChildren(...wLabels.map((lbl, idx) => {
       const wVal = active.w[idx + 1];
+      const isNeg = wVal < 0;
       const row = document.createElement('div'); row.className = 'bar-row';
       const l = document.createElement('span'); l.textContent = lbl;
-      const tr = document.createElement('div'); tr.className = 'bar-track';
-      const fl = document.createElement('div'); fl.className = 'bar-fill';
-      fl.style.width = `${Math.max(2, 100 * Math.abs(wVal) / wAbsMax)}%`;
-      fl.style.background = idx === 2 && !isOof ? pal.bad : (isOof ? pal.ok : pal.accent);
+      const tr = document.createElement('div'); tr.className = 'bar-track signed';
+      const fl = document.createElement('div'); fl.className = `bar-fill${isNeg ? ' neg' : ''}`;
+      fl.style.width = `${Math.max(1.5, 50 * Math.abs(wVal) / wAbsMax)}%`;
+      if (!isNeg) fl.style.left = '50%';
+      fl.style.background = isNeg ? pal.bad : (idx === 2 && !isOof ? pal.bad : (isOof ? pal.ok : pal.accent));
       tr.append(fl);
-      const v = document.createElement('span'); v.className = 'bar-val'; v.textContent = fixed(wVal, 3);
+      const v = document.createElement('span'); v.className = 'bar-val';
+      v.textContent = isNeg ? `−${fixed(Math.abs(wVal), 3)}` : fixed(wVal, 3);
       row.append(l, tr, v); return row;
     }));
 
-    text('stack-formula', `Meta-prediction = ${fixed(active.w[0], 2)} + ${fixed(active.w[1], 3)}·Linear + ${fixed(active.w[2], 3)}·Neighbours + ${fixed(active.w[3], 3)}·Deep tree`);
+    const fmtIntercept = v => `${v < 0 ? '−' : ''}${fixed(Math.abs(v), 2)}`;
+    const fmtTerm = (v, name) => `${v < 0 ? '−' : '+'} ${fixed(Math.abs(v), 3)}·${name}`;
+    text('stack-formula', `Meta-prediction = ${fmtIntercept(active.w[0])} ${fmtTerm(active.w[1], 'Linear')} ${fmtTerm(active.w[2], 'Neighbours')} ${fmtTerm(active.w[3], 'Deep tree')}`);
     text('stack-status', isOof
       ? `Out-of-fold predictions expose the deep tree’s real error (meta fit error ${fixed(stackHonest.fitErr, 3)}), so the meta-model blends all three (validation error ${fixed(stackHonest.vaErr, 3)} kWh).`
       : `Leak! The deep tree memorized the rows it is scored on (train error ${fixed(rmse(yTrain, inSamplePreds[2]), 3)}), fooling the meta-model into giving it ${Math.round(active.w[3] * 100)}% of the weight — validation error jumps to ${fixed(stackLeaky.vaErr, 3)} kWh.`);
