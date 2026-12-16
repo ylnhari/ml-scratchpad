@@ -116,6 +116,17 @@ Running a trained model fast: KV cache, batching, paged memory, speculative deco
   - [12 It doesn't fit: what to change](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#fixes)
   - [13 Run it yourself in Python](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#run)
   - [14 Extras: terms and flags](https://ylnhari.github.io/ml-scratchpad/vllm-model-chooser-visualized/#extras)
+- [Real-Time LLM Serving, Visualized](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/) (interactive): From one GPU to a 405B prefill and decode pool: memory math, cluster bandwidth, parallelism, prefill versus decode, disaggregated serving, KV-aware routing, the software stack, autoscaling and failures.
+  - [01 One GPU, one engine: why a single card saturates](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#one-gpu)
+  - [02 405B memory math: why weights are only half the problem](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#memory)
+  - [03 Inside the cluster: depth is distance, distance is bandwidth](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#cluster)
+  - [04 Splitting the model: TP, PP, EP, and DP](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#parallel)
+  - [05 Prefill vs decode: compute-bound vs memory-bandwidth-bound](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#phases)
+  - [06 Aggregated vs disaggregated serving](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#disagg)
+  - [07 Load balancing and KV-aware routing](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#routing)
+  - [08 The software stack and Kubernetes](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#stack)
+  - [09 Autoscaling, observability, and failure drills](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#ops)
+  - [10 The scaling ladder and when to use what](https://ylnhari.github.io/ml-scratchpad/llm-serving-visualized/#recap)
 - [LLM Inference, Visualized](https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/) (interactive): The transformer, attention, KV cache, batching, parallelism, disaggregated serving and every other serving trick, as live step-through figures.
   - [00.1 The transformer, end to end](https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#architecture)
   - [00.2 Attention, the core idea](https://ylnhari.github.io/ml-scratchpad/llm-inference-visualized/#attention-explained)
