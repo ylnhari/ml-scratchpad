@@ -75,7 +75,7 @@
           <figure class="card">
             <h3>The gaps become the loss</h3>
             <div id="residual-plot" class="plot"></div>
-            <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key error-key"></i>Residual</span></figcaption>
+            <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key"></i>Predicted</span><span><i class="line-key error-key"></i>Residual</span></figcaption>
             <dl class="metric-row"><div class="metric"><dt>Mean squared error · (₹k)²</dt><dd id="manual-mse"></dd></div></dl>
             <div class="formula" id="loss-example"></div>
           </figure>
@@ -166,7 +166,7 @@
             <p class="small" id="result-state"></p>
             <div class="formula" id="trained-answer"></div>
             <dl class="metric-row">
-              <div class="metric"><dt>RMSE · ₹k / month</dt><dd id="trained-rmse"></dd></div>
+              <div class="metric"><dt>RMSE (√MSE) · ₹k / month</dt><dd id="trained-rmse"></dd></div>
               <div class="metric"><dt>R²</dt><dd id="trained-r2"></dd></div>
             </dl>
             </div>
@@ -176,24 +176,24 @@
             <div class="formula" id="closed-form"></div>
             <div class="formula" id="closed-answer"></div>
             <dl class="metric-row">
-              <div class="metric"><dt>RMSE · ₹k / month</dt><dd id="closed-rmse"></dd></div>
+              <div class="metric"><dt>RMSE (√MSE) · ₹k / month</dt><dd id="closed-rmse"></dd></div>
               <div class="metric"><dt>R²</dt><dd id="closed-r2"></dd></div>
             </dl>
           </div>
         </div>
         <p id="result-interpretation"></p>
-        <p class="small">RMSE measures a typical miss in rent units. R² compares squared error with always predicting the mean rent; it can be negative. These are training scores, not evidence of accuracy on new homes.</p>
+        <p class="small">Root mean squared error (RMSE = √MSE) measures a typical miss in rent units. R² compares squared error with always predicting the mean rent; it can be negative. These are training scores, not evidence of accuracy on new homes.</p>
       </section>
       <section id="regularization" aria-labelledby="reg-title">
         <div class="section-heading"><span class="number">06</span><h2 id="reg-title">Shrink the slope.</h2></div>
         <p class="intro">Penalize large slopes to limit overfitting. Only w is penalized; the intercept b stays free.</p>
         <div class="card">
-          <div class="formula">Ridge: MSE + λ·w² &nbsp;·&nbsp; Lasso: MSE + λ·|w|</div>
+          <div class="formula">Ridge (L2, squared): MSE + λ·w² &nbsp;·&nbsp; Lasso (L1, absolute): MSE + λ·|w|</div>
           <div id="reg-slider"></div>
           <div class="grid" style="margin-top:18px">
             <figure>
               <div id="reg-plot" class="plot"></div>
-              <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key ols-key"></i>OLS (λ = 0)</span><span><i class="line-key ridge-key"></i>Ridge</span><span><i class="line-key"></i>Lasso</span></figcaption>
+              <figcaption class="legend"><span><i class="dot"></i>Observed</span><span><i class="line-key ols-key"></i>Unpenalized (λ = 0)</span><span><i class="line-key ridge-key"></i>Ridge</span><span><i class="line-key"></i>Lasso</span></figcaption>
             </figure>
             <div>
               <div id="reg-table" class="table-wrap"></div>
@@ -271,7 +271,7 @@ document.addEventListener('DOMContentLoaded', () => {
     p.points([[e,density(e)]],{color:'var(--bad)',radius:4});
     const tailNote=Math.abs(e)>3.5*sigma?' Far in the tail (density ≈ 0), so the squared penalty grows rapidly.':'';
     text('bell-caption',`Red dot: the ${fmt(exampleX)} m² home’s residual, ${fmt(e)} ₹k. Its height is the probability density (${fmt(density(e),3)}).${tailNote}`);
-    text('bell-example',`Here σ = ${fmt(sigma,3)} ₹k, the best-fit RMSE, held fixed while you move the line. This home’s negative log-likelihood penalty, excluding the constant, is ${fmt(e*e/(2*sigma*sigma))}.`);
+    text('bell-example',`Here σ = ${fmt(sigma,3)} ₹k, the best-fit root mean squared error (RMSE), held fixed while you move the line. This home’s negative log-likelihood penalty, excluding the constant, is ${fmt(e*e/(2*sigma*sigma))}.`);
   }
 
   let scaled=true, weight=0, bias=0, history=[], phase='ready';
@@ -332,8 +332,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const u=feature(exampleX), e=weight*u+bias-exampleY;
     text('gradient-example',`One term, the ${fmt(exampleX)} m² home: e = ${fmt(weight,4)} × (${fmt(u,4)}) + ${fmt(bias,4)} − ${fmt(exampleY)} = ${fmt(e,4)}. Its e·u contribution is ${fmt(e*u,4)}. Sum over every home above.`);
     scatter('training-plot',`Training model after ${iterations} updates: ${equation(fitted.w,fitted.b)}`,fitted.w,fitted.b);
-    const outside=data.some(([x])=>fitted.w*x+fitted.b<yRange[0]||fitted.w*x+fitted.b>yRange[1]);
-    text('training-line-caption',`${equation(fitted.w,fitted.b)}.${outside?' Part of the prediction line is outside the rent axis.':''}`);
+    const y0=fitted.w*xRange[0]+fitted.b, y1=fitted.w*xRange[1]+fitted.b;
+    const allOutside=!Number.isFinite(y0)||!Number.isFinite(y1)||Math.max(y0,y1)<yRange[0]||Math.min(y0,y1)>yRange[1];
+    const partOutside=!allOutside&&(Math.min(y0,y1)<yRange[0]||Math.max(y0,y1)>yRange[1]);
+    text('training-line-caption',`${equation(fitted.w,fitted.b)}.${allOutside?' The prediction line is completely outside the rent axis.':partOutside?' Part of the prediction line is outside the rent axis.':''}`);
     const messages={ready:'Ready. Step once to see the first update, or Run to fit the line.',running:'Follow the dots: each step uses the errors from the current line.',converged:'Converged. Your line agrees with the closed-form minimum.',diverged:'Diverged: the loss grew far beyond its starting value. Training stopped before overflow. Reset, then lower the rate or turn scaling on.'};
     text('training-status',messages[phase]);$('training-status').dataset.state=phase;
     const spanW=Math.max(Math.abs(ow),.001), spanB=Math.max(Math.abs(ob),.001);
@@ -374,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const lam=lambdaSlider.value;
     const wRidge=covXY/(varX+lam), bRidge=meanY-wRidge*meanX;
     const wLasso=Math.sign(covXY)*Math.max(0,Math.abs(covXY)-lam/2)/varX, bLasso=meanY-wLasso*meanX;
-    const p=plot($('reg-plot'),{x:xRange,y:yRange,xLabel:'Floor area · m²',yLabel:'Rent · ₹k / month',title:`OLS, Ridge, and Lasso fits at λ = ${fmt(lam,0)}`,height:280});
+    const p=plot($('reg-plot'),{x:xRange,y:yRange,xLabel:'Floor area · m²',yLabel:'Rent · ₹k / month',title:`Unpenalized, Ridge, and Lasso fits at λ = ${fmt(lam,0)}`,height:280});
     p.line([[0,bestB],[xMax,bestW*xMax+bestB]],{color:'var(--ink)',width:1.8,dash:'5 4'});
     p.line([[0,bRidge],[xMax,wRidge*xMax+bRidge]],{color:'var(--accent)',width:2.5});
     p.line([[0,bLasso],[xMax,wLasso*xMax+bLasso]],{color:'var(--ok)',width:2.5});
@@ -382,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
     table($('reg-table'),{
       columns:['Method','Slope w','Intercept b','MSE · (₹k)²'],
       rows:[
-        ['OLS',fmt(bestW,4),fmt(bestB),fmt(bestLoss)],
+        ['Unpenalized',fmt(bestW,4),fmt(bestB),fmt(bestLoss)],
         ['Ridge (L2)',fmt(wRidge,4),fmt(bRidge),fmt(mse(wRidge,bRidge))],
         ['Lasso (L1)',fmt(wLasso,4),fmt(bLasso),fmt(mse(wLasso,bLasso))]
       ],
@@ -390,7 +392,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const zeroAt=2*Math.abs(covXY);
     text('reg-note',lam===0
-      ?'At λ = 0, both penalties vanish and Ridge and Lasso match OLS.'
+      ?'At λ = 0, both penalties vanish and Ridge and Lasso match the unpenalized fit.'
       :wLasso===0
         ?`Ridge shrinks w smoothly toward zero (${fmt(wRidge,4)}), while Lasso hits exact zero for λ ≥ ${fmt(zeroAt,1)}.`
         :`Both slopes shrink as λ grows: Ridge scales w down smoothly, while Lasso subtracts from it and hits zero at λ = ${fmt(zeroAt,1)}.`);

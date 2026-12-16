@@ -278,6 +278,7 @@
             </figure>
             <div>
               <h3>One student's scores → probabilities</h3>
+              <p class="small" style="margin:0 0 8px"><span class="true-tag" aria-hidden="true">★</span> Marks the true class.</p>
               <div id="softmax-bars" class="bars"></div>
               <div class="formula" id="softmax-formula"></div>
               <div id="softmax-table" class="table-wrap table-scroll"></div>
@@ -308,7 +309,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const sigmoid = z => (z >= 0 ? 1 / (1 + Math.exp(-z)) : (() => { const e = Math.exp(z); return e / (1 + e); })());
   const logit = p => Math.log(p / (1 - p));
   const rowLogLoss = (z, y) => (z >= 0 ? Math.log1p(Math.exp(-z)) + (1 - y) * z : Math.log1p(Math.exp(z)) - y * z);
-  const fmtProb = p => (p > 0 && p < 0.001) ? p.toFixed(4) : fmt(p, 3);
+  const fmtProb = p => {
+    if (p > 0 && p < 0.001) return fmt(p, 3);
+    if (p > 0.999 && p < 1) {
+      const d = Math.min(8, Math.max(4, Math.ceil(-Math.log10(1 - p)) + 1));
+      return p.toFixed(d);
+    }
+    return fmt(p, 3);
+  };
 
   // Invented binary exam dataset: [study hours/week, mock score %, pass (0/1)].
   const data = [
@@ -452,7 +460,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pw = p.X(x1Range[1]) - p.X(x1Range[0]);
     const ph = p.Y(x2Range[0]) - p.Y(x2Range[1]);
     if (showField && Number.isFinite(w1) && Number.isFinite(w2) && Number.isFinite(b)) {
-      const cols = 38, rows = 28;
+      const cols = 24, rows = 18;
       const cw = pw / cols, ch = ph / rows;
       for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
         const x1 = x1Range[0] + (i + 0.5) / cols * (x1Range[1] - x1Range[0]);
@@ -500,16 +508,18 @@ document.addEventListener('DOMContentLoaded', () => {
       else fn++;
     }
     const acc = (tp + tn) / n;
-    const prec = tp + fp ? tp / (tp + fp) : 0;
-    const rec = tp + fn ? tp / (tp + fn) : 0;
+    const prec = tp + fp ? tp / (tp + fp) : null;
+    const rec = tp + fn ? tp / (tp + fn) : null;
     return { tp, fp, tn, fn, acc, prec, rec };
   }
 
   function renderConfusion(host, m) {
     const tbl = document.createElement('table');
     tbl.className = 'confusion';
+    const precStr = m.prec === null ? '—' : `${fmt(m.prec * 100, 1)}%`;
+    const recStr = m.rec === null ? '—' : `${fmt(m.rec * 100, 1)}%`;
     tbl.innerHTML = `
-      <caption>Confusion matrix · precision ${fmt(m.prec * 100, 1)}% · recall ${fmt(m.rec * 100, 1)}%</caption>
+      <caption>Confusion matrix · precision ${precStr} · recall ${recStr}</caption>
       <thead><tr><th></th><th scope="col">Pred Fail</th><th scope="col">Pred Pass</th></tr></thead>
       <tbody>
         <tr><th scope="row">Actual Fail</th><td class="hit">${m.tn}</td><td class="${m.fp ? 'miss' : ''}">${m.fp}</td></tr>
@@ -521,7 +531,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // 3D probability surface for Section 05 with automatic 2D contour fallback.
   function probabilitySurface3D(host, { fallback, onState = () => {} }) {
     const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
-    let THREE, renderer, scene, camera, stageGroup, overlayGroup, labels = [], sig = '';
+    let THREE, renderer, scene, camera, stageGroup, axesGroup, overlayGroup, labels = [], sig = '', quadSig = '';
     let disposed = false, failed = false, yaw = 0.68, elevation = 0.48, pointer, model;
     const canvas = document.createElement('canvas');
     canvas.tabIndex = 0;
@@ -559,7 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (disposed || failed) return;
       failed = true;
       mode('fallback', message);
-      if (scene) { clear(stageGroup); clear(overlayGroup); }
+      if (scene) { clear(stageGroup); clear(axesGroup); clear(overlayGroup); }
       renderer?.dispose();
     }
     function addLine(pts, color, group, opacity = 1, order = 1, depth = true) {
@@ -581,14 +591,58 @@ document.addEventListener('DOMContentLoaded', () => {
       for (const count of [2, 3, 4]) {
         const list = ticks(min, max, count).filter(v => {
           const t = (v - min) / (max - min || 1);
-          return t >= 0.08 && t <= 0.94;
+          return t >= 0.12 && t <= 0.88;
         });
         if (list.length >= 2) return list.length > 2 ? [list[0], list[list.length - 1]] : list;
       }
       return [min + (max - min) * 0.25, min + (max - min) * 0.75];
     }
+    function rebuildAxes(force = false) {
+      if (!renderer || failed || disposed) return;
+      const xSide = Math.sin(yaw) >= 0 ? 1 : -1;
+      const zSide = Math.cos(yaw) >= 0 ? 1 : -1;
+      const rxSide = Math.cos(yaw) >= 0 ? 1 : -1;
+      const rzSide = Math.sin(yaw) >= 0 ? -1 : 1;
+      const qKey = `${xSide},${zSide},${rxSide},${rzSide}`;
+      if (!force && qKey === quadSig) return;
+      quadSig = qKey;
+      const c = colors();
+      clear(axesGroup);
+      axesGroup = new THREE.Group();
+      scene.add(axesGroup);
+      labels = []; labelLayer.replaceChildren();
+      addLine([
+        new THREE.Vector3(-3, 0, -2.4), new THREE.Vector3(3, 0, -2.4),
+        new THREE.Vector3(3, 0, 2.4), new THREE.Vector3(-3, 0, 2.4),
+        new THREE.Vector3(-3, 0, -2.4)
+      ], c.muted, axesGroup);
+      addLine([
+        new THREE.Vector3(3 * rxSide, 0, 2.4 * rzSide),
+        new THREE.Vector3(3 * rxSide, 3.1, 2.4 * rzSide)
+      ], c.muted, axesGroup);
+      // Place feature axes on the front-facing floor edges so tick labels stay clear of the surface.
+      addLabel('Study hours / wk', new THREE.Vector3(0.4 * xSide, -0.55, 3.85 * zSide), true);
+      addLabel('Mock score %', new THREE.Vector3(4.5 * xSide, -0.45, 0), true);
+      addLabel('p(pass)', new THREE.Vector3(3.3 * rxSide, 3.45, 2.65 * rzSide), true);
+      axisTicks(x1Range[0], x1Range[1]).forEach(v => {
+        const px = -3 + 6 * (v - x1Range[0]) / (x1Range[1] - x1Range[0]);
+        addLine([new THREE.Vector3(px, 0, 2.4 * zSide), new THREE.Vector3(px, 0, 2.58 * zSide)], c.muted, axesGroup);
+        addLabel(fmt(v, 0), new THREE.Vector3(px, -0.2, 2.85 * zSide));
+      });
+      axisTicks(x2Range[0], x2Range[1]).forEach(v => {
+        const pz = 2.4 - 4.8 * (v - x2Range[0]) / (x2Range[1] - x2Range[0]);
+        addLine([new THREE.Vector3(3 * xSide, 0, pz), new THREE.Vector3(3.18 * xSide, 0, pz)], c.muted, axesGroup);
+        addLabel(fmt(v, 0), new THREE.Vector3(3.55 * xSide, -0.22, pz));
+      });
+      axisTicks(0, 1).forEach(v => {
+        const py = 3.0 * v;
+        addLine([new THREE.Vector3(3 * rxSide, py, 2.4 * rzSide), new THREE.Vector3(3.18 * rxSide, py, 2.54 * rzSide)], c.muted, axesGroup);
+        addLabel(fmt(v, 2), new THREE.Vector3(3.48 * rxSide, py, 2.66 * rzSide));
+      });
+    }
     function draw() {
       if (!renderer || !model || failed || disposed) return;
+      rebuildAxes(false);
       const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
       renderer.setSize(w, h, false);
       const halfH = Math.max(4.4, 5.6 * h / w), aspect = w / h;
@@ -620,32 +674,13 @@ document.addEventListener('DOMContentLoaded', () => {
         clear(stageGroup);
         stageGroup = new THREE.Group();
         scene.add(stageGroup);
-        labels = []; labelLayer.replaceChildren();
         renderer.setClearColor(c.surface, 1);
         for (let i = 0; i <= 10; i++) {
           const px = -3 + 0.6 * i, pz = -2.4 + 0.48 * i;
           addLine([new THREE.Vector3(px, -0.02, -2.4), new THREE.Vector3(px, -0.02, 2.4)], c.line, stageGroup);
           addLine([new THREE.Vector3(-3, -0.02, pz), new THREE.Vector3(3, -0.02, pz)], c.line, stageGroup);
         }
-        addLine([new THREE.Vector3(3, 0, 2.4), new THREE.Vector3(-3, 0, 2.4), new THREE.Vector3(-3, 0, -2.4), new THREE.Vector3(3, 0, -2.4), new THREE.Vector3(3, 3.1, -2.4)], c.muted, stageGroup);
-        addLabel('Study hours / wk', new THREE.Vector3(0.3, -0.5, 4.1), true);
-        addLabel('Mock score %', new THREE.Vector3(-5.05, -0.25, 0), true);
-        addLabel('p(pass)', new THREE.Vector3(2.9, 3.55, -2.45), true);
-        axisTicks(x1Range[0], x1Range[1]).forEach(v => {
-          const px = -3 + 6 * (v - x1Range[0]) / (x1Range[1] - x1Range[0]);
-          addLine([new THREE.Vector3(px, 0, 2.4), new THREE.Vector3(px, 0, 2.55)], c.muted, stageGroup);
-          addLabel(fmt(v, 0), new THREE.Vector3(px, -0.1, 2.75));
-        });
-        axisTicks(x2Range[0], x2Range[1]).forEach(v => {
-          const pz = 2.4 - 4.8 * (v - x2Range[0]) / (x2Range[1] - x2Range[0]);
-          addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.16, 0, pz)], c.muted, stageGroup);
-          addLabel(fmt(v, 0), new THREE.Vector3(-3.42, -0.22, pz));
-        });
-        axisTicks(0, 1).forEach(v => {
-          const py = 3.0 * v;
-          addLine([new THREE.Vector3(3, py, -2.4), new THREE.Vector3(3.16, py, -2.52)], c.muted, stageGroup);
-          addLabel(fmt(v, 2), new THREE.Vector3(3.45, py, -2.62));
-        });
+        rebuildAxes(true);
       }
       clear(overlayGroup);
       overlayGroup = new THREE.Group();
@@ -778,7 +813,7 @@ document.addEventListener('DOMContentLoaded', () => {
       destroy() {
         disposed = true; resizeObs.disconnect(); themeObs.disconnect();
         media.removeEventListener('change', rebuild);
-        if (scene) { clear(stageGroup); clear(overlayGroup); }
+        if (scene) { clear(stageGroup); clear(axesGroup); clear(overlayGroup); }
         renderer?.dispose();
         host.replaceChildren();
         fallback.hidden = false;
@@ -865,7 +900,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (y === 1) { passPts.push([zs[i], ps[i]]); passLabs.push(lab); }
       else { failPts.push([zs[i], ps[i]]); failLabs.push(lab); }
     });
-    sigPlot.points(failPts, { color: 'var(--bad)', radius: 4, labels: failLabs });
+    const sigMarks = sigPlot.svg.lastElementChild;
+    failPts.forEach(([z, p], i) => {
+      const cx = sigPlot.X(z), cy = sigPlot.Y(p);
+      const sq = svgEl('rect', { x: cx - 4, y: cy - 4, width: 8, height: 8, rx: 1.5, fill: 'var(--bad)', stroke: 'var(--surface)', 'stroke-width': 1.5 });
+      sq.append(svgEl('title', {}, failLabs[i]));
+      sigMarks.append(sq);
+    });
     sigPlot.points(passPts, { color: 'var(--ok)', radius: 4, labels: passLabs });
 
     const exPred = exP >= tau ? 'Pass (1)' : 'Fail (0)';
@@ -906,7 +947,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const pt = [ps[i], Math.min(4.45, losses[i])];
       if (y === 1) lPass.push(pt); else lFail.push(pt);
     });
-    lossPlot.points(lFail, { color: 'var(--bad)', radius: 4 });
+    const lossMarks = lossPlot.svg.lastElementChild;
+    lFail.forEach(([p, l]) => {
+      lossMarks.append(svgEl('rect', { x: lossPlot.X(p) - 4, y: lossPlot.Y(l) - 4, width: 8, height: 8, rx: 1.5, fill: 'var(--bad)', stroke: 'var(--surface)', 'stroke-width': 1.5 }));
+    });
     lossPlot.points(lPass, { color: 'var(--ok)', radius: 4 });
 
     text('manual-logloss', fmt(meanLL, 4));
@@ -936,7 +980,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const stopLoss = initialLoss * 25;
   const rateSlider = slider($('rate-control'), {
     id: 'learning-rate', label: 'Learning rate η · log slider',
-    min: -4, max: 1.0, step: 0.05, value: 0, format: v => fmt(10 ** v, 4),
+    min: -4, max: 1.0, step: 0.05, value: 0.35, format: v => fmt(10 ** v, 4),
     onInput: () => renderTraining()
   });
   const ridgeSlider = slider($('ridge-control'), {
@@ -945,10 +989,17 @@ document.addEventListener('DOMContentLoaded', () => {
     onInput: v => { ridgeLam = v; controls.reset(); }
   });
   const rate = () => 10 ** rateSlider.value;
+  const optZeroScaled = solveLogistic(true, 0);
+  const norm0 = Math.hypot(optZeroScaled.w1, optZeroScaled.w2);
   let currentOpt = solveLogistic(scaled, ridgeLam);
+  let normLam = norm0;
+  let currentLimit = stableLimit(scaled, ridgeLam);
 
   function reset() {
     currentOpt = solveLogistic(scaled, ridgeLam);
+    const optCurrScaled = scaled ? currentOpt : solveLogistic(true, ridgeLam);
+    normLam = Math.hypot(optCurrScaled.w1, optCurrScaled.w2);
+    currentLimit = stableLimit(scaled, ridgeLam);
     w1 = 0; w2 = 0; bias = 0; phase = 'ready';
     history = [{ w1: 0, w2: 0, b: 0, loss: objective(0, 0, 0, scaled, ridgeLam) }];
     renderTraining();
@@ -960,19 +1011,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const eta = rate();
     const nw1 = w1 - eta * g1, nw2 = w2 - eta * g2, nb = bias - eta * gb;
     const loss = objective(nw1, nw2, nb, scaled, ridgeLam);
-    if (!Number.isFinite(loss)) { phase = 'diverged'; renderTraining(); renderResult(); return false; }
+    if (!Number.isFinite(loss)) { phase = 'diverged'; renderTraining(); renderResult(true); return false; }
     w1 = nw1; w2 = nw2; bias = nb;
     history.push({ w1, w2, b: bias, loss });
     phase = 'running';
     const dist = Math.hypot(w1 - currentOpt.w1, w2 - currentOpt.w2, bias - currentOpt.b);
     const gradNorm = Math.hypot(...gradientsFor(w1, w2, bias, scaled, ridgeLam));
     if (loss > stopLoss) phase = 'diverged';
-    else if (gradNorm < 1e-3 && dist < 5e-3) phase = 'converged';
+    else if (gradNorm < 1e-3 && dist < 0.08) phase = 'converged';
     renderTraining();
-    renderResult();
+    renderResult(true);
     return phase === 'running';
   }
-  const controls = runner($('training-controls'), { onStep: step, onReset: reset, delay: 55 });
+  const controls = runner($('training-controls'), { onStep: step, onReset: reset, delay: 8 });
   $('scaling').addEventListener('change', () => { scaled = $('scaling').checked; controls.reset(); });
   $('result-run').addEventListener('click', () => {
     surfaceSource = 'trained';
@@ -989,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const loss = last ? last.loss : initialLoss;
     const orig = toOriginal(w1, w2, bias, scaled);
     const acc = metricsFor(orig.w1, orig.w2, orig.b, 0.5).acc;
-    const limit = stableLimit(scaled, ridgeLam);
+    const limit = currentLimit;
 
     text('step-count', iterations);
     text('training-loss', fmt(loss, 4));
@@ -1011,7 +1062,7 @@ document.addEventListener('DOMContentLoaded', () => {
       height: 320,
       title: 'Objective slice over (w₁, w₂) at current bias b'
     });
-    map.heatmap((a, bParam) => objective(a, bParam, bias, scaled, ridgeLam));
+    map.heatmap((a, bParam) => objective(a, bParam, bias, scaled, ridgeLam), { columns: 24, rows: 18 });
     map.line(history.map(h => [h.w1, h.w2]), { color: 'var(--ink)', width: 1.8 });
     map.points(history.filter((_, i) => i === 0 || i === history.length - 1 || i % Math.max(1, Math.ceil(history.length / 60)) === 0).map(h => [h.w1, h.w2]), { color: 'var(--ink)', radius: 2.5 });
     map.points([[currentOpt.w1, currentOpt.w2]], { color: 'var(--ok)', radius: 7, hollow: true });
@@ -1029,8 +1080,13 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     text('training-status', messages[phase]);
     $('training-status').dataset.state = phase;
+    const rateSuffix = eta < limit
+      ? '.'
+      : (scaled && ridgeLam === 0
+        ? ' — above that bound, though bounded sigmoid gradients prevent runaway blow-up.'
+        : ' — above that bound and can overshoot or diverge.');
     text('stability',
-      `With ${scaled ? 'scaled' : 'raw'} features and λ = ${fmt(ridgeLam, 2)}, guaranteed convergence requires η < ${fmt(limit, 4)}. Your rate is ${fmt(eta, 4)}${eta >= limit ? ' — too large.' : '.'}`
+      `With ${scaled ? 'scaled' : 'raw'} features and λ = ${fmt(ridgeLam, 2)}, convergence is guaranteed for η < ${fmt(limit, 4)}. Your rate is ${fmt(eta, 4)}${rateSuffix}`
     );
 
     const updateLines = [
@@ -1091,7 +1147,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  function renderResult() {
+  function renderResult(fromStep = false) {
     const iterations = Math.max(0, history.length - 1);
     const trainedBtn = toggleBtns.find(b => b.dataset.source === 'trained');
     trainedBtn.disabled = iterations === 0;
@@ -1102,16 +1158,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const trainedOrig = toOriginal(w1, w2, bias, scaled);
     const active = surfaceSource === 'trained' ? trainedOrig : exactOrig;
 
-    prob3d.update({ w1: active.w1, w2: active.w2, b: active.b, tau: resultTau });
-    drawBinaryPlane($('prob-fallback-plot'), `Fitted probability map (τ = ${fmt(resultTau, 2)})`, active.w1, active.w2, active.b, resultTau, { height: 340 });
+    if (!fromStep || surfaceSource === 'trained') {
+      prob3d.update({ w1: active.w1, w2: active.w2, b: active.b, tau: resultTau });
+      if (!$('prob-fallback').hidden) {
+        drawBinaryPlane($('prob-fallback-plot'), `Fitted probability map (τ = ${fmt(resultTau, 2)})`, active.w1, active.w2, active.b, resultTau, { height: 340 });
+      }
+    }
     text('prob-3d-caption',
       `Showing ${surfaceSource === 'trained' ? 'your trained model' : 'the exact optimum'} at threshold τ = ${fmt(resultTau, 2)}. Higher τ requires stronger evidence before predicting Pass.`
     );
 
-    const optZeroScaled = solveLogistic(true, 0);
-    const optCurrScaled = solveLogistic(true, ridgeLam);
-    const norm0 = Math.hypot(optZeroScaled.w1, optZeroScaled.w2);
-    const normLam = Math.hypot(optCurrScaled.w1, optCurrScaled.w2);
     text('ridge-effect', ridgeLam === 0
       ? `At λ = 0, scaled weight length ||w|| = ${fmt(norm0, 3)}. Increase λ in section 04 to soften the sigmoid cliff.`
       : `Ridge λ = ${fmt(ridgeLam, 2)} shrinks scaled ||w|| from ${fmt(norm0, 3)} to ${fmt(normLam, 3)}, flattening extreme probabilities.`
@@ -1289,7 +1345,7 @@ document.addEventListener('DOMContentLoaded', () => {
       row.className = 'bar-row';
       const label = document.createElement('span');
       label.className = 'bar-label';
-      label.innerHTML = `<strong>${name}</strong>${k === sy ? ' <span class="true-tag">★</span>' : ''}`;
+      label.innerHTML = `<strong>${name}</strong>${k === sy ? ' <span class="true-tag" title="True class" aria-label="true class">★</span>' : ''}`;
       const track = document.createElement('div');
       track.className = 'bar-track';
       const fill = document.createElement('div');
@@ -1307,7 +1363,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const exps = sz.map(v => Math.exp(v));
     text('softmax-formula',
-      `Student ${selectedSoft + 1} (${fmt(sh)} hrs, ${fmt(ss, 0)}%, true: ${classNames[sy]}): z = (${sz.map(v => fmt(v, 2)).join(', ')}) → e^z = (${exps.map(v => fmt(v, 2)).join(', ')}) → p = (${sp.map(v => fmt(v, 3)).join(', ')}). Cross-entropy = −log(${fmtProb(sp[sy])}) = ${fmt(sce, 3)}.`
+      `Student ${selectedSoft + 1} (${fmt(sh)} hrs, ${fmt(ss, 0)}%, true: ${classNames[sy]}): z = (${sz.map(v => fmt(v, 2)).join(', ')}) → e^z = (${exps.map(v => fmt(v, 2)).join(', ')}) → p = (${sp.map(fmtProb).join(', ')}). Cross-entropy = −log(${fmtProb(sp[sy])}) = ${fmt(sce, 3)}.`
     );
 
     const tbl = document.createElement('table');

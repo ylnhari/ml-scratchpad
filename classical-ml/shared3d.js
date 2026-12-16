@@ -6,7 +6,7 @@
   // value(x,y) supplies the actual loss, not a pre-rendered illustration.
   // update accepts { x, y, value, path:[[x,y]], minimum:[x,y], xLabel, yLabel }.
   function lossSurface(host, { fallback, onState = () => {} }) {
-    let THREE, renderer, scene, camera, model, surface, trail, labels = [], signature;
+    let THREE, renderer, scene, camera, model, surface, axes, trail, labels = [], signature, quadSignature, axisMeta;
     let disposed = false, failed = false, yaw = .68, elevation = .57, pointer;
     const canvas = document.createElement('canvas');
     canvas.tabIndex = 0;
@@ -39,11 +39,54 @@
       if (disposed || failed) return;
       failed = true;
       mode('fallback', message);
-      if (scene) { clear(surface); clear(trail); }
+      if (scene) { clear(surface); clear(axes); clear(trail); }
       renderer?.dispose();
+    }
+    function rebuildAxes(force = false) {
+      if (!axisMeta || !renderer || failed || disposed) return;
+      const xSide = Math.sin(yaw) >= 0 ? 1 : -1;
+      const zSide = Math.cos(yaw) >= 0 ? 1 : -1;
+      const rxSide = Math.cos(yaw) >= 0 ? 1 : -1;
+      const rzSide = Math.sin(yaw) >= 0 ? -1 : 1;
+      const qKey = `${xSide},${zSide},${rxSide},${rzSide}`;
+      if (!force && qKey === quadSignature) return;
+      quadSignature = qKey;
+      clear(axes); axes = new THREE.Group(); scene.add(axes);
+      labels = []; labelLayer.replaceChildren();
+      const { x, y, low, high, xLabel, yLabel, colors } = axisMeta;
+      // Floor perimeter plus vertical height axis on the right-hand silhouette corner.
+      line([
+        new THREE.Vector3(-3,0,-2.5), new THREE.Vector3(3,0,-2.5),
+        new THREE.Vector3(3,0,2.5), new THREE.Vector3(-3,0,2.5),
+        new THREE.Vector3(-3,0,-2.5)
+      ], colors.muted, axes);
+      line([
+        new THREE.Vector3(3*rxSide,0,2.5*rzSide),
+        new THREE.Vector3(3*rxSide,3.6,2.5*rzSide)
+      ], colors.muted, axes);
+      // Place parameter axes on the front-facing floor edges so tick labels stay clear of the surface.
+      label(xLabel, new THREE.Vector3(.4*xSide,-.55,3.95*zSide), true);
+      label(yLabel, new THREE.Vector3(4.55*xSide,-.45,0), true);
+      label('MSE · log height', new THREE.Vector3(3.35*rxSide,3.95,2.75*rzSide), true);
+      axisTicks(x[0],x[1]).forEach(v=>{
+        const t=(v-x[0])/(x[1]-x[0]), px=-3+6*t;
+        line([new THREE.Vector3(px,0,2.5*zSide),new THREE.Vector3(px,0,2.68*zSide)],colors.muted,axes);
+        label(MLLesson.fmt(v),new THREE.Vector3(px,-.18,2.95*zSide));
+      });
+      axisTicks(y[0],y[1]).forEach(v=>{
+        const t=(v-y[0])/(y[1]-y[0]), pz=2.5-5*t;
+        line([new THREE.Vector3(3*xSide,0,pz),new THREE.Vector3(3.2*xSide,0,pz)],colors.muted,axes);
+        label(MLLesson.fmt(v),new THREE.Vector3(3.58*xSide,-.22,pz));
+      });
+      heightTicks(low,high).forEach(v=>{
+        const t=(Math.log10(1+v)-low)/(high-low || 1), py=3.4*t;
+        line([new THREE.Vector3(3*rxSide,py,2.5*rzSide),new THREE.Vector3(3.18*rxSide,py,2.65*rzSide)],colors.muted,axes);
+        label(MLLesson.fmt(v),new THREE.Vector3(3.48*rxSide,py,2.78*rzSide));
+      });
     }
     function draw() {
       if (!renderer || !model || failed || disposed) return;
+      rebuildAxes(false);
       const width = Math.max(1, stage.clientWidth), height = Math.max(1, stage.clientHeight);
       renderer.setSize(width, height, false);
       // Orthographic projection keeps equal-sized parameter steps comparable.
@@ -75,7 +118,7 @@
       for (const count of [2, 3, 4]) {
         const list = MLLesson.ticks(min, max, count).filter(v => {
           const t = (v - min) / (max - min || 1);
-          return t >= 0.08 && t <= 0.94;
+          return t >= 0.12 && t <= 0.88;
         });
         if (list.length >= 2) return list.length > 2 ? [list[0], list[list.length - 1]] : list;
       }
@@ -114,7 +157,6 @@
         2.5 - 5 * (b-y[0])/(y[1]-y[0]));
       if (key !== signature) {
         signature = key; clear(surface); surface = new THREE.Group(); scene.add(surface);
-        labels = []; labelLayer.replaceChildren();
         renderer.setClearColor(colors.surface, 1);
         const vertices = [], shades = [], indices = [], resolution = 64;
         const bottom = new THREE.Color(colors.ok), top = new THREE.Color(colors.accent);
@@ -141,26 +183,8 @@
           line([new THREE.Vector3(-3+i/2,-.06,-2.5),new THREE.Vector3(-3+i/2,-.06,2.5)],colors.line,surface);
           line([new THREE.Vector3(-3,-.06,-2.5+i*5/12),new THREE.Vector3(3,-.06,-2.5+i*5/12)],colors.line,surface);
         }
-        // Place the height axis on the back-right silhouette edge so labels stay clear of the surface.
-        line([new THREE.Vector3(3,0,2.5),new THREE.Vector3(-3,0,2.5),new THREE.Vector3(-3,0,-2.5),new THREE.Vector3(3,0,-2.5),new THREE.Vector3(3,3.6,-2.5)],colors.muted,surface);
-        label(xLabel,new THREE.Vector3(1.1,-.5,4.1),true);
-        label(yLabel,new THREE.Vector3(-4.2,-.35,0),true);
-        label('MSE · log height',new THREE.Vector3(2.8,4.05,-2.5),true);
-        axisTicks(x[0],x[1]).forEach(v=>{
-          const t=(v-x[0])/(x[1]-x[0]), px=-3+6*t;
-          line([new THREE.Vector3(px,0,2.5),new THREE.Vector3(px,0,2.65)],colors.muted,surface);
-          label(MLLesson.fmt(v),new THREE.Vector3(px,-.1,2.85));
-        });
-        axisTicks(y[0],y[1]).forEach(v=>{
-          const t=(v-y[0])/(y[1]-y[0]), pz=2.5-5*t;
-          line([new THREE.Vector3(-3,0,pz),new THREE.Vector3(-3.18,0,pz)],colors.muted,surface);
-          label(MLLesson.fmt(v),new THREE.Vector3(-3.55,-.38,pz));
-        });
-        heightTicks(low,high).forEach(v=>{
-          const t=(Math.log10(1+v)-low)/(high-low || 1), py=3.4*t;
-          line([new THREE.Vector3(3,py,-2.5),new THREE.Vector3(3.18,py,-2.65)],colors.muted,surface);
-          label(MLLesson.fmt(v),new THREE.Vector3(3.45,py,-2.75));
-        });
+        axisMeta = { x, y, low, high, xLabel, yLabel, colors };
+        rebuildAxes(true);
       }
       clear(trail); trail = new THREE.Group(); scene.add(trail);
       const inside = ([a,b]) => a>=x[0]&&a<=x[1]&&b>=y[0]&&b<=y[1];
@@ -245,7 +269,7 @@
     init();
     return {
       update(next){model=next;rebuild();},
-      destroy(){disposed=true;resize.disconnect();theme.disconnect();media.removeEventListener('change',rebuild);if(scene){clear(surface);clear(trail);}renderer?.dispose();host.replaceChildren();fallback.hidden=false;}
+      destroy(){disposed=true;resize.disconnect();theme.disconnect();media.removeEventListener('change',rebuild);if(scene){clear(surface);clear(axes);clear(trail);}renderer?.dispose();host.replaceChildren();fallback.hidden=false;}
     };
   }
   window.MLLesson.lossSurface = lossSurface;
