@@ -671,5 +671,136 @@
       "seasonality",
       "differencing"
     ]
+  },
+  {
+    "path": "classical-ml/calibration/",
+    "title": "Probability Calibration: making probabilities honest",
+    "kind": "interactive",
+    "date": "2026-12-16",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Check predicted risk with reliability diagrams, Brier score and log loss, calibrate with Platt scaling, isotonic regression and temperature scaling, and choose cost-aware cutoffs.",
+    "category": "classical",
+    "keywords": [
+      "probability calibration",
+      "reliability diagram",
+      "expected calibration error",
+      "ece",
+      "brier score",
+      "log loss",
+      "proper scoring rule",
+      "platt scaling",
+      "isotonic regression",
+      "pool adjacent violators",
+      "temperature scaling",
+      "auc",
+      "cost-sensitive"
+    ]
+  },
+  {
+    "path": "classical-ml/ranking/",
+    "title": "Learning to Rank: put the best answer first",
+    "kind": "interactive",
+    "date": "2026-12-16",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Reorder search results to inspect Precision@k, MRR and NDCG, compare pointwise, pairwise and lambda gradients, and train linear rankers and LambdaMART on query-level splits.",
+    "category": "classical",
+    "keywords": [
+      "learning to rank",
+      "ndcg",
+      "dcg",
+      "mrr",
+      "mean reciprocal rank",
+      "precision@k",
+      "pointwise",
+      "pairwise",
+      "lambda gradient",
+      "lambdamart",
+      "query split",
+      "relevance"
+    ]
+  },
+  {
+    "path": "classical-ml/tuning-ensembles/",
+    "title": "Tuning and Combining Models",
+    "kind": "interactive",
+    "date": "2026-12-16",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Compare grid, random and Bayesian hyperparameter search with successive halving, combine diverse models by averaging, bagging and out-of-fold stacking, and check selection optimism on a sealed test set.",
+    "category": "classical",
+    "keywords": [
+      "hyperparameter tuning",
+      "grid search",
+      "random search",
+      "bayesian optimization",
+      "gaussian process",
+      "expected improvement",
+      "successive halving",
+      "ensembling",
+      "bagging",
+      "stacking",
+      "out-of-fold",
+      "error correlation",
+      "selection optimism",
+      "test set"
+    ]
+  },
+  {
+    "path": "classical-ml/explainability/",
+    "title": "Explaining Predictions",
+    "kind": "interactive",
+    "date": "2026-12-16",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Compute exact Shapley values on a house-price model, inspect waterfalls and interactions, compare interventional and conditional backgrounds, and see how proxies and leakage skew attributions.",
+    "category": "classical",
+    "keywords": [
+      "shap",
+      "shapley values",
+      "explainability",
+      "feature importance",
+      "waterfall plot",
+      "dependence plot",
+      "permutation importance",
+      "split gain",
+      "interventional",
+      "conditional",
+      "correlated features",
+      "interaction",
+      "data leakage"
+    ]
+  },
+  {
+    "path": "classical-ml/losses/",
+    "title": "Losses for Counts, Amounts and Outliers",
+    "kind": "interactive",
+    "date": "2026-12-16",
+    "tags": [
+      "classical-ml"
+    ],
+    "desc": "Match losses to counts, zero-heavy claims and outliers via likelihoods, derivatives and 3D loss bowls, then fit quantile bands and log-link Poisson and Tweedie models.",
+    "category": "classical",
+    "keywords": [
+      "loss function",
+      "squared error",
+      "absolute error",
+      "huber loss",
+      "quantile regression",
+      "pinball loss",
+      "poisson deviance",
+      "tweedie",
+      "log link",
+      "maximum likelihood",
+      "negative log-likelihood",
+      "outliers",
+      "3d loss surface",
+      "prediction interval"
+    ]
   }
 ]

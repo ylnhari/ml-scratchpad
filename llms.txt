@@ -431,3 +431,33 @@ Regression, classification and boosting on small tables: from raw rows to a trai
   - [03 Backtest on future windows, not random rows.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#loss)
   - [04 Train linear models and boosted trees.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#training)
   - [05 Compare every model and measure uncertainty.](https://ylnhari.github.io/ml-scratchpad/classical-ml/forecasting/#result)
+- [Probability Calibration: making probabilities honest](https://ylnhari.github.io/ml-scratchpad/classical-ml/calibration/) (interactive): Check predicted risk with reliability diagrams, Brier score and log loss, calibrate with Platt scaling, isotonic regression and temperature scaling, and choose cost-aware cutoffs.
+  - [01 A probability is a promise about a group.](https://ylnhari.github.io/ml-scratchpad/classical-ml/calibration/#data)
+  - [02 Good ordering. Bad promises.](https://ylnhari.github.io/ml-scratchpad/classical-ml/calibration/#model)
+  - [03 Reward an honest probability.](https://ylnhari.github.io/ml-scratchpad/classical-ml/calibration/#loss)
+  - [04 Learn a better probability map.](https://ylnhari.github.io/ml-scratchpad/classical-ml/calibration/#training)
+  - [05 Use probabilities you can act on.](https://ylnhari.github.io/ml-scratchpad/classical-ml/calibration/#result)
+- [Learning to Rank: put the best answer first](https://ylnhari.github.io/ml-scratchpad/classical-ml/ranking/) (interactive): Reorder search results to inspect Precision@k, MRR and NDCG, compare pointwise, pairwise and lambda gradients, and train linear rankers and LambdaMART on query-level splits.
+  - [01 One query. Several possible answers.](https://ylnhari.github.io/ml-scratchpad/classical-ml/ranking/#data)
+  - [02 Move an answer. Watch what matters.](https://ylnhari.github.io/ml-scratchpad/classical-ml/ranking/#model)
+  - [03 Which scores should move?](https://ylnhari.github.io/ml-scratchpad/classical-ml/ranking/#loss)
+  - [04 Turn the pushes into a scorer.](https://ylnhari.github.io/ml-scratchpad/classical-ml/ranking/#training)
+  - [05 Judge the order on unseen queries.](https://ylnhari.github.io/ml-scratchpad/classical-ml/ranking/#result)
+- [Tuning and Combining Models](https://ylnhari.github.io/ml-scratchpad/classical-ml/tuning-ensembles/) (interactive): Compare grid, random and Bayesian hyperparameter search with successive halving, combine diverse models by averaging, bagging and out-of-fold stacking, and check selection optimism on a sealed test set.
+  - [01 Split the data and meet three base models.](https://ylnhari.github.io/ml-scratchpad/classical-ml/tuning-ensembles/#data)
+  - [02 What tuning changes.](https://ylnhari.github.io/ml-scratchpad/classical-ml/tuning-ensembles/#model)
+  - [03 Search smarter, and stop bad trials early.](https://ylnhari.github.io/ml-scratchpad/classical-ml/tuning-ensembles/#loss)
+  - [04 Combine models that make different mistakes.](https://ylnhari.github.io/ml-scratchpad/classical-ml/tuning-ensembles/#training)
+  - [05 Check the untouched test set—and beware selection optimism.](https://ylnhari.github.io/ml-scratchpad/classical-ml/tuning-ensembles/#result)
+- [Explaining Predictions](https://ylnhari.github.io/ml-scratchpad/classical-ml/explainability/) (interactive): Compute exact Shapley values on a house-price model, inspect waterfalls and interactions, compare interventional and conditional backgrounds, and see how proxies and leakage skew attributions.
+  - [01 A prediction needs a reference.](https://ylnhari.github.io/ml-scratchpad/classical-ml/explainability/#data)
+  - [02 Let each feature go first.](https://ylnhari.github.io/ml-scratchpad/classical-ml/explainability/#model)
+  - [03 Every feature. Every subset.](https://ylnhari.github.io/ml-scratchpad/classical-ml/explainability/#loss)
+  - [04 One home is only one story.](https://ylnhari.github.io/ml-scratchpad/classical-ml/explainability/#training)
+  - [05 An explanation is not a guarantee.](https://ylnhari.github.io/ml-scratchpad/classical-ml/explainability/#result)
+- [Losses for Counts, Amounts and Outliers](https://ylnhari.github.io/ml-scratchpad/classical-ml/losses/) (interactive): Match losses to counts, zero-heavy claims and outliers via likelihoods, derivatives and 3D loss bowls, then fit quantile bands and log-link Poisson and Tweedie models.
+  - [01 Look at the target before picking a loss.](https://ylnhari.github.io/ml-scratchpad/classical-ml/losses/#data)
+  - [02 Every loss hides a probability assumption.](https://ylnhari.github.io/ml-scratchpad/classical-ml/losses/#model)
+  - [03 Compare shapes, slopes, and loss bowls.](https://ylnhari.github.io/ml-scratchpad/classical-ml/losses/#loss)
+  - [04 Train with the loss that fits the job.](https://ylnhari.github.io/ml-scratchpad/classical-ml/losses/#training)
+  - [05 Choose the loss by target and decision.](https://ylnhari.github.io/ml-scratchpad/classical-ml/losses/#result)
