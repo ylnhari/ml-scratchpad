@@ -29,6 +29,7 @@
     .ok-key { background:var(--ok) }
     .bad-key { background:var(--bad) }
     .neutral-key { background:var(--ink) }
+    .neutral-dash-key { background:repeating-linear-gradient(to right,var(--ink) 0 5px,transparent 5px 8px) }
     .hollow-key { background:var(--surface); border:1.8px solid var(--accent) }
     .comparison { display:grid; gap:14px; margin:20px 0 }
     .bar-row { display:grid; grid-template-columns:135px minmax(0,1fr) 90px; align-items:center; gap:14px; font-size:13px }
@@ -49,6 +50,7 @@
     .encoding-columns { min-height:225px }
     .plot svg { overflow:hidden }
     .metric-row { margin-bottom:12px }
+    .metric { display:flex; flex-direction:column; justify-content:space-between }
     .compact-note { margin-bottom:0 }
     @media (max-width:1300px) { .histograms { grid-template-columns:repeat(3,minmax(0,1fr)) } }
     @media (max-width:720px) {
@@ -160,7 +162,7 @@
         <div class="card">
           <h3>Compress the long tail</h3>
           <div class="grid"><figure><div class="plot" id="distance-before"></div><figcaption>Original distance: a few far-away homes stretch the scale.</figcaption></figure><figure><div class="plot" id="distance-after"></div><figcaption>Natural log of (1 + distance in km): equal steps represent multiplicative changes in (1 + distance).</figcaption></figure></div>
-          <div class="grid spaced"><figure><div class="plot" id="log-fit"></div><figcaption class="legend"><span><i class="dot hollow-key"></i>Original distance</span><span><i class="dot ok-key"></i>Log distance</span><span><i class="line-key neutral-key"></i>Perfect prediction</span></figcaption></figure><div><div class="formula" id="log-example"></div><div id="log-bars" class="comparison"></div><p class="small">Only the distance column changes between these fits. A more symmetric histogram alone does not promise a better model; the validation error checks the relationship with price.</p><h3 class="spaced">Let area bend, too</h3><div class="formula" id="square-example"></div><div id="square-bars" class="comparison"></div><p class="small">Keep area and add its square. The model stays linear in its weights, but price can curve with area.</p></div></div>
+          <div class="grid spaced"><figure><div class="plot" id="log-fit"></div><figcaption class="legend"><span><i class="dot hollow-key"></i>Original distance</span><span><i class="dot ok-key"></i>Log distance</span><span><i class="line-key neutral-dash-key"></i>Perfect prediction</span></figcaption></figure><div><div class="formula" id="log-example"></div><div id="log-bars" class="comparison"></div><p class="small">Only the distance column changes between these fits. A more symmetric histogram alone does not promise a better model; the validation error checks the relationship with price.</p><h3 class="spaced">Let area bend, too</h3><div class="formula" id="square-example"></div><div id="square-bars" class="comparison"></div><p class="small">Keep area and add its square. The model stays linear in its weights, but price can curve with area.</p></div></div>
         </div>
         <div class="card spaced training-lab">
           <div class="training-toolbar"><h3>Build the final recipe, one change at a time</h3><div id="recipe-controls" class="controls"></div></div>
