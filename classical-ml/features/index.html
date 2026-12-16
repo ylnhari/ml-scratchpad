@@ -29,6 +29,7 @@
     .ok-key { background:var(--ok) }
     .bad-key { background:var(--bad) }
     .neutral-key { background:var(--ink) }
+    .hollow-key { background:var(--surface); border:1.8px solid var(--accent) }
     .comparison { display:grid; gap:14px; margin:20px 0 }
     .bar-row { display:grid; grid-template-columns:135px minmax(0,1fr) 90px; align-items:center; gap:14px; font-size:13px }
     .bar-track { height:12px; background:var(--surface-2); border-radius:10px; overflow:hidden }
@@ -159,7 +160,7 @@
         <div class="card">
           <h3>Compress the long tail</h3>
           <div class="grid"><figure><div class="plot" id="distance-before"></div><figcaption>Original distance: a few far-away homes stretch the scale.</figcaption></figure><figure><div class="plot" id="distance-after"></div><figcaption>Natural log of (1 + distance in km): equal steps represent multiplicative changes in (1 + distance).</figcaption></figure></div>
-          <div class="grid spaced"><figure><div class="plot" id="log-fit"></div><figcaption class="legend"><span><i class="dot"></i>Original distance</span><span><i class="dot ok-key"></i>Log distance</span><span><i class="line-key neutral-key"></i>Perfect prediction</span></figcaption></figure><div><div class="formula" id="log-example"></div><div id="log-bars" class="comparison"></div><p class="small">Only the distance column changes between these fits. A more symmetric histogram alone does not promise a better model; the validation error checks the relationship with price.</p><h3 class="spaced">Let area bend, too</h3><div class="formula" id="square-example"></div><div id="square-bars" class="comparison"></div><p class="small">Keep area and add its square. The model stays linear in its weights, but price can curve with area.</p></div></div>
+          <div class="grid spaced"><figure><div class="plot" id="log-fit"></div><figcaption class="legend"><span><i class="dot hollow-key"></i>Original distance</span><span><i class="dot ok-key"></i>Log distance</span><span><i class="line-key neutral-key"></i>Perfect prediction</span></figcaption></figure><div><div class="formula" id="log-example"></div><div id="log-bars" class="comparison"></div><p class="small">Only the distance column changes between these fits. A more symmetric histogram alone does not promise a better model; the validation error checks the relationship with price.</p><h3 class="spaced">Let area bend, too</h3><div class="formula" id="square-example"></div><div id="square-bars" class="comparison"></div><p class="small">Keep area and add its square. The model stays linear in its weights, but price can curve with area.</p></div></div>
         </div>
         <div class="card spaced training-lab">
           <div class="training-toolbar"><h3>Build the final recipe, one change at a time</h3><div id="recipe-controls" class="controls"></div></div>
@@ -263,14 +264,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const missingModels=methods.map(method=>fitModel({method,cats:0}));
   const methodNames=['Drop rows','Mean fill','Median fill','Median + flag'];
 
-  function histogram(host,values,label,{height=210,small=false}={}) {
-    const lo=Math.min(...values),hi=Math.max(...values),n=small?6:10,step=(hi-lo||1)/n;
-    const bins=Array(n).fill(0);values.forEach(v=>bins[Math.min(n-1,Math.floor((v-lo)/step))]++);
+  function histogram(host,values,label,{height=210,small=false,discrete=false}={}) {
+    const lo=Math.min(...values),hi=Math.max(...values),n=discrete?hi-lo+1:small?6:10,step=discrete?1:(hi-lo||1)/n;
+    const bins=Array(n).fill(0);values.forEach(v=>bins[discrete?Math.round(v-lo):Math.min(n-1,Math.floor((v-lo)/step))]++);
     // Narrow miniatures use their own compact margins instead of shrinking plot text.
     if(small) {
       const width=Math.max(120,host.clientWidth),height=125,L=26,R=8,T=18,B=28,W=width-L-R,H=height-T-B,max=Math.max(...bins);
       const s=svgEl('svg',{viewBox:`0 0 ${width} ${height}`,role:'img','aria-label':`${label}: histogram of ${values.length} observations`});
-      bins.forEach((v,i)=>{const bar=svgEl('rect',{x:L+i*W/n+1,y:T+H-v/max*H,width:W/n-2,height:v/max*H,fill:'var(--accent)',rx:2});bar.append(svgEl('title',{},`${fmt(lo+i*step)} to ${fmt(lo+(i+1)*step)}: ${v} homes`));s.append(bar);});
+      bins.forEach((v,i)=>{const bar=svgEl('rect',{x:L+i*W/n+1,y:T+H-v/max*H,width:W/n-2,height:v/max*H,fill:'var(--accent)',rx:2});bar.append(svgEl('title',{},discrete?`${fmt(lo+i,0)} ${lo+i===1?'room':'rooms'}: ${v} homes`:`${fmt(lo+i*step)} to ${fmt(lo+(i+1)*step)}: ${v} homes`));s.append(bar);});
       s.append(svgEl('text',{x:3,y:T+5},max),svgEl('text',{x:L,y:height-5},fmt(lo,0)),svgEl('text',{x:width-R,y:height-5,'text-anchor':'end'},fmt(hi,0)));
       host.replaceChildren(s);return;
     }
@@ -302,7 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
   rows.forEach(r=>{const s=document.createElement('span');if(r.validation)s.className='validation';$('split-strip').append(s);});
   [...numeric,'price'].forEach(key=>{const f=document.createElement('figure');f.className='card mini';const h=document.createElement('h3');h.textContent=labels[key];const d=document.createElement('div');d.className='plot';d.id=`hist-${key}`;f.append(h,d);$('raw-histograms').append(f);});
   rows.forEach(r=>{const o=document.createElement('option');o.value=r.id;o.textContent=`Home ${r.id}`;$('scale-row').append(o);});
-  function renderHistograms(){[...numeric,'price'].forEach(key=>histogram($(`hist-${key}`),observed(rows,key),labels[key],{small:true}));}
+  function renderHistograms(){[...numeric,'price'].forEach(key=>histogram($(`hist-${key}`),observed(rows,key),labels[key],{small:true,discrete:key==='rooms'}));}
   function renderScaling() {
     const key=$('scale-feature').value,mode=$('scaler').value,values=observed(train,key),mu=mean(values),sigma=sd(values),med=quantile(values,.5),iqr=quantile(values,.75)-quantile(values,.25),lo=Math.min(...values),hi=Math.max(...values);
     const offset=mode==='standard'?mu:mode==='minmax'?lo:mode==='robust'?med:0;
@@ -326,18 +327,23 @@ document.addEventListener('DOMContentLoaded', () => {
         group.append(svgEl('text',{x,y:y+direction*19+(direction===1?4:0),'text-anchor':'middle'},fmt(v,2)));
       });
     });
+    const highlightLabels=[];
     const drawHome=(r,highlight=false)=>{
       const x1=X(r[key],before),x2=X(scale(r[key]),after),color=highlight?'var(--bad)':'var(--line)';
       links.append(svgEl('line',{x1,y1:top,x2,y2:bottom,stroke:color,'stroke-width':highlight?2.5:1,'data-home':r.id}));
       [[x1,top,r[key],'before'],[x2,bottom,scale(r[key]),'after']].forEach(([x,y,v,name])=>{
         const dot=svgEl('circle',{cx:x,cy:y,r:highlight?5.5:3,fill:highlight?'var(--bad)':name==='before'?'var(--accent)':'var(--ok)',stroke:'var(--surface)','stroke-width':1,'data-row':name,'data-home':r.id});
         dot.append(svgEl('title',{},`Home ${r.id} · ${name}: ${fmt(v,3)}`));dots.append(dot);
-        if(highlight)dots.append(svgEl('text',{x:Math.max(left+24,Math.min(right-24,x)),y:name==='before'?top+25:bottom-17,'text-anchor':'middle',style:'fill:var(--bad);font-weight:600'},fmt(v,3)));
+        if(highlight){
+          const labelText=svgEl('text',{x:Math.max(left+28,Math.min(right-28,x)),y:name==='before'?top+25:bottom-17,'text-anchor':'middle',style:'fill:var(--bad);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round'},fmt(v,3));
+          dots.append(labelText);highlightLabels.push(labelText);
+        }
       });
     };
     available.filter(r=>r.id!==selected.id).forEach(r=>drawHome(r));
     if(selected[key]!==null)drawHome(selected,true);
     $('scale-axis').replaceChildren(svg);
+    highlightLabels.forEach(t=>{const b=t.getBBox();if(b.width>0)dots.insertBefore(svgEl('rect',{x:b.x-4,y:b.y-1,width:b.width+8,height:b.height+2,rx:4,fill:'var(--surface)'}),t);});
     const rule=mode==='none'?'No change':mode==='standard'?'Subtract the training mean; divide by its standard deviation':mode==='minmax'?'Subtract the training minimum; divide by the training range':'Subtract the training median; divide by the middle-half range';
     text('scale-formula',selected[key]===null?`Home ${selected.id}: age is missing. Fill it before scaling.`:`Home ${selected.id}: (${fmt(selected[key])} − ${fmt(offset,3)}) ÷ ${fmt(divisor,3)} = ${fmt(scale(selected[key]),3)}. ${rule}.`);
     const note={none:'Original values keep their units.',standard:'Training values have mean zero and standard deviation one. Extreme values still matter.',minmax:'Training values lie between zero and one. New values can fall outside that range.',robust:'The middle-half range is the upper quartile minus the lower quartile. Extreme values influence it less; they are not removed.'};
@@ -407,9 +413,21 @@ document.addEventListener('DOMContentLoaded', () => {
     text('descent-rate',`Same rate rule: 0.95 ÷ (area variance + rooms variance) = ${fmt(d.rate,7)}. Best training loss = ${fmt(d.minimum,3)} (₹ lakh)².`);
   }
   const descentRunner=runner($('descent-controls'),{onStep:()=>{const end=descents[$('descent-scale').value].path.length-1;shown=Math.min(end,shown+1);renderDescent();return shown<end;},onReset:()=>{shown=0;$('descent-view').value='close';renderDescent();},delay:150});
-  $('descent-scale').addEventListener('change',()=>{descentRunner.reset();shown=Math.min(closeSteps,descents[$('descent-scale').value].path.length-1);renderDescent();});
+  $('descent-scale').addEventListener('change',()=>{
+    descentRunner.reset();
+    const end=descents[$('descent-scale').value].path.length-1;
+    shown=Math.min(closeSteps,end);
+    if(shown>=end)$('descent-controls').firstElementChild.click();
+    else renderDescent();
+  });
   $('descent-view').addEventListener('change',renderDescent);
-  $('descent-finish').addEventListener('click',()=>{descentRunner.pause();shown=descents[$('descent-scale').value].path.length-1;$('descent-view').value='whole';renderDescent();});
+  $('descent-finish').addEventListener('click',()=>{
+    const end=descents[$('descent-scale').value].path.length-1;
+    shown=end;$('descent-view').value='whole';
+    const stepBtn=$('descent-controls').firstElementChild;
+    if(!stepBtn.disabled)stepBtn.click();
+    else renderDescent();
+  });
 
   // The encoding experiment explicitly excludes the inspected target from safe statistics.
   rows.forEach(r=>{const o=document.createElement('option');o.value=r.id;o.textContent=`Home ${r.id} · ${r.validation?'validation':'training'}`;$('target-row').append(o);});
@@ -473,7 +491,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const li=document.createElement('li'),button=document.createElement('button'),label=document.createElement('span'),score=document.createElement('strong');button.type='button';
       label.textContent=`${i+1}. ${d.name}`;score.textContent=i<=recipeStep?`${fmt(models[i].allError,2)} lakh`:'Explore →';
       if(i===recipeStep)button.setAttribute('aria-current','step');if(i>recipeStep)button.className='future';
-      button.append(label,score);button.addEventListener('click',()=>{recipeRunner.reset();recipeStep=i;renderRecipe();});li.append(button);return li;
+      button.append(label,score);button.addEventListener('click',()=>{recipeRunner.reset();recipeStep=i;if(recipeStep>=definitions.length-1)$('recipe-controls').firstElementChild.click();else renderRecipe();});li.append(button);return li;
     }));
     predictionPlot($('recipe-plot'),[{model:models[recipeStep],set:validation,color:'var(--ok)'}],`Validation predictions: ${definitions[recipeStep].name}`);
     text('recipe-caption',`${definitions[recipeStep].name}. Error: ${fmt(models[recipeStep].allError,2)} ₹ lakh across all ${validation.length} validation homes.`);

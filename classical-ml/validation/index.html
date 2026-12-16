@@ -18,16 +18,26 @@
     .scroll-table thead th { position:sticky; top:0; background:var(--surface); z-index:1 }
     .ok-key { background:var(--ok) }
     .accent-key { background:var(--accent) }
-    .bad-key { background:var(--bad) }
+    .error-key { background:var(--bad) }
+    .error-dash-key { background:repeating-linear-gradient(to right,var(--bad) 0 5px,transparent 5px 8px) }
+    .ok-dash-key { background:repeating-linear-gradient(to right,var(--ok) 0 5px,transparent 5px 9px) }
     .muted-key { background:var(--idle) }
     .val-ring-key { width:10px; height:10px; display:inline-block; border:2px solid var(--ok); border-radius:50%; background:var(--surface) }
+    .sel-ring-key { width:10px; height:10px; display:inline-block; border:2px solid var(--bad); border-radius:50%; background:var(--surface) }
+    .gap-band-key { width:16px; height:10px; display:inline-block; border-radius:2px; background:color-mix(in srgb,var(--bad) 20%,transparent); border:1px solid color-mix(in srgb,var(--bad) 45%,transparent) }
+    .sd-band-key { width:16px; height:10px; display:inline-block; border-radius:2px; background:color-mix(in srgb,var(--ok) 18%,transparent); border:1px solid color-mix(in srgb,var(--ok) 45%,transparent) }
     .rand-train-key { width:9px; height:9px; display:inline-block; border:2px solid var(--accent); border-radius:50%; background:var(--surface) }
     .dash-key { background:repeating-linear-gradient(to right,var(--ink) 0 5px,transparent 5px 8px) }
+    .legend .leg-text, .legend .leg-text span, .legend span span { display:inline }
+    .metric { display:flex; flex-direction:column; justify-content:space-between }
     .cell-strip-wrap { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--surface-2); margin:16px 0 }
     .cell-strip-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:8px 16px; margin-bottom:8px }
     .cell-strip-head h3 { margin:0; font-size:16px }
     .cell-strip svg { width:100%; height:auto; display:block }
-    .cell-strip text { font:11px var(--f-mono); fill:var(--muted) }
+    .cell-strip-axis { position:relative; height:16px; margin:4px 1% 0; font:11px var(--f-mono); color:var(--muted) }
+    .cell-strip-axis span { position:absolute; top:0; transform:translateX(-50%); white-space:nowrap }
+    .cell-strip-axis span:first-child { left:0 !important; transform:none }
+    .cell-strip-axis span:last-child { left:auto !important; right:0; transform:none }
     .split-controls-row { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr); gap:16px 24px; align-items:center; margin-bottom:10px }
     .compare-bars { display:grid; gap:12px; margin-top:12px }
     .bar-row { display:grid; grid-template-columns:150px minmax(0,1fr) 115px; gap:12px; align-items:center; font-size:13px }
@@ -94,13 +104,13 @@
 
       <section id="model" aria-labelledby="model-title">
         <div class="section-heading"><span class="number">02</span><h2 id="model-title">Bend the curve with polynomial degree.</h2></div>
-        <p class="intro">Fit a polynomial over time using <span id="poly-train-intro"></span> evenly spaced training days (every 4th day), and hold out the other <span id="poly-val-intro"></span> days to see how well the curve generalizes.</p>
+        <p class="intro">Fit a polynomial over time using <span id="poly-train-intro"></span> evenly spaced training days (every 4th day), and hold out the other <span id="poly-val-intro"></span> days to see how low the mean squared error (MSE) stays on unseen points.</p>
         <div class="card">
           <div id="degree-slider-host"></div>
           <div class="grid plot-table" style="margin-top:16px">
             <figure>
               <div id="model-plot" class="plot"></div>
-              <figcaption class="legend"><span><i class="dot accent-key"></i>Train (<span id="poly-train-legend"></span> days)</span><span><i class="val-ring-key"></i>Validation (<span id="poly-val-legend"></span> days)</span><span><i class="line-key"></i>Fitted curve</span></figcaption>
+              <figcaption class="legend"><span><i class="dot accent-key"></i><span class="leg-text">Train (<span id="poly-train-legend"></span> days)</span></span><span><i class="val-ring-key"></i><span class="leg-text">Validation (<span id="poly-val-legend"></span> days)</span></span><span><i class="line-key"></i>Fitted curve</span></figcaption>
             </figure>
             <div>
               <dl class="metric-row" style="margin-top:0">
@@ -110,7 +120,7 @@
               </dl>
               <div class="formula" id="model-regime"></div>
               <p class="small" id="model-note"></p>
-              <p class="small" style="margin-bottom:0">Degree 3 fills gaps best here. To choose a model for forecasting, check it on later days.</p>
+              <p class="small" style="margin-bottom:0" id="model-best-note"></p>
             </div>
           </div>
         </div>
@@ -123,7 +133,7 @@
           <figure class="card">
             <h3>Mean squared error by polynomial degree</h3>
             <div id="loss-plot" class="plot"></div>
-            <figcaption class="legend"><span><i class="line-key ridge-key"></i>Train MSE</span><span><i class="line-key"></i>Validation MSE</span><span><i class="val-ring-key"></i>Lowest validation degree</span></figcaption>
+            <figcaption class="legend"><span><i class="line-key ridge-key"></i>Train MSE</span><span><i class="line-key"></i>Validation MSE</span><span><i class="gap-band-key"></i>Overfitting gap</span><span><i class="val-ring-key"></i>Lowest validation degree</span><span><i class="sel-ring-key"></i>Selected degree</span></figcaption>
             <p class="small" id="loss-summary" style="margin-top:8px;margin-bottom:0"></p>
           </figure>
           <div class="card table-wrap" id="loss-table"></div>
@@ -161,6 +171,7 @@
               <span class="small" id="strip-counts"></span>
             </div>
             <div id="split-cells" class="cell-strip"></div>
+            <div id="split-cells-axis" class="cell-strip-axis" aria-hidden="true"></div>
             <div class="legend" style="margin-bottom:0">
               <span><i class="dot ok-key"></i>Train</span>
               <span><i class="dot accent-key"></i>Validation</span>
@@ -172,7 +183,7 @@
             <figure class="training-line">
               <h3>Validation MSE on each step</h3>
               <div id="split-errors-plot" class="plot"></div>
-              <figcaption class="legend"><span><i class="dot accent-key"></i>Step val MSE</span><span><i class="line-key"></i>Running mean</span></figcaption>
+              <figcaption class="legend"><span><i class="dot accent-key"></i>Step validation MSE</span><span><i class="line-key ok-dash-key"></i>Running mean</span><span id="split-sd-legend"><i class="sd-band-key"></i>±1 standard deviation</span></figcaption>
             </figure>
             <div>
               <h3 style="margin-top:0">Random splits look too hopeful</h3>
@@ -191,7 +202,7 @@
         <div class="leak-grid">
           <div class="card">
             <h3>1. Peeking at the future</h3>
-            <label class="toggle"><input id="toggle-future" type="checkbox">Add leaked feature: next 7-day avg sales</label>
+            <label class="toggle"><input id="toggle-future" type="checkbox">Add leaked feature: next 7-day average sales</label>
             <p class="small" id="future-why"></p>
             <dl class="metric-row" style="margin-top:10px">
               <div class="metric"><dt id="leak-rand-label">Random-split val MSE</dt><dd id="leak-rand-mse"></dd></div>
@@ -201,13 +212,13 @@
             <figure style="margin-top:14px">
               <h4 style="margin:0 0 6px;font-family:var(--f-display);font-size:14px;font-weight:600;color:var(--ink)">Predictions on days 45–50</h4>
               <div id="leak-future-plot" class="plot"></div>
-              <figcaption class="legend"><span><i class="dot"></i>Actual (held out)</span><span><i class="rand-train-key"></i>Actual (in random train)</span><span><i class="line-key"></i><span id="leak-legend-rand">Random split</span></span><span><i class="line-key error-key"></i><span id="leak-legend-time">Honest time split</span></span></figcaption>
+              <figcaption class="legend"><span><i class="dot"></i>Actual (held out)</span><span><i class="rand-train-key"></i>Actual (in random train)</span><span><i class="line-key"></i><span id="leak-legend-rand">Random split</span></span><span><i class="line-key error-dash-key"></i><span id="leak-legend-time">Honest time split</span></span></figcaption>
             </figure>
           </div>
 
           <div class="card">
             <h3>2. Scaling before splitting</h3>
-            <p class="small" style="margin:0 0 8px">Trained on days 1–35, checked on days 36–50, with a ridge penalty. Its error is higher than section 04's average because every checked day comes after the sales jump.</p>
+            <p class="small" style="margin:0 0 8px">Trained on days 1–35 and checked on days 36–50 using a ridge penalty (which shrinks weights toward zero—without shrinkage, rescaling inputs cancels out and leaves predictions unchanged). Its error is higher than section 04’s average because every checked day comes after the sales jump.</p>
             <label class="toggle"><input id="toggle-scale" type="checkbox">Scale features using all 50 rows before splitting</label>
             <p class="small" id="scale-why"></p>
             <dl class="metric-row" style="margin-top:10px">
@@ -228,10 +239,10 @@
         <p class="intro">Report the forward time-split score, pick the complexity at the validation bottom, and follow three habits on every dataset.</p>
         <div class="card">
           <dl class="metric-row" style="margin-top:0">
-            <div class="metric"><dt>Honest time-split MSE (Sec. 04)</dt><dd id="res-honest-mse"></dd></div>
-            <div class="metric"><dt>Honest time-split root mean squared error (Sec. 04)</dt><dd id="res-honest-rmse"></dd></div>
+            <div class="metric"><dt>Honest time-split MSE (Section 04)</dt><dd id="res-honest-mse"></dd></div>
+            <div class="metric"><dt>Honest time-split root mean squared error (Section 04)</dt><dd id="res-honest-rmse"></dd></div>
             <div class="metric"><dt>Chosen polynomial degree</dt><dd id="res-best-deg"></dd></div>
-            <div class="metric"><dt>Lowest val MSE (polynomial)</dt><dd id="res-best-val-mse"></dd></div>
+            <div class="metric"><dt>Lowest validation MSE (polynomial)</dt><dd id="res-best-val-mse"></dd></div>
           </dl>
           <p class="small" id="result-summary" style="margin-top:16px;margin-bottom:0"></p>
           <ul class="checklist" aria-label="Three validation rules">
@@ -435,7 +446,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pal = colors();
     const host = $('data-plot');
     const p = plot(host, {
-      x: [1, N], y: [salesMin, salesMax],
+      x: [-0.4, N + 1.4], y: [salesMin, salesMax],
       xLabel: 'Date (50 daily observations)', yLabel: 'Daily sales · ₹k',
       title: 'Daily shop sales across 50 consecutive days', height: 310,
       xTicks: pickDayTicks(host), xFormat: dayLabel
@@ -496,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fit = polyFits[currentDeg - 1];
     const host = $('model-plot');
     const p = plot(host, {
-      x: [1, N], y: [salesMin, salesMax],
+      x: [-0.4, N + 1.4], y: [salesMin, salesMax],
       xLabel: 'Date', yLabel: 'Sales · ₹k',
       title: `Degree-${currentDeg} polynomial fit against ${polyTrain.length} train and ${polyVal.length} validation days`, height: 320,
       xTicks: pickDayTicks(host), xFormat: dayLabel
@@ -526,6 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : `Overfitting (degree ${currentDeg} > ${bestPoly.deg}): chases training noise, validation gap = ${fmtSigned(fit.gap, 2)}.`;
     text('model-regime', regime);
     text('model-note', `With ${polyTrain.length} training rows, degree ${currentDeg} uses ${currentDeg + 1} weights. Validation MSE is ${fmt(fit.valMse, 2)} versus best ${fmt(bestPoly.valMse, 2)} at degree ${bestPoly.deg}.`);
+    text('model-best-note', `Degree ${bestPoly.deg} fills gaps best here. To choose a model for forecasting, check it on later days.`);
   }
 
   function renderLoss() {
@@ -536,15 +548,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const minPos = posErrs.length ? Math.min(...posErrs) : 0.1;
     const minDecade = Math.max(-2, Math.min(-1, Math.floor(Math.log10(minPos))));
     const maxDecade = Math.max(3, Math.floor(Math.log10(maxErr)));
-    const yLogMin = minDecade - 0.35;
-    const floorLog = minDecade - 0.2;
+    const yLogMin = minDecade - 0.65;
+    const floorLog = minDecade - 0.42;
     const yLogMax = Math.max(maxDecade + 0.35, Math.log10(maxErr) + 0.18);
     const toLogY = v => (v < 0.005 ? floorLog : Math.max(floorLog, Math.log10(v)));
     const yTicks = [];
     for (let d = minDecade; d <= maxDecade; d++) yTicks.push(d);
     const degTicks = [1, 3, 6, 9, 12];
     const p = plot($('loss-plot'), {
-      x: [1, MAX_DEG], y: [yLogMin, yLogMax],
+      x: [0.55, MAX_DEG + 0.45], y: [yLogMin, yLogMax],
       xLabel: 'Polynomial degree', yLabel: 'MSE · (₹k)² (log scale)',
       title: `Train vs validation MSE across degrees 1 to ${MAX_DEG} (log scale)`, height: 320,
       xTicks: degTicks, xFormat: v => fmt(v, 0),
@@ -617,10 +629,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (lastTrainFit.trainMse < 0.005) {
       p.svg.append(svgEl('text', {
         x: p.X(lastTrainFit.deg) - 8,
-        y: p.Y(toLogY(lastTrainFit.trainMse)) - 8,
+        y: p.Y(toLogY(lastTrainFit.trainMse)) + 3,
         'text-anchor': 'end',
         style: `font-size:11px;fill:${pal.accent};paint-order:stroke;stroke:${pal.surface};stroke-width:3px;stroke-linejoin:round`
-      }, 'about 0, drawn at the floor'));
+      }, 'about 0 (floor)'));
     }
 
     text('loss-summary', `Shaded band = overfitting gap where Val MSE > Train MSE. Best validation MSE is ${fmt(bestPoly.valMse, 2)} at degree ${bestPoly.deg}; at degree ${MAX_DEG}, train MSE drops to ${fmt(polyFits[MAX_DEG - 1].trainMse, 2)} while validation MSE climbs to ${fmt(polyFits[MAX_DEG - 1].valMse, 2)}.`);
@@ -688,7 +700,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const roles = rows.map((_, i) => (i < cut ? 'train' : i < cut + horizon ? 'val' : 'future'));
       const fit = fitFeatureRegression(tr, va, { extractors: cleanFeatures });
       return {
-        label: `Cut ${c + 1} (d${cut})`,
+        label: `Cut ${c + 1} (day ${cut})`,
         detail: `Days 1–${cut} → ${cut + 1}–${cut + horizon}`,
         cut,
         roles, valMse: fit.valMse, trainMse: fit.trainMse
@@ -757,7 +769,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pal = colors();
     const idleCol = cssVar('--idle') || pal.line;
     const svg = svgEl('svg', {
-      viewBox: '0 0 800 56', role: 'img',
+      viewBox: '0 0 800 36', role: 'img',
       'aria-label': `${N} daily cells for ${stepObj.label}: ${stepObj.detail}`
     });
     const padX = 8, w = 800 - padX * 2, gap = 2;
@@ -777,11 +789,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const cx = padX + stepObj.cut * (cellW + gap) - gap / 2;
       svg.append(svgEl('line', { x1: cx, x2: cx, y1: 2, y2: 34, stroke: pal.ink, 'stroke-width': 2, 'stroke-dasharray': '3 2' }));
     }
-    dayTicksWide.forEach(d => {
-      const tx = padX + (d - 0.5) * (cellW + gap);
-      svg.append(svgEl('text', { x: tx, y: 48, 'text-anchor': d === 1 ? 'start' : d === 50 ? 'end' : 'middle' }, `Day ${d}`));
-    });
     $('split-cells').replaceChildren(svg);
+    $('split-cells-axis').replaceChildren(...dayTicksWide.map(d => {
+      const sp = document.createElement('span');
+      sp.textContent = `Day ${d}`;
+      sp.style.left = `${((d - 0.5) / N) * 100}%`;
+      return sp;
+    }));
     const nTr = stepObj.roles.filter(x => x === 'train').length;
     const nVa = stepObj.roles.filter(x => x === 'val').length;
     const nFu = stepObj.roles.filter(x => x === 'future').length;
@@ -831,6 +845,7 @@ document.addEventListener('DOMContentLoaded', () => {
       xTicks: Array.from({ length: total }, (_, i) => i + 1),
       xFormat: v => fmt(v, 0)
     });
+    $('split-sd-legend').hidden = shown.length < 2;
     if (shown.length > 1) {
       const bandLayer = pErr.svg.querySelector('g[clip-path]');
       if (bandLayer) {
@@ -947,7 +962,7 @@ document.addEventListener('DOMContentLoaded', () => {
     text('leak-time-leaked-mse', fmt(fut.timeMean, 1));
     text('leak-time-mse', fmt(futOff.timeMean, 1));
     text('future-why', leakFutureOn
-      ? `Next week’s average makes every split look better—random-split error collapses (${fmt(futOff.randMean, 1)} → ${fmt(fut.randMean, 1)}), and even the time-split score drops (${fmt(futOff.timeMean, 1)} → ${fmt(fut.timeMean, 1)}) because near each cut the last training rows’ next-week averages contain sales from the validation days. Only removing the leaked feature gives the honest time-split score (${fmt(futOff.timeMean, 1)}).`
+      ? `Random-split MSE collapses (${fmt(futOff.randMean, 1)} → ${fmt(fut.randMean, 1)}) because validation rows still carry future averages. On future days in the time split, that feature is frozen at the last pre-cut sales—yet MSE still drops (${fmt(futOff.timeMean, 1)} → ${fmt(fut.timeMean, 1)}) because the final training rows’ 7-day averages overlap the validation window. Only dropping the leaked feature gives the honest score (${fmt(futOff.timeMean, 1)}).`
       : 'Clean features only (ad spend and temperature): random validation already looks lower than an honest forward time split.');
 
     const ys = [
@@ -957,7 +972,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
     const futHost = $('leak-future-plot');
     const pFut = plot(futHost, {
-      x: [45, 50], y: [Math.floor(Math.min(...ys) * 0.92), Math.ceil(Math.max(...ys) * 1.06)],
+      x: [44.7, 50.3], y: [Math.floor(Math.min(...ys) * 0.92), Math.ceil(Math.max(...ys) * 1.06)],
       xLabel: 'Days 45–50', yLabel: 'Sales · ₹k',
       title: 'Predictions on days 45–50',
       height: 225,
@@ -1025,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', () => {
     text('res-honest-rmse', `${fmt(Math.sqrt(timeAll.mean), 2)} ₹k`);
     text('res-best-deg', `Degree ${bestPoly.deg}`);
     text('res-best-val-mse', fmt(bestPoly.valMse, 2));
-    text('result-summary', `On this ${N}-day sales series, the honest 5-cut expanding time-split least squares model from Section 04 gives MSE ${fmt(timeAll.mean, 1)} ± ${fmt(timeAll.sd, 1)} (root mean squared error ${fmt(Math.sqrt(timeAll.mean), 2)} ₹k/day)—far more realistic than the ${fmt(randAll.mean, 1)} ± ${fmt(randAll.sd, 1)} measured by random splits. On the polynomial complexity curve (Sec. 02–03), degree ${bestPoly.deg} reaches the lowest validation MSE (${fmt(bestPoly.valMse, 2)}) before overfitting opens the gap. Degree 3 fills gaps best here. To choose a model for forecasting, check it on later days.`);
+    text('result-summary', `On this ${N}-day sales series, the honest 5-cut expanding time-split least squares model from Section 04 gives MSE ${fmt(timeAll.mean, 1)} ± ${fmt(timeAll.sd, 1)} (root mean squared error ${fmt(Math.sqrt(timeAll.mean), 2)} ₹k/day)—far more realistic than the ${fmt(randAll.mean, 1)} ± ${fmt(randAll.sd, 1)} measured by random splits. On the polynomial complexity curve (Sections 02–03), degree ${bestPoly.deg} reaches the lowest validation MSE (${fmt(bestPoly.valMse, 2)}) before overfitting opens the gap. Degree ${bestPoly.deg} fills gaps best here. To choose a model for forecasting, check it on later days.`);
   }
 
   // ---------------- Initial render + theme & resize ----------------

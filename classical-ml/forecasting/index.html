@@ -42,9 +42,12 @@
     .ma-key { background:var(--accent) }
     .ink-key { background:var(--ink) }
     .accent-key { background:var(--accent) }
+    .accent-dash-key { background:repeating-linear-gradient(to right,var(--accent) 0 5px,transparent 5px 8px) }
     .ok-key { background:var(--ok) }
+    .ok-dash-key { background:repeating-linear-gradient(to right,var(--ok) 0 5px,transparent 5px 8px) }
     .bad-key { background:var(--bad) }
     .muted-key { background:var(--idle) }
+    .band-key { width:20px; height:10px; display:inline-block; background:color-mix(in srgb,var(--accent) 20%,var(--surface)); border-top:1.5px dashed var(--accent); border-bottom:1.5px dashed var(--accent); border-radius:1px }
     .target-ring-key { width:10px; height:10px; display:inline-block; border:2px solid var(--bad); border-radius:50%; background:var(--surface) }
     .leak-cell { background:color-mix(in srgb,var(--bad) 14%,var(--surface)); color:var(--bad); font-weight:600 }
     .row-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 }
@@ -275,7 +278,7 @@
               <span>Round <strong id="boost-round-readout"></strong></span>
               <span>Linear MAE <strong id="boost-lin-mae"></strong></span>
               <span>Raw trees MAE <strong id="boost-raw-mae"></strong></span>
-              <span>Differenced trees MAE <strong id="boost-diff-mae"></strong></span>
+              <span id="boost-diff-wrap">Differenced trees MAE <strong id="boost-diff-mae"></strong></span>
             </div>
           </div>
 
@@ -296,9 +299,9 @@
               <div id="boost-forecast-plot" class="plot"></div>
               <figcaption class="legend">
                 <span><i class="line-key ink-key"></i>Actual</span>
-                <span><i class="line-key accent-key"></i>Linear regression</span>
+                <span><i class="line-key accent-dash-key"></i>Linear regression</span>
                 <span><i class="line-key bad-key"></i>Boosted trees (raw sales)</span>
-                <span><i class="line-key ok-key"></i>Boosted trees (differenced)</span>
+                <span id="boost-forecast-diff-leg"><i class="line-key ok-key"></i>Boosted trees (differenced)</span>
               </figcaption>
             </figure>
             <figure class="training-line">
@@ -307,7 +310,7 @@
               <figcaption class="legend">
                 <span><i class="line-key trend-key"></i>Linear regression</span>
                 <span><i class="line-key bad-key"></i>Boosted trees (raw)</span>
-                <span><i class="line-key ok-key"></i>Boosted trees (differenced)</span>
+                <span id="boost-curve-diff-leg"><i class="line-key ok-key"></i>Boosted trees (differenced)</span>
               </figcaption>
             </figure>
           </div>
@@ -327,7 +330,7 @@
               <figcaption class="legend">
                 <span><i class="line-key ink-key"></i>Actual</span>
                 <span><i class="line-key trend-key"></i>Training max</span>
-                <span><i class="line-key accent-key"></i>Linear regression</span>
+                <span><i class="line-key accent-dash-key"></i>Linear regression</span>
                 <span><i class="line-key bad-key"></i>Raw boosted trees (stuck)</span>
                 <span><i class="line-key ok-key"></i>Differenced boosted trees</span>
               </figcaption>
@@ -367,7 +370,7 @@
               <figcaption class="legend">
                 <span><i class="line-key ink-key"></i>Actual sales</span>
                 <span><i class="line-key accent-key"></i>Recursive (one chained model)</span>
-                <span><i class="line-key ok-key"></i>Direct (one model per step)</span>
+                <span><i class="line-key ok-dash-key"></i>Direct (one model per step)</span>
               </figcaption>
             </figure>
             <figure>
@@ -415,7 +418,7 @@
                 <figcaption class="legend">
                   <span><i class="line-key ink-key"></i>Actual sales</span>
                   <span><i class="line-key ok-key"></i>8-week point forecast</span>
-                  <span><i class="dot accent-key"></i>Empirical residual interval</span>
+                  <span><i class="band-key"></i>Empirical residual interval</span>
                 </figcaption>
               </figure>
               <div>
@@ -1505,6 +1508,9 @@ document.addEventListener('DOMContentLoaded', () => {
     text('boost-lin-mae', `${fmt(linMae, 2)} ₹k`);
     text('boost-raw-mae', `${fmt(rawCur.mae, 2)} ₹k`);
     text('boost-diff-mae', `${fmt(diffCur.mae, 2)} ₹k`);
+    $('boost-diff-wrap').hidden = !showDiffTrees;
+    $('boost-forecast-diff-leg').style.opacity = showDiffTrees ? '' : '0.35';
+    $('boost-curve-diff-leg').style.opacity = showDiffTrees ? '' : '0.35';
 
     const allTw = oneStepSafe.testWeeks.map((tw, idx) => ({ ...tw, idx }));
     const indices = boostView === 'fold5' ? allTw.filter(tw => tw.fold === 5) : allTw;
@@ -1544,8 +1550,8 @@ document.addEventListener('DOMContentLoaded', () => {
             fill: pal.accent, opacity: 0.06
           }));
         }
-        marks.append(svgEl('text', {
-          x: p1.X((f.s + 1 + f.e) / 2), y: p1.Y(yHi) + 12,
+        p1.svg.append(svgEl('text', {
+          x: p1.X((f.s + 1 + f.e) / 2), y: p1.Y(yHi) - 6,
           'text-anchor': 'middle', style: `font-size:10px;fill:${pal.muted}`
         }, `F${f.id}`));
 
@@ -1597,9 +1603,14 @@ document.addEventListener('DOMContentLoaded', () => {
       : Math.abs(diffCur.mae - linMae) <= 0.005
         ? `matching linear regression (${fmt(linMae, 2)} ₹k MAE)`
         : `still trailing linear regression (${fmt(linMae, 2)} ₹k MAE)`;
-    text('boost-status', r === 0
-      ? `Round 0: raw trees start at the flat training average (${fmt(rawCur.mae, 2)} ₹k MAE), while differenced trees start at last week plus average weekly growth (${fmt(diffCur.mae, 2)} ₹k MAE), ${diffVsLin}. Step forward to watch trees learn seasons and promotions.`
-      : `Round ${r}: raw boosted trees score ${fmt(rawCur.mae, 2)} ₹k MAE and stall below rising Year 3 sales; differenced trees reach ${fmt(diffCur.mae, 2)} ₹k MAE, ${diffVsLin}.`);
+    const statusMsg = showDiffTrees
+      ? (r === 0
+        ? `Round 0: raw trees start at the flat training average (${fmt(rawCur.mae, 2)} ₹k MAE), while differenced trees start at last week plus average weekly growth (${fmt(diffCur.mae, 2)} ₹k MAE), ${diffVsLin}. Step forward to watch trees learn seasons and promotions.`
+        : `Round ${r}: raw boosted trees score ${fmt(rawCur.mae, 2)} ₹k MAE and stall below rising Year 3 sales; differenced trees reach ${fmt(diffCur.mae, 2)} ₹k MAE, ${diffVsLin}.`)
+      : (r === 0
+        ? `Round 0: raw trees start at the flat training average (${fmt(rawCur.mae, 2)} ₹k MAE) versus linear regression (${fmt(linMae, 2)} ₹k MAE). Differenced trees curve is hidden.`
+        : `Round ${r}: raw boosted trees score ${fmt(rawCur.mae, 2)} ₹k MAE and stall below rising Year 3 sales, versus linear regression (${fmt(linMae, 2)} ₹k MAE). Differenced trees curve is hidden.`);
+    text('boost-status', statusMsg);
   }
 
   $('boost-view-group').addEventListener('click', e => {

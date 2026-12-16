@@ -25,6 +25,7 @@
     .scroll-table { max-height:330px }
     .scroll-table thead th { position:sticky; top:0; background:var(--surface); z-index:1 }
     .ok-key { background:var(--ok) }
+    .dual-line-key { width:22px; height:3px; display:inline-block; background:linear-gradient(to right,var(--accent) 0 50%,var(--ok) 50% 100%); border-radius:1px }
     .accent-key { background:var(--accent) }
     .test-key { width:10px; height:10px; display:inline-block; border:2px solid var(--ink); border-radius:2px; transform:rotate(45deg) }
     .miss-key { width:11px; height:11px; display:inline-block; border:2px solid var(--bad); border-radius:50% }
@@ -143,7 +144,7 @@
             <figure>
               <h3 id="grad-plot-title">Negative gradient −g and leaf weights</h3>
               <div id="grad-plot" class="plot"></div>
-              <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span><i class="line-key"></i>Leaf weight w*</span></figcaption>
+              <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span><i class="dual-line-key"></i>Leaf weight w* (− / +)</span></figcaption>
               <p class="small" id="grad-plot-caption" style="margin-top:4px;margin-bottom:0"></p>
             </figure>
             <figure>
@@ -289,7 +290,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (content !== undefined) n.textContent = content;
     return n;
   };
-  const signedFmt = (v, d = 3) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v), d);
+  const snapZero = v => Math.abs(v) < 1e-12 ? 0 : v;
+  const signedFmt = (v, d = 3) => {
+    const z = snapZero(v);
+    return (z >= 0 ? '+' : '−') + fmt(Math.abs(z), d);
+  };
 
   // Same invented seed dataset as Lesson 03 (Decision trees):
   // [soil moisture %, daily sunlight hours, sprouted (0 or 1)]
@@ -583,6 +588,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function unclippedPoints(p, data, { color = 'var(--accent)', radius = 4.5, hollow = false, labels = [] } = {}) {
+    const pal = colors();
+    data.forEach((pt, i) => {
+      if (!pt.every(Number.isFinite)) return;
+      const dot = svgEl('circle', {
+        cx: p.X(pt[0]), cy: p.Y(pt[1]), r: radius,
+        fill: hollow ? pal.surface : color,
+        stroke: hollow ? color : pal.surface,
+        'stroke-width': 1.5
+      });
+      dot.append(svgEl('title', {}, labels[i] || `${fmt(pt[0])}, ${fmt(pt[1])}`));
+      p.svg.append(dot);
+    });
+  }
+
   function drawEnsemble2D(p, boxes) {
     const heat = p.svg.querySelector('g');
     const pal = colors();
@@ -716,7 +736,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!renderer || !model || failed || disposed || force2D) return;
       const width = Math.max(1, stage.clientWidth), height = Math.max(1, stage.clientHeight);
       renderer.setSize(width, height, false);
-      const halfHeight = Math.max(3.75, 4.7 * height / width), aspect = width / height;
+      const halfHeight = Math.max(4.1, 5.1 * height / width), aspect = width / height;
       camera.left = -halfHeight * aspect; camera.right = halfHeight * aspect;
       camera.top = halfHeight; camera.bottom = -halfHeight;
       camera.updateProjectionMatrix();
@@ -776,7 +796,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ], pal.muted, stageGroup);
 
       addLabel('Moisture · %', new THREE.Vector3(0.4, -0.4, 3.65), true);
-      addLabel('Sunlight · hrs', new THREE.Vector3(-4.5, -0.35, 0), true);
+      addLabel('Sunlight · hrs', new THREE.Vector3(-5.25, 0.25, 0), true);
       addLabel('Predicted p̂', new THREE.Vector3(2.9, 3.35, -2.5), true);
       axisTicks(xRange[0], xRange[1]).forEach(v => {
         const px = -3 + ((v - xRange[0]) / (xRange[1] - xRange[0])) * 6;
@@ -785,8 +805,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       axisTicks(yRange[0], yRange[1]).forEach(v => {
         const pz = 2.5 - ((v - yRange[0]) / (yRange[1] - yRange[0])) * 5;
-        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.18, 0, pz)], pal.muted, stageGroup);
-        addLabel(fmt(v, 1), new THREE.Vector3(-3.45, -0.25, pz));
+        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.24, 0, pz)], pal.muted, stageGroup);
+        addLabel(fmt(v, 1), new THREE.Vector3(-4.35, 0.25, pz));
       });
       axisTicks(0, 1).forEach(v => {
         const py = v * 2.8;
@@ -1094,9 +1114,9 @@ document.addEventListener('DOMContentLoaded', () => {
       lossKind === 'sq'
         ? `Squared error L = ½(y − ŷ)²  →  gᵢ = ŷᵢ − yᵢ,   −gᵢ = yᵢ − ŷᵢ (residual),   hᵢ = 1`
         : `Log loss L = −[y log p + (1 − y) log(1 − p)], p = σ(F)  →  gᵢ = pᵢ − yᵢ,   −gᵢ = yᵢ − pᵢ,   hᵢ = pᵢ(1 − pᵢ)`,
-      `Leaf weight w* = −Σg / (Σh + λ):   w_L = −(${fmt(best.GL, 3)}) / (${fmt(best.HL, 3)} + ${fmt(lossLam, 1)}) = ${signedFmt(best.wL, 4)}   ·   w_R = −(${fmt(best.GR, 3)}) / (${fmt(best.HR, 3)} + ${fmt(lossLam, 1)}) = ${signedFmt(best.wR, 4)}`,
+      `Leaf weight w* = −Σg / (Σh + λ):   w_L = −(${fmt(snapZero(best.GL), 3)}) / (${fmt(best.HL, 3)} + ${fmt(lossLam, 1)}) = ${signedFmt(best.wL, 4)}   ·   w_R = −(${fmt(snapZero(best.GR), 3)}) / (${fmt(best.HR, 3)} + ${fmt(lossLam, 1)}) = ${signedFmt(best.wR, 4)}`,
       `Best split (${feat.name} ≤ ${fmt(best.threshold, 1)} ${feat.unit}):  Gain = ½ [ G_L²/(H_L + λ) + G_R²/(H_R + λ) − (G_L + G_R)²/(H_L + H_R + λ) ]`,
-      `  = ½ [ (${fmt(best.GL, 3)})² / ${fmt(denomL, 3)} + (${fmt(best.GR, 3)})² / ${fmt(denomR, 3)} − (${fmt(best.G, 3)})² / ${fmt(denomAll, 3)} ] = ${fmt(best.gain, 4)}`
+      `  = ½ [ (${fmt(snapZero(best.GL), 3)})² / ${fmt(denomL, 3)} + (${fmt(snapZero(best.GR), 3)})² / ${fmt(denomR, 3)} − (${fmt(snapZero(best.G), 3)})² / ${fmt(denomAll, 3)} ] = ${fmt(snapZero(best.gain), 4)}`
     ];
     $('loss-formulas').replaceChildren(...lines.map(str => Object.assign(document.createElement('p'), { textContent: str })));
 
@@ -1202,12 +1222,12 @@ document.addEventListener('DOMContentLoaded', () => {
     hp.line([[bestSoFar.round, 0], [bestSoFar.round, yMax]], { color: pal.ok, width: 1.5, dash: '5 4' });
     hp.line(shown.map(h => [h.round, h.trainLoss]), { color: pal.accent, width: 2.2 });
     hp.line(shown.map(h => [h.round, h.valLoss]), { color: pal.ok, width: 2.5 });
-    hp.points([[bestSoFar.round, bestSoFar.valLoss]], {
+    unclippedPoints(hp, [[bestSoFar.round, bestSoFar.valLoss]], {
       color: pal.ok, radius: 6, hollow: true,
       labels: [`Early stop: round ${bestSoFar.round}, val loss ${fmt(bestSoFar.valLoss, 3)}`]
     });
-    hp.points([[curRound, cur.valLoss]], { color: pal.ok, radius: 3.8 });
-    hp.points([[curRound, cur.trainLoss]], { color: pal.accent, radius: 3.8 });
+    unclippedPoints(hp, [[curRound, cur.valLoss]], { color: pal.ok, radius: 3.8 });
+    unclippedPoints(hp, [[curRound, cur.trainLoss]], { color: pal.accent, radius: 3.8 });
 
     renderTreeSvg($('training-tree-svg'), cur.tree, curRound > 0 ? `Round ${curRound} · Leaf weights before multiplying by η` : `p₀ = ${fmt(sigmoid(fullRun.f0), 3)}`);
 

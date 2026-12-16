@@ -82,7 +82,7 @@
           <figure class="card">
             <div class="control-bar" style="margin-bottom:8px">
               <h3 style="margin:0">Each dot is a seed</h3>
-              <label class="toggle" style="min-height:36px"><input id="show-heldout" type="checkbox">Show held-out seeds (12)</label>
+              <label class="toggle" style="min-height:36px"><input id="show-heldout" type="checkbox">Show held-out seeds (<span id="test-toggle-count"></span>)</label>
             </div>
             <div id="data-plot" class="plot"></div>
             <figcaption class="legend"><span><i class="dot ok-key"></i>Sprouted (1)</span><span><i class="dot accent-key"></i>Dormant (0)</span><span id="heldout-legend" hidden><i class="test-key"></i>Held-out</span></figcaption>
@@ -138,14 +138,14 @@
           <div id="candidate-slider-host" style="margin-bottom:14px"></div>
           <div class="grid">
             <figure>
-              <h3>All 17 Moisture splits</h3>
+              <h3>All <span id="moisture-split-count"></span> Moisture splits</h3>
               <div id="split-moisture-plot" class="plot"></div>
               <figcaption class="small">Every dot is a candidate midpoint. Lower is cleaner.</figcaption>
             </figure>
             <figure>
-              <h3>All 17 Sunlight splits</h3>
+              <h3>All <span id="sunlight-split-count"></span> Sunlight splits</h3>
               <div id="split-sunlight-plot" class="plot"></div>
-              <figcaption class="small">Dashed horizontal line marks the lowest score across all 34 splits.</figcaption>
+              <figcaption class="small">Dashed horizontal line marks the lowest score across all <span id="total-split-count"></span> splits.</figcaption>
             </figure>
           </div>
           <div class="grid" style="margin-top:18px">
@@ -176,7 +176,7 @@
               </div>
               <p class="small" id="chord-note"></p>
               <details>
-                <summary>See all 34 candidate splits scored</summary>
+                <summary>See all <span id="all-splits-summary-count"></span> candidate splits scored</summary>
                 <div class="table-wrap scroll-table" id="all-candidates-table" style="margin-top:8px"></div>
               </details>
             </div>
@@ -256,7 +256,7 @@
           <div class="depth-compare">
             <div id="result-depth-slider"></div>
             <div class="segmented" role="group" aria-label="Evaluation metric" id="result-metric-group">
-              <button type="button" data-metric="mse" aria-pressed="true">MSE (Brier)</button>
+              <button type="button" data-metric="mse" aria-pressed="true">MSE</button>
               <button type="button" data-metric="err" aria-pressed="false">Error rate %</button>
               <button type="button" data-metric="log" aria-pressed="false">Log loss</button>
             </div>
@@ -604,11 +604,34 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function drawLeaves2D(p, root, { labelProb = false, showSplits = true, nextSplit = null } = {}) {
+  function unclippedPoints(p, data, { color = 'var(--accent)', radius = 4.5, hollow = false, labels = [] } = {}) {
+    const pal = colors();
+    data.forEach((pt, i) => {
+      if (!pt.every(Number.isFinite)) return;
+      const dot = svgEl('circle', {
+        cx: p.X(pt[0]), cy: p.Y(pt[1]), r: radius,
+        fill: hollow ? pal.surface : color,
+        stroke: hollow ? color : pal.surface,
+        'stroke-width': 1.5
+      });
+      dot.append(svgEl('title', {}, labels[i] || `${fmt(pt[0])}, ${fmt(pt[1])}`));
+      p.svg.append(dot);
+    });
+  }
+
+  function drawLeaves2D(p, root, { labelProb = false, showSplits = true, nextSplit = null, avoidRows = [] } = {}) {
     const heat = p.svg.querySelector('g');
     const marks = p.svg.lastElementChild;
     const pal = colors();
     const leaves = getLeaves(root);
+    const avoidPx = avoidRows.map(r => ({ x: p.X(r.x[0]), y: p.Y(r.x[1]), r: 7.5 }));
+    const nextLine = nextSplit ? (() => {
+      const { leaf, split } = nextSplit;
+      const [[x0, x1], [y0, y1]] = leaf.bounds;
+      return split.feature === 0
+        ? { axis: 'x', val: p.X(split.threshold), lo: p.Y(y1), hi: p.Y(y0) }
+        : { axis: 'y', val: p.Y(split.threshold), lo: p.X(x0), hi: p.X(x1) };
+    })() : null;
     for (const leaf of leaves) {
       const [[x0, x1], [y0, y1]] = leaf.bounds;
       const rx = p.X(x0), ry = p.Y(y1), rw = p.X(x1) - rx, rh = p.Y(y0) - ry;
@@ -616,12 +639,43 @@ document.addEventListener('DOMContentLoaded', () => {
         x: rx, y: ry, width: Math.max(0, rw), height: Math.max(0, rh),
         fill: probFill(leaf.pred, pal, 0.45)
       }));
-      if (labelProb && rw > 34 && rh > 20) {
-        const t = svgEl('text', {
-          x: rx + rw / 2, y: ry + rh / 2 + 4,
-          'text-anchor': 'middle', fill: pal.ink, 'font-weight': '600'
-        }, `p̂=${fmt(leaf.pred, 2)}`);
-        marks.append(t);
+      if (labelProb) {
+        const txt = `p̂=${fmt(leaf.pred, 2)}`;
+        const halfW = txt.length * 3.8 + 4;
+        const halfH = 7.5;
+        if (rw > halfW * 2 + 6 && rh > halfH * 2 + 4) {
+          const padX = halfW + 4, padY = halfH + 4;
+          const xs = [rx + rw / 2, rx + padX, rx + rw - padX, rx + rw * 0.28, rx + rw * 0.72]
+            .filter(cx => cx >= rx + padX - 0.5 && cx <= rx + rw - padX + 0.5);
+          const ys = [ry + rh / 2, ry + padY, ry + rh - padY, ry + rh * 0.22, ry + rh * 0.78]
+            .filter(cy => cy >= ry + padY - 0.5 && cy <= ry + rh - padY + 0.5);
+          let bestPos = null, bestScore = -Infinity;
+          for (const cx of xs) {
+            for (const cy of ys) {
+              let minClear = Math.min(cx - rx - halfW, rx + rw - cx - halfW, cy - ry - halfH, ry + rh - cy - halfH);
+              for (const pt of avoidPx) {
+                const dx = Math.max(0, Math.abs(pt.x - cx) - halfW);
+                const dy = Math.max(0, Math.abs(pt.y - cy) - halfH);
+                minClear = Math.min(minClear, Math.hypot(dx, dy) - pt.r);
+              }
+              if (nextLine) {
+                if (nextLine.axis === 'x' && cy + halfH > nextLine.lo && cy - halfH < nextLine.hi) {
+                  minClear = Math.min(minClear, Math.abs(cx - nextLine.val) - halfW - 3);
+                } else if (nextLine.axis === 'y' && cx + halfW > nextLine.lo && cx - halfW < nextLine.hi) {
+                  minClear = Math.min(minClear, Math.abs(cy - nextLine.val) - halfH - 3);
+                }
+              }
+              const score = minClear > 4 ? minClear + (cx === rx + rw / 2 && cy === ry + rh / 2 ? 2 : 0) : minClear;
+              if (score > bestScore) { bestScore = score; bestPos = { cx, cy, minClear }; }
+            }
+          }
+          if (bestPos && bestPos.minClear > 0.5) {
+            marks.append(svgEl('text', {
+              x: bestPos.cx, y: bestPos.cy + 4,
+              'text-anchor': 'middle', fill: pal.ink, 'font-weight': '600'
+            }, txt));
+          }
+        }
       }
     }
     if (showSplits) {
@@ -822,7 +876,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ], pal.muted, stageGroup);
 
       addLabel('Moisture · %', new THREE.Vector3(0.6, -0.5, 4.2), true);
-      addLabel('Sunlight · hrs', new THREE.Vector3(-5.05, -0.25, 0), true);
+      addLabel('Sunlight · hrs', new THREE.Vector3(-5.25, 0.25, 0), true);
       addLabel('Predicted p̂', new THREE.Vector3(2.9, 3.35, -2.5), true);
       axisTicks(xRange[0], xRange[1]).forEach(v => {
         const px = -3 + ((v - xRange[0]) / (xRange[1] - xRange[0])) * 6;
@@ -831,8 +885,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       axisTicks(yRange[0], yRange[1]).forEach(v => {
         const pz = 2.5 - ((v - yRange[0]) / (yRange[1] - yRange[0])) * 5;
-        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.18, 0, pz)], pal.muted, stageGroup);
-        addLabel(fmt(v, 1), new THREE.Vector3(-3.45, -0.25, pz));
+        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.24, 0, pz)], pal.muted, stageGroup);
+        addLabel(fmt(v, 1), new THREE.Vector3(-4.35, 0.25, pz));
       });
       axisTicks(0, 1).forEach(v => {
         const py = v * 2.8;
@@ -973,6 +1027,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ================= 01 DATA =================
   text('train-count', trainData.length);
   text('test-count', testData.length);
+  text('test-toggle-count', testData.length);
   function renderData() {
     const showTest = $('show-heldout').checked;
     $('heldout-legend').hidden = !showTest;
@@ -985,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', () => {
     table($('data-table'), {
       columns: ['#', 'Moist %', 'Sun hrs', 'Sprouted'],
       rows: trainData.map(r => [r.id, fmt(r.x[0], 0), fmt(r.x[1], 1), r.y ? '1 (Yes)' : '0 (No)']),
-      caption: '18 training seeds'
+      caption: `${trainData.length} training seeds`
     });
   }
   $('show-heldout').addEventListener('change', renderData);
@@ -1024,7 +1079,7 @@ document.addEventListener('DOMContentLoaded', () => {
       x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
       title: 'Two-cut tree partition of soil moisture and sunlight', height: 320
     });
-    drawLeaves2D(p, tree, { labelProb: true });
+    drawLeaves2D(p, tree, { labelProb: true, avoidRows: trainData });
     drawClassPoints(p, trainData);
     renderTreeSvg($('model-tree-svg'), tree);
     const predEx = predictTree(tree, exampleRow.x);
@@ -1050,6 +1105,10 @@ document.addEventListener('DOMContentLoaded', () => {
     allRootCandidates.filter(c => c.feature === 0),
     allRootCandidates.filter(c => c.feature === 1)
   ];
+  text('moisture-split-count', rootByFeat[0].length);
+  text('sunlight-split-count', rootByFeat[1].length);
+  text('total-split-count', allRootCandidates.length);
+  text('all-splits-summary-count', allRootCandidates.length);
   let lossCriterion = 'gini', lossFeature = 1, lossIdx = 6; // starts at Sunlight <= 4.2
   const candSlider = slider($('candidate-slider-host'), {
     id: 'candidate-idx', label: 'Candidate threshold', min: 0, max: rootByFeat[1].length - 1, step: 1, value: lossIdx,
@@ -1166,14 +1225,15 @@ document.addEventListener('DOMContentLoaded', () => {
     curvePlot.line(ps.map(p => [p, impurityCurveFn.variance(p)]), { color: pal.ink, width: lossCriterion === 'variance' ? 2.8 : 1.5, dash: lossCriterion === 'variance' ? '' : '2 3' });
     const pRoot = posCount(trainData) / trainData.length;
     curvePlot.line([[current.pL, iL], [current.pR, iR]], { color: pal.bad, width: 1.8 });
-    curvePlot.points([[current.pL, iL], [current.pR, iR]], { color: pal.bad, radius: 4.5, labels: [`Left p=${fmt(current.pL, 2)}`, `Right p=${fmt(current.pR, 2)}`] });
-    curvePlot.points([[pRoot, current[lossCriterion]]], { color: pal.bad, radius: 5.5, hollow: true, labels: [`Weighted average ${fmt(current[lossCriterion], 3)}`] });
-    curvePlot.points([[pRoot, iP]], { color: pal.ink, radius: 4, labels: [`Root p=${fmt(pRoot, 2)}, impurity ${fmt(iP, 3)}`] });
+    unclippedPoints(curvePlot, [[current.pL, iL], [current.pR, iR]], { color: pal.bad, radius: 4.5, labels: [`Left p=${fmt(current.pL, 2)}`, `Right p=${fmt(current.pR, 2)}`] });
+    unclippedPoints(curvePlot, [[pRoot, current[lossCriterion]]], { color: pal.bad, radius: 5.5, hollow: true, labels: [`Weighted average ${fmt(current[lossCriterion], 3)}`] });
+    unclippedPoints(curvePlot, [[pRoot, iP]], { color: pal.ink, radius: 4, labels: [`Root p=${fmt(pRoot, 2)}, impurity ${fmt(iP, 3)}`] });
 
-    text('impurity-caption', `Solid curve: ${criterionLabels[lossCriterion]} (Entropy = purple, Gini = green, Variance = dark). Hollow red dot = weighted child score (${fmt(current[lossCriterion], 3)}), directly below the solid root dot (${fmt(iP, 3)}).`);
+    const varColor = parseRgb(pal.ink)[0] > 128 ? 'white' : 'dark';
+    text('impurity-caption', `Solid curve: ${criterionLabels[lossCriterion]} (Entropy = purple, Gini = green, Variance = ${varColor}). Hollow red dot = weighted child score (${fmt(current[lossCriterion], 3)}), directly below the solid root dot (${fmt(iP, 3)}).`);
     text('chord-note', `Because all three curves bow upward, splitting a mixed box into cleaner parts lowers the weighted score onto the straight chord between p_L (${fmt(current.pL, 2)}) and p_R (${fmt(current.pR, 2)}).`);
 
-    // All 34 candidate splits table
+    // All candidate splits table
     const sortedAll = [...allRootCandidates].sort((a, b) => a[lossCriterion] - b[lossCriterion]);
     table($('all-candidates-table'), {
       columns: ['Feature', 'Cut ≤', 'Left +/−', 'Right +/−', 'Gini', 'Entropy', 'Variance'],
@@ -1221,7 +1281,7 @@ document.addEventListener('DOMContentLoaded', () => {
       x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
       title: `2D stepped prediction map (${getLeaves(trainTree).length} leaves)`, height: 340
     });
-    drawLeaves2D(p, trainTree, { labelProb: true });
+    drawLeaves2D(p, trainTree, { labelProb: true, avoidRows: trainData });
     drawClassPoints(p, trainData);
   }
 
@@ -1268,7 +1328,7 @@ document.addEventListener('DOMContentLoaded', () => {
       x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
       title: `Tree with ${splitCount} splits and ${leaves.length} leaves`, height: 235
     });
-    drawLeaves2D(p2d, trainTree, { labelProb: leaves.length <= 8, nextSplit: next });
+    drawLeaves2D(p2d, trainTree, { labelProb: leaves.length <= 8, nextSplit: next, avoidRows: trainData });
     drawClassPoints(p2d, trainData);
     text('training-2d-caption', next
       ? `Dashed red line: next best split (${featureMeta[next.split.feature].name} ≤ ${fmt(next.split.threshold, 2)}).`
@@ -1280,7 +1340,7 @@ document.addEventListener('DOMContentLoaded', () => {
     text('surface-caption', `${leaves.length} stepped ${leaves.length === 1 ? "plateau" : "plateaus"} over (Moisture, Sunlight). Dots sit on their predicted height p̂.`);
 
     if (trainPhase === 'ready') {
-      text('training-status', 'Ready at depth 0 (one box predicting the overall mean p̂ = 0.44). Click Step or Run to grow the tree.');
+      text('training-status', `Ready at depth 0 (one box predicting the overall mean p̂ = ${fmt(trainTree.pred, 2)}). Click Step or Run to grow the tree.`);
     } else if (splitLogs.length) {
       const last = splitLogs[splitLogs.length - 1];
       const tail = trainPhase === 'done' ? ' Tree complete under the current depth and sample limits.' : '';
@@ -1314,12 +1374,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxStep = Math.max(1, mseHistory.length - 1);
     const maxMse = Math.max(0.05, mseHistory[0] * 1.1);
     const hp = plot($('history-plot'), {
-      x: [0, maxStep], y: [0, maxMse], xLabel: 'Splits added', yLabel: 'Train MSE (Brier)',
+      x: [0, maxStep], y: [0, maxMse], xLabel: 'Splits added', yLabel: 'Train MSE',
       title: `Training MSE across ${splitCount} splits`, height: 240,
       xTicks: ticks(0, maxStep).filter(Number.isInteger)
     });
     hp.line(mseHistory.map((v, i) => [i, v]), { color: pal.accent, width: 2.2 });
-    hp.points([[splitCount, curMse]], { color: pal.bad, radius: 4.5 });
+    unclippedPoints(hp, [[splitCount, curMse]], { color: pal.bad, radius: 4.5 });
   }
 
   // ================= 05 RESULT =================
@@ -1353,12 +1413,12 @@ document.addEventListener('DOMContentLoaded', () => {
       x: xRange, y: yRange, xLabel: 'Moisture · %', yLabel: 'Sunlight · hrs/day',
       title: `Depth ${d} tree boxes with 12 held-out seeds`, height: 300
     });
-    drawLeaves2D(pReg, tree, { labelProb: d <= 2 });
+    drawLeaves2D(pReg, tree, { labelProb: d <= 2, avoidRows: [...trainData, ...testData] });
     drawClassPoints(pReg, trainData, { radius: 3.5 });
     drawClassPoints(pReg, testData, { radius: 5.5, testStyle: true, showMisses: true, predictFn: x => predictTree(tree, x) });
 
     const pal = colors();
-    const metricLabel = resultMetric === 'mse' ? 'MSE (Brier)' : resultMetric === 'err' ? 'Error rate · %' : 'Log loss';
+    const metricLabel = resultMetric === 'mse' ? 'MSE' : resultMetric === 'err' ? 'Error rate · %' : 'Log loss';
     const vals = depthEval.flatMap(e => [e.train[resultMetric], e.test[resultMetric]]);
     const yMax = Math.max(0.1, ...vals) * 1.12;
     const pCurve = plot($('depth-curve-plot'), {
@@ -1369,9 +1429,9 @@ document.addEventListener('DOMContentLoaded', () => {
     pCurve.line([[d, 0], [d, yMax]], { color: pal.muted, width: 1.4, dash: '4 4' });
     pCurve.line(depthEval.map(e => [e.depth, e.train[resultMetric]]), { color: pal.accent, width: 2.2 });
     pCurve.line(depthEval.map(e => [e.depth, e.test[resultMetric]]), { color: pal.ok, width: 2.5 });
-    pCurve.points(depthEval.map(e => [e.depth, e.train[resultMetric]]), { color: pal.accent, radius: 3.5 });
-    pCurve.points(depthEval.map(e => [e.depth, e.test[resultMetric]]), { color: pal.ok, radius: 4 });
-    pCurve.points([[d, ev.test[resultMetric]]], { color: pal.bad, radius: 5.5, hollow: true });
+    unclippedPoints(pCurve, depthEval.map(e => [e.depth, e.train[resultMetric]]), { color: pal.accent, radius: 3.5 });
+    unclippedPoints(pCurve, depthEval.map(e => [e.depth, e.test[resultMetric]]), { color: pal.ok, radius: 4 });
+    unclippedPoints(pCurve, [[d, ev.test[resultMetric]]], { color: pal.bad, radius: 5.5, hollow: true });
 
     text('res-train-acc', `${fmt(ev.train.acc * 100, 1)}%`);
     text('res-test-acc', `${fmt(ev.test.acc * 100, 1)}%`);
@@ -1380,12 +1440,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const bestD = depthEval.reduce((a, b) => b.test.mse < a.test.mse ? b : a);
     const overfit = depthEval[5];
+    const logNote = resultMetric === 'log' ? ' Log loss (−log p for the true class) penalizes confident misses sharply.' : '';
     text('result-interpretation',
-      d <= 1
+      (d <= 1
         ? `At depth ${d}, the tree is too simple (underfitting): held-out accuracy is ${fmt(ev.test.acc * 100, 1)}%. Slide to depth ${bestD.depth} for the sweet spot (${fmt(bestD.test.acc * 100, 1)}%), then up to depth 5 to see memorizing noise hurt held-out seeds (${fmt(overfit.test.acc * 100, 1)}%).`
         : d === bestD.depth
           ? `Depth ${d} captures the two-feature rule cleanly: ${fmt(ev.test.acc * 100, 1)}% held-out accuracy and ${fmt(ev.test.mse, 4)} held-out MSE. Deeper splits chase single noisy training seeds.`
-          : `Depth ${d} reaches ${fmt(ev.train.acc * 100, 1)}% on training seeds, but its narrow extra boxes misclassify nearby held-out seeds (held-out accuracy falls to ${fmt(ev.test.acc * 100, 1)}%, held-out MSE rises from ${fmt(bestD.test.mse, 4)} to ${fmt(ev.test.mse, 4)}).`
+          : `Depth ${d} reaches ${fmt(ev.train.acc * 100, 1)}% on training seeds, but its narrow extra boxes misclassify nearby held-out seeds (held-out accuracy falls to ${fmt(ev.test.acc * 100, 1)}%, held-out MSE rises from ${fmt(bestD.test.mse, 4)} to ${fmt(ev.test.mse, 4)}).`) + logNote
     );
   }
 
@@ -1459,16 +1520,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return tCount < MAX_TREES;
   }
   const forestRunner = runner($('forest-controls'), { onStep: stepForest, onReset: resetForest, delay: 140 });
+  function growFullForest() {
+    forestRunner.reset();
+    while (forestTrees.length < MAX_TREES - 1) stepForest();
+    $('forest-controls').querySelector('button').click();
+  }
   $('new-seed').addEventListener('click', () => {
     forestSeed = (forestSeed * 1664525 + 1013904223) >>> 0;
-    forestRunner.reset();
-    // Run to 25 so user immediately sees a fresh full forest or can step
-    while (forestTrees.length < MAX_TREES) stepForest();
+    growFullForest();
   });
   $('mtry-toggle').addEventListener('change', e => {
     forestMtry = e.target.checked ? 1 : 2;
-    forestRunner.reset();
-    while (forestTrees.length < MAX_TREES) stepForest();
+    growFullForest();
   });
 
   function renderForest() {
@@ -1522,7 +1585,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const yMax = Math.max(0.08, ...allMse) * 1.12;
     const maxX = Math.max(2, T);
     const pCurve = plot($('forest-curve-plot'), {
-      x: [1, maxX], y: [0, yMax], xLabel: 'Trees in forest (T)', yLabel: 'MSE (Brier)',
+      x: [1, maxX], y: [0, yMax], xLabel: 'Trees in forest (T)', yLabel: 'MSE',
       title: 'Held-out and out-of-bag MSE as trees are averaged', height: 250,
       xTicks: ticks(1, maxX).filter(Number.isInteger)
     });
@@ -1530,24 +1593,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const oobPts = forestCurve.filter(c => c.oobMse !== null).map(c => [c.count, c.oobMse]);
     if (oobPts.length) pCurve.line(oobPts, { color: pal.accent, width: 2 });
     pCurve.line(forestCurve.map(c => [c.count, c.testMse]), { color: pal.ok, width: 2.5 });
-    pCurve.points([[T, latest.testMse]], { color: pal.ok, radius: 4.5 });
+    unclippedPoints(pCurve, [[T, latest.testMse]], { color: pal.ok, radius: 4.5 });
 
     const singleEv = depthEval[5];
     const forestTrainEv = metrics(trainData, x => predictForest(forestTrees, x));
+    const treeWord = T === 1 ? 'tree' : 'trees';
     table($('forest-compare-table'), {
       columns: ['Model', 'Train acc', 'Held-out acc', 'Held-out MSE'],
       rows: [
         ['Single tree (depth 2)', `${fmt(depthEval[2].train.acc * 100, 1)}%`, `${fmt(depthEval[2].test.acc * 100, 1)}%`, fmt(depthEval[2].test.mse, 4)],
         ['Single tree (depth 5)', `${fmt(singleEv.train.acc * 100, 1)}%`, `${fmt(singleEv.test.acc * 100, 1)}%`, fmt(singleEv.test.mse, 4)],
-        [`Forest (${T} depth-5 trees)`, `${fmt(forestTrainEv.acc * 100, 1)}%`, `${fmt(latest.testAcc * 100, 1)}%`, fmt(latest.testMse, 4)]
+        [`Forest (${T} depth-5 ${treeWord})`, `${fmt(forestTrainEv.acc * 100, 1)}%`, `${fmt(latest.testAcc * 100, 1)}%`, fmt(latest.testMse, 4)]
       ],
       caption: 'Single deep tree vs averaged forest',
       selected: 2
     });
+    const mseDelta = latest.testMse - singleDeepMse;
+    const msePhrase = Math.abs(mseDelta) < 5e-5
+      ? `Held-out MSE matches one depth-5 tree (${fmt(latest.testMse, 4)}).`
+      : `Held-out MSE ${mseDelta < 0 ? 'drops' : 'rises'} from ${fmt(singleDeepMse, 4)} (one depth-5 tree) to ${fmt(latest.testMse, 4)}.`;
     text('forest-note',
-      forestMtry === 1
-        ? `Random Forest (1 random feature per split) decorrelates the ${T} trees so each noisy point only affects a fraction of them. Held-out MSE drops from ${fmt(singleDeepMse, 4)} (one depth-5 tree) to ${fmt(latest.testMse, 4)}.`
-        : `Bagging (both features allowed at every split) still averages away variance, though trees share strong top splits more often than with 1 random feature per split.`
+      T === 1
+        ? `1 bootstrap tree so far (${forestMtry === 1 ? '1 random feature per split' : 'both features allowed'}). Click Step or Run to average more trees. ${msePhrase}`
+        : forestMtry === 1
+          ? `Random Forest (1 random feature per split) decorrelates the ${T} trees so each noisy point only affects a fraction of them. ${msePhrase}`
+          : `Bagging (both features allowed at every split) averages ${T} trees to cut variance, though trees share strong top splits more often than with 1 random feature per split. ${msePhrase}`
     );
   }
 

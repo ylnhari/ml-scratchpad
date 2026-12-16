@@ -56,7 +56,8 @@
     .cost-grid { display:grid; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); gap:20px; align-items:start; margin-top:18px; padding-top:18px; border-top:1px solid var(--line) }
     .imbalance-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px 20px; align-items:end; margin-bottom:16px }
     .hist-interactive { cursor:crosshair }
-    .legend .leg-text, .legend .leg-text span { display:inline }
+    .legend .leg-text, .legend .leg-text span, .legend span span { display:inline }
+    .metric { display:flex; flex-direction:column; justify-content:space-between }
     .checklist { list-style:none; padding:0; margin:16px 0 0; display:grid; gap:12px }
     .checklist li { display:flex; align-items:flex-start; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); font-size:14px; line-height:1.5 }
     .check-badge { flex-shrink:0; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; background:var(--ok); color:var(--on-accent); font:700 13px var(--f-mono); margin-top:1px }
@@ -289,9 +290,10 @@
               <figcaption class="legend">
                 <span><i class="line-key ok-key"></i><span class="leg-text">Precision–recall curve (area <span id="pr-auc-leg"></span>)</span></span>
                 <span><i class="dot pos-key"></i>Active threshold</span>
-                <span><i class="dot ok-key"></i>Cost optimum</span>
+                <span><i class="dot neg-key"></i>Cost optimum</span>
                 <span><i class="line-key dash-muted-key"></i><span class="leg-text">Fraud base rate (<span id="pr-base-leg"></span>)</span></span>
               </figcaption>
+              <p class="small" id="pr-undef-note" hidden style="margin-top:4px;margin-bottom:0"></p>
             </figure>
           </div>
 
@@ -918,24 +920,13 @@ document.addEventListener('DOMContentLoaded', () => {
     text('f-specificity', `${cm.tn} ÷ (${cm.tn} + ${cm.fp})`);
 
     table($('dummy-compare-table'), {
-      columns: ['Rule', 'Accuracy', 'Precision', 'Recall', 'F1 score', 'Frauds caught'],
+      columns: ['Metric', `Score ≥ ${fmt(threshold, 2)}`, 'Always “not fraud”'],
       rows: [
-        [
-          `Score ≥ ${fmt(threshold, 2)}`,
-          pct(cm.acc, 1),
-          pct(cm.prec, 1),
-          pct(cm.rec, 1),
-          pct(cm.f1, 1),
-          `${cm.tp} / ${posCountBase}`
-        ],
-        [
-          'Always “not fraud”',
-          pct(dummyCm.acc, 1),
-          '— (0 flagged)',
-          pct(dummyCm.rec, 1),
-          pct(dummyCm.f1, 1),
-          `0 / ${posCountBase}`
-        ]
+        ['Accuracy', pct(cm.acc, 1), pct(dummyCm.acc, 1)],
+        ['Precision', pct(cm.prec, 1), '— (0 flagged)'],
+        ['Recall', pct(cm.rec, 1), pct(dummyCm.rec, 1)],
+        ['F1 score', pct(cm.f1, 1), pct(dummyCm.f1, 1)],
+        ['Frauds caught', `${cm.tp} / ${posCountBase}`, `0 / ${posCountBase}`]
       ],
       caption: 'High accuracy does not mean useful fraud detection'
     });
@@ -949,10 +940,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Metric sweep plot across thresholds 0.05..0.99
     const sweepTaus = [];
-    for (let s = 5; s <= 99; s += 2) sweepTaus.push(s / 100);
+    for (let s = 5; s <= 99; s += 1) sweepTaus.push(s / 100);
     const sweepData = sweepTaus.map(t => ({ t, cm: confusionAt(rows, t) }));
     const p = plot($('metrics-sweep-plot'), {
-      x: [0.05, 0.99], y: [0, 1],
+      x: [0.02, 1.02], y: [-0.04, 1.04],
       xLabel: 'Decision threshold', yLabel: 'Metric value',
       title: 'Accuracy, precision, recall and F1 score across thresholds',
       height: 255,
@@ -976,10 +967,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------------- 04 CURVES & COST ----------------
-  function drawCurveWithPoints(host, { pts, xLabel, yLabel, title, curveColor, baseLine, activePt, optPt, areaFill = true }) {
+  function drawCurveWithPoints(host, { pts, xLabel, yLabel, title, curveColor, baseLine, activePt, optPt, optColor, areaFill = true }) {
     const pal = colors();
     const p = plot(host, {
-      x: [0, 1], y: [0, 1],
+      x: [-0.04, 1.04], y: [-0.04, 1.04],
       xLabel, yLabel, title, height: 300,
       xTicks: [0, 0.25, 0.5, 0.75, 1],
       yTicks: [0, 0.25, 0.5, 0.75, 1],
@@ -1001,10 +992,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (baseLine) p.line(baseLine, { color: pal.muted, width: 1.6, dash: '5 4' });
     p.line(pts, { color: curveColor, width: 2.6 });
     if (optPt) {
-      p.points([optPt], { color: pal.ok, radius: 5.5, labels: [`Cost optimum: ${fmt(optPt[0], 2)}, ${fmt(optPt[1], 2)}`] });
+      p.points([optPt], { color: optColor || pal.ok, radius: 6.5, labels: [`Cost optimum: ${fmt(optPt[0], 2)}, ${fmt(optPt[1], 2)}`] });
     }
     if (activePt) {
-      p.points([activePt], { color: pal.bad, radius: 6, labels: [`Active threshold ${fmt(threshold, 2)}: ${fmt(activePt[0], 2)}, ${fmt(activePt[1], 2)}`] });
+      p.points([activePt], { color: pal.bad, radius: 4.8, labels: [`Active threshold ${fmt(threshold, 2)}: ${fmt(activePt[0], 2)}, ${fmt(activePt[1], 2)}`] });
     }
   }
 
@@ -1033,8 +1024,8 @@ document.addEventListener('DOMContentLoaded', () => {
       optPt: [optCm.fpr, optCm.rec]
     });
 
-    const prActive = cm.prec !== null ? [cm.rec, cm.prec] : [0, 1];
-    const prOpt = optCm.prec !== null ? [optCm.rec, optCm.prec] : [0, 1];
+    const prActive = cm.prec !== null ? [cm.rec, cm.prec] : null;
+    const prOpt = optCm.prec !== null ? [optCm.rec, optCm.prec] : null;
     drawCurveWithPoints($('pr-plot'), {
       pts: baseCurves.prCurve,
       xLabel: 'Recall (true positive rate)',
@@ -1043,8 +1034,14 @@ document.addEventListener('DOMContentLoaded', () => {
       curveColor: pal.ok,
       baseLine: [[0, basePrev], [1, basePrev]],
       activePt: prActive,
-      optPt: prOpt
+      optPt: prOpt,
+      optColor: pal.accent
     });
+    const prNote = $('pr-undef-note');
+    prNote.hidden = cm.prec !== null;
+    if (cm.prec === null) {
+      prNote.textContent = `At τ = ${fmt(threshold, 2)}, zero transactions are flagged, so precision is undefined (0 ÷ 0) and no active point is plotted.`;
+    }
 
     text('snap-cost-val', fmt(optTau, 2));
     text('curves-hist-thresh', fmt(threshold, 2));
@@ -1063,11 +1060,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const maxCost = Math.max(5, ...sweep.map(d => d.cost)) * 1.08;
     const pCost = plot($('cost-curve-plot'), {
-      x: [0.01, 0.99], y: [0, maxCost],
+      x: [-0.03, 1.03], y: [-maxCost * 0.03, maxCost],
       xLabel: 'Decision threshold', yLabel: 'Cost per 100 transactions',
       title: `Expected cost curve (missed fraud = ${fnCostRatio}× false alarm)`,
       height: 280,
       xTicks: [0.1, 0.3, 0.5, 0.7, 0.9],
+      yTicks: ticks(0, maxCost),
       xFormat: v => fmt(v, 1),
       yFormat: v => fmt(v, 0)
     });
@@ -1116,7 +1114,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Overlaid ROC plot
     const pRoc = plot($('imb-roc-plot'), {
-      x: [0, 1], y: [0, 1],
+      x: [-0.04, 1.04], y: [-0.04, 1.04],
       xLabel: 'False positive rate', yLabel: 'True positive rate (recall)',
       title: `ROC at ${resamplePrev}% fraud vs original ${basePrevLabel}`, height: 270,
       xTicks: [0, 0.25, 0.5, 0.75, 1], yTicks: [0, 0.25, 0.5, 0.75, 1],
@@ -1128,7 +1126,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Overlaid PR plot
     const pPr = plot($('imb-pr-plot'), {
-      x: [0, 1], y: [0, 1],
+      x: [-0.04, 1.04], y: [-0.04, 1.04],
       xLabel: 'Recall', yLabel: 'Precision',
       title: `Precision–recall at ${resamplePrev}% fraud vs original ${basePrevLabel}`, height: 270,
       xTicks: [0, 0.25, 0.5, 0.75, 1], yTicks: [0, 0.25, 0.5, 0.75, 1],
