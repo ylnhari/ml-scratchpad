@@ -8,7 +8,6 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../shared.css">
   <script src="../shared.js" defer></script>
-  <script src="../shared3d.js" defer></script>
   <style>
     :root {
       --c-sq: var(--bad);
@@ -152,7 +151,7 @@
 
       <section id="data" aria-labelledby="data-title">
         <div class="section-heading"><span class="number">01</span><h2 id="data-title">Look at the target before picking a loss.</h2></div>
-        <p class="intro">Three small invented datasets from one fixed seed. Check the target histogram and scatter plot first: zeros, skewness, and spikes tell you which loss belongs here.</p>
+        <p class="intro">Three small invented datasets. Check the target histogram and scatter plot first: zeros, skewness, and spikes tell you which loss belongs here.</p>
         <div class="data-cards">
           <div class="card data-card">
             <div>
@@ -398,7 +397,7 @@
           <div class="grid training-settings">
             <div>
               <label class="toggle"><input id="gd-decay" type="checkbox">Shrink step when loss rises · helps kinked losses settle</label>
-              <p class="small compact">Uses standardized input u so slope and intercept move at matched scale. <span id="gd-param-note"></span></p>
+              <p class="small compact">Uses standardized input u so slope w_u and intercept b_u move at matched scale. <span id="gd-param-note"></span></p>
             </div>
             <div id="gd-rate-host"></div>
           </div>
@@ -592,9 +591,10 @@ document.addEventListener('DOMContentLoaded', () => {
     for (let k = 0; k < nClaims; k++) total += sampleGamma(alpha, theta, rand);
     return [x, Math.round(total * 10) / 10];
   });
+  const randOut = makeRng(202621);
   const baseOutliersPts = Array.from({ length: 16 }, (_, i) => {
     const x = Math.round((1.2 + i * (10.8 / 15)) * 100) / 100;
-    const u1 = Math.max(1e-12, rand()), u2 = rand();
+    const u1 = Math.max(1e-12, randOut()), u2 = randOut();
     const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
     let y = 9.0 + 2.8 * x + 2.6 * z;
     if (i === 3) y = 54.0;
@@ -766,20 +766,30 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       return s / n;
     };
-    let best = { loss: Infinity, w: 0, b: 0 };
+    let bestLoss = Infinity;
+    let ties = [];
+    const consider = (loss, w, b) => {
+      if (loss < bestLoss - 1e-9) {
+        bestLoss = loss;
+        ties = [{ w, b }];
+      } else if (Math.abs(loss - bestLoss) <= 1e-9 && !ties.some(t => Math.hypot(t.w - w, t.b - b) < 1e-9)) {
+        ties.push({ w, b });
+      }
+    };
     for (let i = 0; i < n; i++) {
-      const loss0 = score(0, pts[i][1]);
-      if (loss0 < best.loss) best = { loss: loss0, w: 0, b: pts[i][1] };
+      consider(score(0, pts[i][1]), 0, pts[i][1]);
       for (let j = i + 1; j < n; j++) {
         const dx = pts[j][0] - pts[i][0];
         if (Math.abs(dx) < 1e-12) continue;
         const w = (pts[j][1] - pts[i][1]) / dx;
         const b = pts[i][1] - w * pts[i][0];
-        const loss = score(w, b);
-        if (loss < best.loss) best = { loss, w, b };
+        consider(score(w, b), w, b);
       }
     }
-    return { w: best.w, b: best.b };
+    return {
+      w: mean(ties.map(t => t.w)),
+      b: mean(ties.map(t => t.b))
+    };
   }
   function fitLogLink(pts, p) {
     const n = pts.length;
@@ -907,14 +917,17 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="metric"><dt>Mean / Median</dt><dd>${fmt(mean(cY), 1)} / ${fmt(median(cY), 1)}</dd></div>
       <div class="metric"><dt>Max</dt><dd>${fmt(Math.max(...cY), 0)}</dd></div>`;
 
-    // Claims: exact zero bar sits left of 0 at [-2, -0.2], positive bins match exact ticks [0,4..24].
+    // Claims: exact zero spike sits left of the dashed 0 divider with an explicit ₹0 label; positive bins match [0,4..24].
     const lY = claimsPts.map(d => d[1]);
-    const pHist = plot($('hist-claims'), { x: [-2.4, 24.6], y: [0, 13], xLabel: 'Claim cost · ₹k', yLabel: 'Rows', title: 'Histogram of insurance claim costs', height: 190, xTicks: [0, 4, 8, 12, 16, 20, 24], yTicks: [0, 4, 8, 12] });
+    const pHist = plot($('hist-claims'), { x: [-3.0, 24.8], y: [0, 14.5], xLabel: 'Claim cost · ₹k', yLabel: 'Rows', title: 'Histogram of insurance claim costs', height: 190, xTicks: [0, 4, 8, 12, 16, 20, 24], yTicks: [0, 4, 8, 12] });
     const lMarks = pHist.svg.lastElementChild, pal = colors();
     const zeroCount = lY.filter(v => v === 0).length;
-    const zRect = svgEl('rect', { x: pHist.X(-2.0), y: pHist.Y(zeroCount), width: Math.max(4, pHist.X(-0.2) - pHist.X(-2.0)), height: pHist.Y(0) - pHist.Y(zeroCount), rx: 2, fill: pal.ok, opacity: '0.88' });
+    const zLeft = pHist.X(-2.6), zRight = pHist.X(-0.6);
+    const zRect = svgEl('rect', { x: zLeft, y: pHist.Y(zeroCount), width: Math.max(4, zRight - zLeft), height: pHist.Y(0) - pHist.Y(zeroCount), rx: 2, fill: pal.ok, opacity: '0.88' });
     zRect.append(svgEl('title', {}, `Exact ₹0: ${zeroCount} policies`));
     lMarks.append(zRect);
+    lMarks.append(svgEl('line', { x1: pHist.X(0), x2: pHist.X(0), y1: pHist.Y(0), y2: pHist.Y(14.5), stroke: pal.muted, 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    lMarks.append(svgEl('text', { x: (zLeft + zRight) / 2, y: pHist.Y(zeroCount) - 5, 'text-anchor': 'middle', fill: pal.ok, 'font-weight': '600' }, '₹0'));
     const posBins = 6, posStep = 4;
     for (let b = 0; b < posBins; b++) {
       const lo = b * posStep, hi = (b + 1) * posStep;
@@ -1149,7 +1162,9 @@ document.addEventListener('DOMContentLoaded', () => {
       text('dist-pdf-caption', `Exact spike P(Y = 0) = ${fmt(p0 * 100, 1)}% at zero, plus continuous positive tail. Variance = φ·μ^p = ${fmt(scale * (mu ** power), 2)}.`);
       text('dist-nll-caption', y === 0
         ? 'When y = 0, half deviance / φ rises steadily as μ^(2−p) / [φ(2−p)].'
-        : `Shifted negative log-likelihood equals half Tweedie unit deviance divided by φ. Minimum is at μ = y = ${fmt(y, 1)}.`);
+        : y < mRange[0]
+          ? `Shifted negative log-likelihood equals half Tweedie unit deviance divided by φ. Its minimum at μ = y = ${fmt(y, 1)} lies to the left of the μ range shown.`
+          : `Shifted negative log-likelihood equals half Tweedie unit deviance divided by φ. Minimum is at μ = y = ${fmt(y, 1)}.`);
       const twLoss = lossEval('tweedie', y, mu, { power });
       text('dist-formula', `−log P(y | μ) = (1/φ)[μ^(2−p)/(2−p) − y·μ^(1−p)/(1−p)] + const(y,φ,p)  →  Tweedie loss (half deviance) = ${fmt(twLoss, 3)}`);
       text('dist-note', `Between Poisson (p → 1) and Gamma (p → 2), Tweedie handles exact zeros and right-skewed positive amounts together.`);
@@ -1574,8 +1589,9 @@ document.addEventListener('DOMContentLoaded', () => {
         addLine([new THREE.Vector3(-3, -0.05, -2.5 + 0.5 * i), new THREE.Vector3(3, -0.05, -2.5 + 0.5 * i)], pal.line, stageGroup);
       }
       addLine([new THREE.Vector3(3, 0, 2.5), new THREE.Vector3(-3, 0, 2.5), new THREE.Vector3(-3, 0, -2.5), new THREE.Vector3(3, 0, -2.5), new THREE.Vector3(3, 3.5, -2.5)], pal.muted, stageGroup);
+      addLine([new THREE.Vector3(3, 0, 2.5), new THREE.Vector3(3, 0, -2.5)], pal.muted, stageGroup);
       addLabel('Slope w', new THREE.Vector3(0.3, -0.75, 3.65), true);
-      addLabel('Intercept b', new THREE.Vector3(-3.65, -1.08, 1.05), true);
+      addLabel('Intercept b', new THREE.Vector3(3.95, -0.78, 0.0), true);
       addLabel('Loss · log', new THREE.Vector3(2.85, 4.15, -2.5), true);
       innerTicks(x[0], x[1]).forEach(v => {
         const px = -3 + 6 * (v - x[0]) / (x[1] - x[0]);
@@ -1584,8 +1600,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       innerTicks(y[0], y[1]).forEach(v => {
         const pz = 2.5 - 5 * (v - y[0]) / (y[1] - y[0]);
-        addLine([new THREE.Vector3(-3, 0, pz), new THREE.Vector3(-3.18, 0, pz)], pal.muted, stageGroup);
-        addLabel(fmt(v, 0), new THREE.Vector3(-3.38, -0.22, pz));
+        addLine([new THREE.Vector3(3, 0, pz), new THREE.Vector3(3.18, 0, pz)], pal.muted, stageGroup);
+        addLabel(fmt(v, 0), new THREE.Vector3(3.45, -0.18, pz));
       });
       heightTicks(low, high).forEach(v => {
         const py = 3.3 * (Math.log10(1 + v) - low) / (high - low || 1);
@@ -1672,7 +1688,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         scene = new THREE.Scene();
         camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
-        syncVis('3d', 'Own log10(1 + loss) height scale. Tick numbers show loss.');
+        syncVis('3d', 'Own log₁₀(1 + loss) height scale. Tick numbers show loss.');
       } catch {
         fail('2D contour map · 3D unavailable. Contours still work.');
       } finally { clearTimeout(timeout); }
@@ -1684,7 +1700,7 @@ document.addEventListener('DOMContentLoaded', () => {
       redrawCamera() { draw(); },
       refreshMode() {
         const state = failed ? 'fallback' : (renderer ? '3d' : 'loading');
-        syncVis(state, state === '3d' ? 'Own log10(1 + loss) height scale. Tick numbers show loss.' : '2D contour map.');
+        syncVis(state, state === '3d' ? 'Own log₁₀(1 + loss) height scale. Tick numbers show loss.' : '2D contour map.');
       },
       is3DReady() { return !failed && !!renderer; }
     };
@@ -2017,9 +2033,9 @@ document.addEventListener('DOMContentLoaded', () => {
     text('gd-loss-val', fmt(last.loss, 3));
     text('gd-opt-val', fmt(opt.loss, 3));
 
-    const paramNote = gdLossKey === 'huber' ? `Using Huber threshold δ = ${fmt(curveParams.delta, 1)} (from Section 03).`
-      : gdLossKey === 'quant' ? `Using quantile level τ = ${fmt(curveParams.tau, 2)} (from Section 03).`
-      : gdLossKey === 'tweedie' ? `Using Tweedie power p = ${fmt(sharedPower, 2)} (synced across sections).`
+    const paramNote = gdLossKey === 'huber' ? `Using Huber threshold δ = ${fmt(curveParams.delta, 1)}.`
+      : gdLossKey === 'quant' ? `Using quantile level τ = ${fmt(curveParams.tau, 2)}.`
+      : gdLossKey === 'tweedie' ? `Using Tweedie power p = ${fmt(sharedPower, 2)}.`
       : '';
     text('gd-param-note', paramNote);
 
@@ -2088,7 +2104,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('training-status').dataset.state = gdPhase === 'diverged' ? 'diverged' : '';
 
     text('gd-formula',
-      `Standardized u = (x − ${fmt(cur.mx, 2)}) / ${fmt(cur.sx, 2)}  ·  w_u = ${fmt(gdW, 3)}, b_u = ${fmt(gdB, 3)}  ·  ∇ = (${fmt(cur.gw, 3)}, ${fmt(cur.gb, 3)})  ·  next step size = ${fmt(effEta, 4)}`
+      `Standardized u = (x − ${fmt(cur.mx, 2)}) / ${fmt(cur.sx, 2)}  ·  standardized slope w_u = ${fmt(gdW, 3)}, intercept b_u = ${fmt(gdB, 3)}  ·  gradient ∇ = (${fmt(cur.gw, 3)}, ${fmt(cur.gb, 3)})  ·  next step size = ${fmt(effEta, 4)}`
     );
   }
 
@@ -2105,14 +2121,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const padX = (maxX - minX) * 0.035;
     const x0 = minX - padX, x1 = maxX + padX;
     const loFn = x => fitL.w * x + fitL.b, hiFn = x => fitH.w * x + fitH.b;
-    const allY = [...pts.map(p => p[1]), loFn(x0), loFn(x1), hiFn(x0), hiFn(x1)];
+    const allY = [...pts.map(p => p[1]), loFn(minX), loFn(maxX), hiFn(minX), hiFn(maxX)];
     const yLo = Math.min(-1.5, ...allY) - 1, yHi = Math.max(...allY) * 1.08;
     const p = plot($('qband-plot'), { x: [x0, x1], y: [yLo, yHi], xLabel: ds.xLabel, yLabel: ds.yLabel, title: `${fmt(qLow * 100, 0)}%–${fmt(qHigh * 100, 0)}% quantile prediction band`, height: 290 });
     const marks = p.svg.lastElementChild, pal = colors();
-    const polyPts = [[x0, loFn(x0)], [x1, loFn(x1)], [x1, hiFn(x1)], [x0, hiFn(x0)]].map(([x, y]) => `${p.X(x)},${p.Y(y)}`).join(' ');
+    const polyPts = [[minX, loFn(minX)], [maxX, loFn(maxX)], [maxX, hiFn(maxX)], [minX, hiFn(minX)]].map(([x, y]) => `${p.X(x)},${p.Y(y)}`).join(' ');
     marks.append(svgEl('polygon', { points: polyPts, fill: pal.accent, opacity: '0.18' }));
-    p.line([[x0, loFn(x0)], [x1, loFn(x1)]], { color: 'var(--accent)', width: 2, dash: '5 3' });
-    p.line([[x0, hiFn(x0)], [x1, hiFn(x1)]], { color: 'var(--accent)', width: 2 });
+    p.line([[minX, loFn(minX)], [maxX, loFn(maxX)]], { color: 'var(--accent)', width: 2, dash: '5 3' });
+    p.line([[minX, hiFn(minX)], [maxX, hiFn(maxX)]], { color: 'var(--accent)', width: 2 });
 
     let below = 0, inside = 0, above = 0, onLine = 0;
     const insidePts = [], outPts = [];
@@ -2136,10 +2152,9 @@ document.addEventListener('DOMContentLoaded', () => {
     text('qb-counts', `${below} / ${inside} / ${above}`);
     text('qb-width', `${fmt(widthMean, 2)} ${ds.unit}`);
 
-    const crossData = pts.some(([x]) => loFn(x) > hiFn(x) + 1e-6);
-    const crossPlot = loFn(x0) > hiFn(x0) + 1e-6 || loFn(x1) > hiFn(x1) + 1e-6;
+    const crossData = loFn(minX) > hiFn(minX) + 1e-6 || loFn(maxX) > hiFn(maxX) + 1e-6 || pts.some(([x]) => loFn(x) > hiFn(x) + 1e-6);
     text('qband-note',
-      crossData || crossPlot
+      crossData
         ? `Separate linear quantile lines crossed on this small sample. Avoiding crossing requires a non-crossing constraint or shared monotone model. In-sample training coverage: ${inside} of ${pts.length} rows (${fmt(measuredPct, 1)}%, including ${onLine} on the boundary lines).`
         : `In-sample coverage on these ${pts.length} training rows: ${inside} fall inside [${fmt(qLow, 2)}, ${fmt(qHigh, 2)}] (${fmt(measuredPct, 1)}% vs ${fmt(targetPct, 0)}% target; ${onLine} points sitting on either boundary line count as inside).${qBandDs === 'claims' ? ' With half the claims at ₹0, the lower band hugs 0 while the upper band widens with risk.' : ''}`
     );
