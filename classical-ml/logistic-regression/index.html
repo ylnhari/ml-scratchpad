@@ -449,7 +449,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Draw shaded probability field + class-distinct markers + boundary line in 2D SVG.
-  function drawBinaryPlane(host, title, w1, w2, b, tau = 0.5, { height = 300, showField = true, showBoundary = true } = {}) {
+  function drawBinaryPlane(host, title, w1, w2, b, tau = 0.5, { height = 300, showField = true, showBoundary = true, cols = 24, rows = 18 } = {}) {
     const p = plot(host, {
       x: x1Range, y: x2Range,
       xLabel: 'Study hours / week', yLabel: 'Mock score · %',
@@ -460,7 +460,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const pw = p.X(x1Range[1]) - p.X(x1Range[0]);
     const ph = p.Y(x2Range[0]) - p.Y(x2Range[1]);
     if (showField && Number.isFinite(w1) && Number.isFinite(w2) && Number.isFinite(b)) {
-      const cols = 24, rows = 18;
       const cw = pw / cols, ch = ph / rows;
       for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
         const x1 = x1Range[0] + (i + 0.5) / cols * (x1Range[1] - x1Range[0]);
@@ -980,7 +979,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const stopLoss = initialLoss * 25;
   const rateSlider = slider($('rate-control'), {
     id: 'learning-rate', label: 'Learning rate η · log slider',
-    min: -4, max: 1.0, step: 0.05, value: 0.35, format: v => fmt(10 ** v, 4),
+    min: -4, max: 1.0, step: 0.05, value: 0.5, format: v => fmt(10 ** v, 4),
     onInput: () => renderTraining()
   });
   const ridgeSlider = slider($('ridge-control'), {
@@ -1018,12 +1017,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const dist = Math.hypot(w1 - currentOpt.w1, w2 - currentOpt.w2, bias - currentOpt.b);
     const gradNorm = Math.hypot(...gradientsFor(w1, w2, bias, scaled, ridgeLam));
     if (loss > stopLoss) phase = 'diverged';
-    else if (gradNorm < 1e-3 && dist < 0.08) phase = 'converged';
+    else if (gradNorm < 3e-3 && (ridgeLam > 0 ? dist < 0.05 : Math.abs(loss - currentOpt.loss) < 6e-4)) phase = 'converged';
     renderTraining();
     renderResult(true);
     return phase === 'running';
   }
-  const controls = runner($('training-controls'), { onStep: step, onReset: reset, delay: 8 });
+  const controls = runner($('training-controls'), { onStep: step, onReset: reset, delay: 12 });
   $('scaling').addEventListener('change', () => { scaled = $('scaling').checked; controls.reset(); });
   $('result-run').addEventListener('click', () => {
     surfaceSource = 'trained';
@@ -1046,7 +1045,7 @@ document.addEventListener('DOMContentLoaded', () => {
     text('training-loss', fmt(loss, 4));
     text('training-acc', `${fmt(acc * 100, 1)}%`);
 
-    drawBinaryPlane($('training-boundary-plot'), `Boundary after ${iterations} updates`, orig.w1, orig.w2, orig.b, 0.5, { height: 320 });
+    drawBinaryPlane($('training-boundary-plot'), `Boundary after ${iterations} updates`, orig.w1, orig.w2, orig.b, 0.5, { height: 320, cols: 16, rows: 12 });
     text('training-boundary-caption',
       `z = ${fmt(orig.w1, 3)}·hours + ${fmt(orig.w2, 3)}·score ${orig.b < 0 ? '−' : '+'} ${fmt(Math.abs(orig.b), 2)}.`
     );
@@ -1062,7 +1061,7 @@ document.addEventListener('DOMContentLoaded', () => {
       height: 320,
       title: 'Objective slice over (w₁, w₂) at current bias b'
     });
-    map.heatmap((a, bParam) => objective(a, bParam, bias, scaled, ridgeLam), { columns: 24, rows: 18 });
+    map.heatmap((a, bParam) => objective(a, bParam, bias, scaled, ridgeLam), { columns: 16, rows: 12 });
     map.line(history.map(h => [h.w1, h.w2]), { color: 'var(--ink)', width: 1.8 });
     map.points(history.filter((_, i) => i === 0 || i === history.length - 1 || i % Math.max(1, Math.ceil(history.length / 60)) === 0).map(h => [h.w1, h.w2]), { color: 'var(--ink)', radius: 2.5 });
     map.points([[currentOpt.w1, currentOpt.w2]], { color: 'var(--ok)', radius: 7, hollow: true });

@@ -65,9 +65,9 @@
         new THREE.Vector3(3*rxSide,3.6,2.5*rzSide)
       ], colors.muted, axes);
       // Place parameter axes on the front-facing floor edges so tick labels stay clear of the surface.
-      label(xLabel, new THREE.Vector3(.4*xSide,-.55,3.95*zSide), true);
+      label(xLabel, new THREE.Vector3(.4*xSide,-.62,4.35*zSide), true);
       label(yLabel, new THREE.Vector3(4.55*xSide,-.45,0), true);
-      label('MSE · log height', new THREE.Vector3(3.35*rxSide,3.95,2.75*rzSide), true);
+      label('MSE · log height', new THREE.Vector3(3.65*rxSide,4.1,2.95*rzSide), true);
       axisTicks(x[0],x[1]).forEach(v=>{
         const t=(v-x[0])/(x[1]-x[0]), px=-3+6*t;
         line([new THREE.Vector3(px,0,2.5*zSide),new THREE.Vector3(px,0,2.68*zSide)],colors.muted,axes);
